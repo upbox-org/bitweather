@@ -9,22 +9,46 @@ An open-source Android home-screen clock and weather widget in pixel-art style.
 
 ## Purpose
 
-A small, dependency-light Android widget that shows the time and weather as a
-crisp pixel-art panel. The widget deliberately uses platform `RemoteViews` only
-(no Glance, no Compose), so it can render on any compatible launcher without a
-large UI stack.
+bitweather provides the cached weather data, pixel-grid placeholder font and
+weather icons for a launcher-native weather view through a documented
+`ContentProvider`, and retains its earlier pixel-art `RemoteViews` clock +
+weather widget as a frozen legacy widget. The app stays dependency-light: no
+Glance, Compose, Play Services or proprietary SDKs.
 
 ## Status
 
-`0.2.0` (versionCode `2`) contains the real pixel-art clock + weather widget
-(4x2 default, resizable), the weather data layer, the debug/config screen and
-the earlier 4x1 **Font test** spike widget for the pending real-phone font
-test.
+`0.3.0` (versionCode `3`) makes bitweather the **data and asset source for a
+launcher-native weather view** while keeping the earlier `RemoteViews` widgets
+working as **legacy**:
 
-The widget shows:
+- **Launcher weather provider (contract v1):** read-only `ContentProvider`
+  authority `org.upbox.weatherwidget.data`, guarded by
+  `org.upbox.weatherwidget.permission.READ_WEATHER` (dangerous, English/German
+  label and description). It serves the cached snapshot JSON, the placeholder
+  TTF and 16x16 weather PNGs and notifies descendants of
+  `content://org.upbox.weatherwidget.data/v1` after refreshes/settings changes.
+  Full contract, URIs, client permission flow and the `adb shell pm grant`
+  command: [`docs/PROVIDER.md`](docs/PROVIDER.md).
+- **Pixel-grid placeholder font:** `Press Start 2P` Regular replaced Pixelify
+  Sans after checking candidate outlines with
+  `scripts/check_font_grid.py`; `scripts/check_font_render.py` proves the
+  native-px and 4x FreeType renders match pixel for pixel. Results, preview
+  and replacement instructions: [`docs/FONT.md`](docs/FONT.md) and
+  [`docs/font-preview.png`](docs/font-preview.png).
+- **Legacy RemoteViews widget (frozen):** the 4x2 clock + weather widget and
+  the 4x1 **Font test** spike widget remain built and working, but are frozen.
+  **Reason:** `RemoteViews` cannot use custom fonts reliably — on the bootstrap
+  emulator the `TextClock` fell back to the system default font while the
+  bitmap half of the font test rendered the bundled font (emulator evidence:
+  [`docs/emulator-font-test.png`](docs/emulator-font-test.png),
+  [`docs/SPIKE.md`](docs/SPIKE.md)). The frozen widget layout change is
+  `scaleType` `fitXY` → `fitCenter` in both widget layouts. New work belongs in
+  the launcher-native view reading the provider.
 
-- **Row 1:** large `HH:mm` clock (`TextClock` with the bundled Pixelify Sans
-  font) left; current condition icon right.
+The legacy widget shows:
+
+- **Row 1:** large `HH:mm` clock (`TextClock` with the bundled Press Start 2P
+  placeholder font) left; current condition icon right.
 - **Row 2:** locale-aware date left (e.g. `Di., 15. Dez.`); `<place> <temp>°`
   right.
 - **Row 3:** five equal forecast columns (today/weekday label, day-variant
@@ -34,14 +58,12 @@ The widget shows:
   description, and tap targets for clock, date and weather (clock app,
   calendar at today, Breezy Weather if installed else the bitweather config
   activity, with config fallback when no app handles an intent).
-- Clock/date are bound through the small `WidgetClockBinder` interface so the
-  TextClock implementation can be swapped later if the real-phone font spike
-  shows launchers drop the bundled font. See [`docs/SPIKE.md`](docs/SPIKE.md)
-  for the device font test procedure and [`docs/DECISIONS.md`](docs/DECISIONS.md)
-  for the design log. On the bootstrap emulator (AOSP Launcher3, Android 16)
-  the `TextClock` half of the font test fell back to the system default font
-  while the bitmap half rendered Pixelify Sans; the real-phone test is still
-  pending.
+- Clock/date are bound through the small `WidgetClockBinder` interface. On the
+  bootstrap emulator (AOSP Launcher3, Android 16) the `TextClock` half of the
+  font test fell back to the system default font while the bitmap half
+  rendered the bundled font; that evidence is why the widget is now legacy and
+  frozen. See [`docs/SPIKE.md`](docs/SPIKE.md) and
+  [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 The weather part is one low-resolution (144×72) transparent bitmap drawn with
 the pixel font and 16×16 icons, upscaled by an integer factor derived from the
@@ -78,7 +100,11 @@ button.
   never becomes empty when cached data exists.
 - **Refresh:** WorkManager periodic work every 30 minutes (network constraint
   only for Open-Meteo-only mode), plus boot and widget-added triggers, and a
-  Breezy update-notifier broadcast receiver.
+  Breezy update-notifier broadcast receiver. Every refresh and settings change
+  notifies `content://org.upbox.weatherwidget.data/v1` descendants.
+- **Provider:** the same cache backs the launcher contract v1 provider
+  (`org.upbox.weatherwidget.data`, `READ_WEATHER`); snapshot values are
+  converted to the selected temperature unit on read.
 
 No Google Play Services, Firebase, analytics or proprietary SDKs are used.
 Third-party runtime dependencies are OkHttp (Apache-2.0),
@@ -144,7 +170,7 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Java / Kotlin bytecode target | 17 |
-| App version | 0.2.0 (versionCode 2) |
+| App version | 0.3.0 (versionCode 3) |
 
 ### Continuous integration
 
@@ -154,6 +180,11 @@ APK as the `bitweather-debug-apk` artifact. It is not triggered by pushes or
 pull requests. The workflow is linted locally with `actionlint`.
 
 ## Testing on a device
+
+The 4x2 widget and Font test spike below are **legacy/frozen** (see Status).
+For the launcher provider, grant a client package the read permission as shown
+in [`docs/PROVIDER.md`](docs/PROVIDER.md) and verify snapshot/font/icon URIs
+with `adb shell content query` or the client app.
 
 Install the debug APK:
 
@@ -177,22 +208,27 @@ app/                         Android application module
   src/main/java/...          MainActivity, ConfigActivity, WeatherWidgetProvider,
                               WeatherBitmapRenderer, WeatherIcons, WidgetClock,
                               WidgetTapIntents, WidgetSizing, Font test widget and data layer
-  src/main/res/font/         Bundled Pixelify Sans font
+  src/main/res/font/         Bundled Press Start 2P placeholder pixel font (OFL 1.1)
   src/main/res/drawable-nodpi/ Placeholder 16x16 weather icons (RGBA PNG)
-  src/main/res/layout/       Widget layouts and config/debug screen
+  src/main/res/layout/       Legacy widget layouts and config/debug screen
   src/main/res/xml/          AppWidget provider info (4x2, resizable)
-  src/test/java/...          JVM + Robolectric tests, icons/taps/provider/snapshots
+  src/test/java/...          JVM + Robolectric tests, provider/font/icons/widget/snapshots
   src/test/resources/        Recorded Open-Meteo Berlin fixture
 docs/BREEZY_PROVIDER.md      Breezy ContentProvider contract with source references
-docs/DECISIONS.md            Toolchain, font, data-layer and 0.2.0 widget decisions
+docs/PROVIDER.md             bitweather contract v1 provider, permission and adb grant
+docs/FONT.md                 Pixel-grid font evaluation, crispness proof, replacement guide
+docs/font-preview.png        FreeType 4x sample sheet of the placeholder pixel font
+docs/DECISIONS.md            Toolchain, font, data-layer, provider and legacy-widget decisions
 docs/ICONS.md                Placeholder icon names, format, palette, Aseprite replacement
-docs/SPIKE.md                On-device font test instructions
-docs/TESTING.md              0.2.0 real-device manual checklist
+docs/SPIKE.md                Historical on-device font test instructions (legacy widget)
+docs/TESTING.md              Legacy-widget real-device manual checklist
 docs/screenshots/            Committed Robolectric native-graphics snapshots
 gradle/libs.versions.toml    Version catalog
-licenses/                    Third-party licence texts (Pixelify Sans OFL, Robolectric)
+licenses/                    Third-party licence texts (Press Start 2P OFL, Robolectric)
 scripts/env.sh               Toolchain discovery environment
 scripts/check.sh             Lint + tests + assemble debug gate
+scripts/check_font_grid.py   Font outline pixel-grid checker (fontTools)
+scripts/check_font_render.py FreeType native vs 4x crispness proof + preview
 scripts/gen_placeholder_icons.py  Deterministic Pillow generator for placeholder icons
 .github/workflows/build.yml  Manual CI workflow
 ```
@@ -203,9 +239,10 @@ bitweather is free software licensed under the **GNU General Public License,
 version 3 or (at your option) any later version** (`GPL-3.0-or-later`). See
 [`LICENSE`](LICENSE). Source files carry SPDX licence identifiers.
 
-The bundled **Pixelify Sans** font is licensed under the SIL Open Font License
-1.1; its licence text is in
-[`licenses/PixelifySans-OFL.txt`](licenses/PixelifySans-OFL.txt).
+The bundled **Press Start 2P** placeholder font is licensed under the SIL Open
+Font License 1.1; its licence text is in
+[`licenses/PressStart2P-OFL.txt`](licenses/PressStart2P-OFL.txt). Pixelify
+Sans (0.2.0) was removed in 0.3.0 because it failed the pixel-grid check.
 Test-only Robolectric is distributed under the MIT License (with
 Apache-2.0-licensed portions); see [`licenses/README.md`](licenses/README.md).
 
@@ -213,8 +250,9 @@ Apache-2.0-licensed portions); see [`licenses/README.md`](licenses/README.md).
 
 - Inspired by [Breezy Weather](https://github.com/breezy-weather/breezy-weather),
   whose clock/weather widget this project rebuilds in pixel-art style.
-- **Pixelify Sans** by The Pixelify Sans Project Authors
-  (<https://github.com/eifetx/Pixelify-Sans>), distributed via
-  [google/fonts](https://github.com/google/fonts/tree/main/ofl/pixelifysans)
-  under the SIL Open Font License 1.1.
+- **Press Start 2P** by CodeMan38 / The Press Start 2P Project Authors,
+  distributed via
+  [google/fonts](https://github.com/google/fonts/tree/main/ofl/pressstart2p)
+  under the SIL Open Font License 1.1. It is a placeholder until replaced by
+  the project's own pixel-grid font (see [`docs/FONT.md`](docs/FONT.md)).
 - Built with the Android Open Source Project SDK, Kotlin and Gradle.

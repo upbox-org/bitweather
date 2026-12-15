@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">bitweather</string>
+    <string name="permission_read_weather_label">Read bitweather weather data</string>
+    <string name="permission_read_weather_description">Allows an app to read the latest bitweather weather snapshot, pixel font and weather icons.</string>
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">pixel-art clock and weather widget</string>
-    <string name="main_status">0.2.0 — pixel clock + weather widget</string>
-    <string name="main_explanation">This build contains the 4x2 resizable bitweather clock + weather widget, plus the older 4x1 Font test spike widget for the pending real-phone font test.</string>
+    <string name="main_status">0.3.0 — legacy widget + launcher weather provider</string>
+    <string name="main_explanation">This build contains the launcher weather provider (contract v1) with its pixel-grid placeholder font, plus the legacy 4x2 bitweather clock + weather widget and the older 4x1 Font test spike widget.</string>
     <string name="main_pin_button">Pin bitweather widget</string>
     <string name="main_open_config_button">Widget settings &amp; debug</string>
     <string name="main_pin_requested">Widget request sent to the launcher.</string>

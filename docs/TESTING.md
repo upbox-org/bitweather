@@ -1,4 +1,10 @@
-# Manual test checklist (bitweather 0.2.0 widget)
+# Manual test checklist (legacy bitweather 0.2.0 widget)
+
+> **Legacy/frozen widget.** The RemoteViews widget is frozen in 0.3.0 because
+> RemoteViews cannot use custom fonts reliably (TextClock falls back to the
+> system font on the emulator; see [`SPIKE.md`](SPIKE.md)). The launcher-native
+> weather view reads the contract v1 provider documented in
+> [`PROVIDER.md`](PROVIDER.md); this checklist only covers the frozen widget.
 
 Short on-device checklist for Dennis. The automated gate (`bash scripts/check.sh`)
 and the Robolectric snapshots in [`screenshots/`](screenshots/) cannot prove how a
@@ -66,10 +72,11 @@ For a fresh install without cached data, open the **bitweather** app, tap
    five forecast days with max/min, and stale status if applicable).
 
 **Font fallback caveat:** the clock and date are `TextClock` views with
-`@font/pixelify_sans` behind `WidgetClockBinder`. On the earlier bootstrap
+`@font/press_start_2p` behind `WidgetClockBinder`. On the earlier bootstrap
 emulator the launcher dropped the custom font on a `TextClock`; that is why
-the interface exists. Please record whether the clock/date are pixelated on
-your launcher, and complete [`SPIKE.md`](SPIKE.md) for the font test widget.
+the interface exists and why the widget is now legacy/frozen. Please record
+whether the clock/date are pixelated on your launcher, and complete
+[`SPIKE.md`](SPIKE.md) for the font test widget.
 
 ## 3. Test the tap targets
 
@@ -165,8 +172,9 @@ These snapshots are a rendering sanity check, not a substitute for step 1–6.
 - Launcher `RemoteViews` inflation and real launcher widget sizing/option
   values (`OPTION_APPWIDGET_MIN/MAX_WIDTH/HEIGHT`), integer-scale centering
   and padding on OEM launchers/home screens.
-- `TextClock` honouring the bundled Pixelify Sans font in the real widget
-  path (`docs/SPIKE.md`) and live minute/date ticking in the launcher.
+- `TextClock` honouring the bundled Press Start 2P placeholder font in the
+  real widget path (`docs/SPIKE.md`) and live minute/date ticking in the
+  launcher.
 - Real tap resolution and `PendingIntent` launches to the phone's clock,
   calendar and Breezy Weather apps, Android 11+ package-visibility `<queries>`
   behaviour, and fallbacks on devices without those apps.

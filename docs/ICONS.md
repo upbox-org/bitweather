@@ -38,6 +38,12 @@ bitmap and upscales the whole bitmap by an integer factor.
 Only the current-condition icon may use a night file, and only for `CLEAR` and
 `PARTLY_CLOUDY`. Every other condition falls back to its `_day` icon at night.
 
+**Launcher provider:** the same 16x16 PNGs are served read-only through
+`content://org.upbox.weatherwidget.data/v1/icon/<CONDITION>/<day|night>`
+(contract v1; see [`PROVIDER.md`](PROVIDER.md)). `day` returns the `_day`
+file; `night` follows the same rule as above (night only for `CLEAR` and
+`PARTLY_CLOUDY`, day fallback otherwise), and daily/forecast use `day`.
+
 ## Format
 
 - **Size:** 16 x 16 px exactly. No other size is supported by the current

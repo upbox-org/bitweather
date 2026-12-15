@@ -106,7 +106,7 @@ object WeatherBitmapRenderer {
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.TRANSPARENT)
 
-        val pixelFont = context.resources.getFont(R.font.pixelify_sans)
+        val pixelFont = context.resources.getFont(R.font.press_start_2p)
         val textPaint = Paint().apply {
             isAntiAlias = false
             isDither = false

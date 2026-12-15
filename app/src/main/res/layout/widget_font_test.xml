@@ -29,7 +29,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_below="@id/textclock_label"
-            android:fontFamily="@font/pixelify_sans"
+            android:fontFamily="@font/press_start_2p"
             android:format12Hour="HH:mm"
             android:format24Hour="HH:mm"
             android:gravity="center"
@@ -62,7 +62,7 @@
             android:layout_below="@id/bitmap_label"
             android:adjustViewBounds="false"
             android:contentDescription="@string/widget_bitmap_content_description"
-            android:scaleType="fitXY" />
+            android:scaleType="fitCenter" />
     </RelativeLayout>
 
 </LinearLayout>

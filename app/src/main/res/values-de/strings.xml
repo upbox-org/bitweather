@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">bitweather</string>
+    <string name="permission_read_weather_label">bitweather-Wetterdaten lesen</string>
+    <string name="permission_read_weather_description">Erlaubt einer App, den neuesten bitweather-Wetter-Snapshot, die Pixelschrift und die Wettersymbole zu lesen.</string>
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">Pixel-Art-Uhr und Wetter-Widget</string>
-    <string name="main_status">0.2.0 — Pixel-Uhr + Wetter-Widget</string>
-    <string name="main_explanation">Dieser Build enthält das 4x2-Widget „bitweather“ (Uhr + Wetter, größenveränderbar) sowie das ältere 4x1-Spike-Widget „Font test“ für den noch ausstehenden Font-Test auf einem echten Gerät.</string>
+    <string name="main_status">0.3.0 — Legacy-Widget + Wetter-Provider für Launcher</string>
+    <string name="main_explanation">Dieser Build enthält den Wetter-Provider für Launcher (Vertrag v1) mit der Pixelraster-Platzhalterschrift sowie das ältere 4x2-Widget „bitweather“ (Uhr + Wetter) und das 4x1-Spike-Widget „Font test“ als Legacy-Widgets.</string>
     <string name="main_pin_button">bitweather-Widget anheften</string>
     <string name="main_open_config_button">Widget-Einstellungen &amp; Debug</string>
     <string name="main_pin_requested">Widget-Anfrage an den Launcher gesendet.</string>

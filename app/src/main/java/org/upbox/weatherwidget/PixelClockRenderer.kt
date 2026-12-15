@@ -34,7 +34,7 @@ object PixelClockRenderer {
             isSubpixelText = false
             isLinearText = false
             textSize = BASE_TEXT_SIZE_PX
-            typeface = context.resources.getFont(R.font.pixelify_sans)
+            typeface = context.resources.getFont(R.font.press_start_2p)
             color = context.getColor(R.color.widget_text)
             style = Paint.Style.FILL
         }
