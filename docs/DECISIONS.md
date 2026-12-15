@@ -1,0 +1,113 @@
+# Decisions
+
+Decision log for the bitweather bootstrap. Dates are UTC.
+
+## 2026-12-15 — Toolchain and build
+
+**Environment.** The shared build host already had a user-local JDK and Android
+SDK, so nothing needed `sudo` and no duplicate SDK was installed:
+
+- JDK: Temurin 21.0.12.1+1 LTS (`/home/dennis/opt/jdk-21.0.12.1+1`)
+- Android SDK: `/home/dennis/opt/android-sdk`
+  - cmdline-tools 12.0 (`cmdline-tools/latest`)
+  - platform-tools 37.0.3
+  - platforms: API 35, API 36, API 37.0 (`platforms;android-37.0`, Android 17)
+    and API 37.2; API 37.0 is the platform used for `compileSdk = 37`
+  - build-tools: 35.0.0, 36.0.0, 37.0.0
+  - SDK licences already accepted under `licenses/`
+- Gradle 9.9.4 distribution downloaded to `~/tools/gradle-9.9.4` to generate
+  the wrapper; the wrapper is committed (`gradle/wrapper/`) and pins 9.9.4.
+- fontTools 4.69.1 installed in `~/tools/fonttools-venv` (build-time glyph
+  coverage check only; not a project dependency).
+
+`scripts/env.sh` resolves JDK 17/21 and a usable SDK (checking `ANDROID_HOME`,
+`ANDROID_SDK_ROOT`, `~/tools/android-sdk`, `~/opt/android-sdk`, `~/Android/Sdk`)
+and prepends `JAVA_HOME/bin`, `cmdline-tools/latest/bin`, `platform-tools` and
+`~/tools/gradle-9.9.4/bin` to `PATH`.
+
+**Gradle / AGP / Kotlin.**
+
+- Gradle wrapper **9.9.4** (latest stable at bootstrap; distribution SHA-256
+  verified when downloaded).
+- Android Gradle plugin **9.5.3** (latest stable on Google Maven; supports up
+  to API 37, requires Gradle >= 9.6.0).
+- Built-in Kotlin from AGP 9 (`android.builtInKotlin` default), so no separate
+  `org.jetbrains.kotlin.android` plugin is declared; AGP 9.5 pins KGP 2.2.10.
+- `compileSdk = 37`, `targetSdk = 37`, `minSdk = 26`. API 37 (Android 17) is
+  the latest stable platform supported by AGP 9.5. The installed API 37.2
+  platform is not targeted because AGP 9.5's maximum supported API level is 37.
+- Java/Kotlin target bytecode **17** (JDK 21 runs the build).
+- `namespace` and `applicationId` are both fixed at
+  `org.upbox.weatherwidget`. App label: `bitweather`.
+- Version `0.1.0` (`versionCode = 1`).
+
+**Dependencies.** Runtime dependencies are limited to the Android platform and
+Kotlin stdlib supplied by AGP's built-in Kotlin. The only declared dependency is
+`junit:junit:4.13.2` (Eclipse Public License 1.0, OSI-approved) for JVM unit
+tests. No AndroidX, Glance, Compose, Google Play Services, Firebase, analytics
+or proprietary SDKs. No analytics or proprietary services are planned.
+
+**Widget rendering.** The widget uses `RemoteViews` only. `MainActivity` is a
+plain platform `Activity` (no AppCompat/Compose) that explains the spike and
+offers `AppWidgetManager.requestPinAppWidget` where the launcher supports it.
+
+**Refresh strategy for the spike.** `updatePeriodMillis` cannot be less than
+30 minutes, so `FontTestWidgetProvider` schedules a one-shot
+`AlarmManager.setWindow` at the next minute boundary plus 500 ms (15 s window)
+and reschedules from the alarm broadcast. This is inexact (no exact-alarm
+permission) and is adequate for a demo; if Doze delays it, the bitmap half can
+lag the live `TextClock` until the next update. The final widget will need a
+proper update strategy.
+
+**Refresh rate in the spike.** Both the `TextClock` and the bitmap use the
+fixed 24-hour pattern `HH:mm` (`format12Hour` and `format24Hour` are both set to
+`HH:mm`) so the two halves are directly comparable.
+
+## 2026-12-15 — Pixel font choice
+
+**Requirement.** An OFL pixel font with good legibility covering ASCII digits
+and letters, `äöüÄÖÜß`, and the degree sign (`°`). Candidates checked:
+Pixelify Sans and Silkscreen, downloaded from
+`github.com/google/fonts` (`ofl/pixelifysans`, `ofl/silkscreen`).
+
+**Coverage check.** Run with fontTools 4.69.1 against the downloaded TTFs.
+Required set = 10 digits + 26 uppercase + 26 lowercase + 7 umlauts/ß + `°` =
+70 code points.
+
+| Font | Version / style | Glyphs | cmap entries | Required (70) | Printable ASCII | Latin-1 (A0–FF) | Latin Ext-A (100–17F) |
+|---|---|---:|---:|---|---|---|---|
+| **Pixelify Sans** | 1.000, variable `wght` 400–700 | 576 | 574 | **70/70, none missing** | 95/95 | 94/96 | 126/128 |
+| Silkscreen Regular | 1.001, static Regular/Bold | 228 | 226 | 70/70, none missing | 95/95 | 96/96 | 7/128 |
+
+All required characters — `0-9 A-Z a-z ä ö ü Ä Ö Ü ß °` — are present in both
+fonts (including `°` U+00B0). The two Latin-1 gaps in Pixelify Sans are
+non-required symbols; Silkscreen covers all of Latin-1 but only 7 Latin
+Extended-A code points.
+
+**Decision: Pixelify Sans.**
+
+- Both candidates pass the hard coverage requirement.
+- Pixelify Sans is proportional and distinctly more legible in a rendered
+  side-by-side sample, especially for umlauts, `ß` and the degree sign.
+- Silkscreen is a very blocky, uppercase-leaning display face; its umlauts/ß
+  are cramped and harder to read at widget sizes.
+- Pixelify Sans has much broader Latin Extended-A coverage and a variable
+  weight axis (400–700) that leaves room to tune weight later without adding
+  another font file.
+- Licence: SIL Open Font License 1.1 (`Copyright 2021 The Pixelify Sans
+  Project Authors`), OFL text stored unchanged as
+  `licenses/PixelifySans-OFL.txt`.
+
+**Source of truth.**
+
+- Upstream: <https://github.com/google/fonts/tree/main/ofl/pixelifysans>
+- Downloaded file: `PixelifySans[wght].ttf`
+  (`https://raw.githubusercontent.com/google/fonts/main/ofl/pixelifysans/PixelifySans%5Bwght%5D.ttf`)
+- SHA-256: `9ba86cd010a4de309d263ceff8e8044092c9db7efda869620cb9ff1c4389e8a5`
+- Project path: `app/src/main/res/font/pixelify_sans.ttf` (same bytes, renamed
+  for Android resource naming). The default weight instance (400) is used.
+
+**Open question for the device spike.** Whether `TextClock` in `RemoteViews`
+keeps `android:fontFamily="@font/pixelify_sans"` through the launcher/RemoteViews
+inflation path. The bitmap control proves the font resource and renderer work;
+the left half answers the question. See `docs/SPIKE.md`.
