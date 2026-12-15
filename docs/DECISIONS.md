@@ -139,3 +139,73 @@ for the expected likely outcome but does not replace Dennis's phone test in
 `docs/SPIKE.md`, since OEM launchers may behave differently. If confirmed on the
 phone, the final widget must draw the clock with the pixel font via bitmap (or
 another mechanism that does not rely on `TextClock`'s `fontFamily`).
+
+## 2026-12-15 — Weather data layer
+
+**Breezy contract.** Read-only clones outside the project:
+`breezy-weather@cf26da4c6b396a6afda796552e999686a59d99cd` and its pinned
+`breezy-weather-data-sharing-lib@628de1cfd5395e4501da3470e95b1d3fe59ee907`.
+Contract details, file paths/lines, package names, authority, permission,
+URIs, GZIP JSON payload and grant steps are in `docs/BREEZY_PROVIDER.md`.
+Standard and freenet share package `org.breezyweather`; debug is
+`org.breezyweather.debug`. The read permissions are
+`org.breezyweather.READ_PROVIDER` and
+`org.breezyweather.debug.READ_PROVIDER`. No Breezy code was copied; the
+client is our own implementation with contract constants.
+
+**Domain model.** `Condition` has the required 13 values. `Place(name, lat,
+lon)`, `Current(tempC, condition, isDay)`, `Daily(date, maxC, minC,
+condition)`, `WeatherSnapshot` adds `updatedAt` (epoch ms) and `source`
+(`BREEZY` / `OPEN_METEO`). Parsers require at least 5 daily entries; Open-Meteo
+requests 7 days.
+
+**Mapping.** Breezy `thunder`/`thunderstorm` -> `THUNDER`, `haze` -> `FOG`;
+unknown Breezy ids -> `UNKNOWN`. Open-Meteo WMO: 0/1 clear, 2 partly cloudy,
+3 cloudy, 45/48 fog, 51-55 drizzle, 56/57 and 66/67 freezing precip -> sleet,
+61/63 and 80/81 rain, 65/82 heavy rain, 71-77/85/86 snow, 95/96/99 thunder,
+undocumented codes -> unknown. Every documented code and all codes 0–99 are
+covered by unit tests.
+
+**Breezy client.** Queries `version` (requires major 0), `locations?limit=5`
+(prefers current position, else first) and `weather` with selection `id=<id>`,
+`withDaily=true&withHourly=true&withMinutely=false&withAlerts=false&withNormals=false&temperatureUnit=c`.
+`isDay` comes from the nearest hourly `isDaylight`; daily max/min combine
+day/night temperatures; `updatedAt` uses Breezy `refreshTime` when present.
+Typed errors: provider absent, permission missing, data sharing disabled
+(null cursor / rejected caller), incompatible version, empty data, parse and
+network errors.
+
+**Open-Meteo.** OkHttp 4.12.0 + kotlinx.serialization 1.8.1; endpoint
+`api.open-meteo.com/v1/forecast` with current
+`temperature_2m,weather_code,is_day`, daily
+`temperature_2m_max,temperature_2m_min,weather_code`, `timezone=auto`,
+`forecast_days=7`. Coordinates: last successful Breezy place if known, else
+manual lat/lon from settings. No location permission is requested. Default
+manual coordinates are Berlin 52.52, 13.41 until changed on the config screen.
+Recorded Berlin fixture: `app/src/test/resources/open_meteo_berlin.json`
+(fetched 2026-12-15).
+
+**Cache and repository.** Snapshot JSON persisted to
+`files/weather_cache.json` with atomic temp-file rename. Stale after strictly
+more than 3 hours (`10,800,000 ms`). Modes AUTO / BREEZY_ONLY /
+OPEN_METEO_ONLY; AUTO tries Breezy then Open-Meteo. On success the cache is
+overwritten; on failure the previous cache is left untouched and returned.
+Last error text is stored in SharedPreferences for the debug screen. Only
+Open-Meteo-only mode sets WorkManager's `NetworkType.CONNECTED` constraint;
+Auto and Breezy-only can refresh locally without network. Periodic work is
+30 minutes, flexible, unique work updated in place. Refresh also triggers on
+boot, when a widget is added/updated, when settings change, and on Breezy's
+`ACTION_UPDATE_NOTIFIER` broadcast (optional data-sharing integration).
+
+**Debug screen.** `ConfigActivity` (plain platform Views) is opened from the
+launcher activity button. It shows source mode, Breezy package/permission
+status, active source, `updatedAt` with fresh/STALE marker, last error, raw
+snapshot JSON, manual coordinates (editable), **Grant Breezy access**,
+**App settings** and **Refresh now**.
+
+**Testing.** Unit tests cover every documented WMO code and all codes 0–99,
+every Breezy code, fixture parsing (recorded Berlin Open-Meteo response),
+Breezy JSON/GZIP parsing, fallback order/modes/cache retention/staleness and
+JSON cache round-trip. Not verified on a real device or against a real
+installed Breezy Weather provider in this run; the Breezy path is verified by
+source contract and parser tests only.

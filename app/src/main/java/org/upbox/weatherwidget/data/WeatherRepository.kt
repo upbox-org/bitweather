@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.upbox.weatherwidget.data
+
+import android.content.Context
+
+sealed class RefreshResult {
+    data class Success(
+        val snapshot: WeatherSnapshot,
+        val usedFallback: Boolean,
+        val errors: List<String>,
+    ) : RefreshResult()
+
+    data class Failure(
+        val errors: List<String>,
+        val cached: WeatherSnapshot?,
+    ) : RefreshResult()
+
+    val snapshotOrCached: WeatherSnapshot?
+        get() = when (this) {
+            is Success -> snapshot
+            is Failure -> cached
+        }
+}
+
+/** Picks Breezy and/or Open-Meteo, persists the last good snapshot and keeps it on failure. */
+class WeatherRepository(
+    private val breezy: WeatherDataSource,
+    private val openMeteo: WeatherDataSource,
+    private val cache: WeatherCache,
+    private val settings: WeatherSettings,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+
+    /** Last good snapshot; always returned even when stale or refresh failed. */
+    fun cachedSnapshot(): WeatherSnapshot? = cache.read()
+
+    fun isStale(snapshot: WeatherSnapshot, nowMillis: Long = clock()): Boolean {
+        return Staleness.isStale(snapshot, nowMillis)
+    }
+
+    fun refresh(): RefreshResult {
+        val chain = when (settings.mode) {
+            SourceMode.AUTO -> listOf(breezy, openMeteo)
+            SourceMode.BREEZY_ONLY -> listOf(breezy)
+            SourceMode.OPEN_METEO_ONLY -> listOf(openMeteo)
+        }
+
+        val errors = mutableListOf<String>()
+        for (dataSource in chain) {
+            val requestedPlace = if (dataSource.source == WeatherSource.OPEN_METEO) {
+                settings.lastBreezyPlace
+                    ?: Place(
+                        name = "Manual",
+                        lat = settings.manualLat,
+                        lon = settings.manualLon,
+                    )
+            } else {
+                null
+            }
+
+            try {
+                val snapshot = dataSource.fetch(requestedPlace)
+                if (dataSource.source == WeatherSource.BREEZY) {
+                    settings.lastBreezyPlace = snapshot.place
+                }
+                cache.write(snapshot)
+                val errorText = errors.joinToString(ERROR_SEPARATOR).takeIf { it.isNotEmpty() }
+                settings.lastError = errorText
+                return RefreshResult.Success(
+                    snapshot = snapshot,
+                    usedFallback = errors.isNotEmpty(),
+                    errors = errors.toList(),
+                )
+            } catch (e: Exception) {
+                val label = e.javaClass.simpleName.takeIf { it.isNotBlank() } ?: "Error"
+                val message = e.message?.takeIf { it.isNotBlank() } ?: label
+                errors += "${dataSource.source.name}: $message"
+            }
+        }
+
+        val errorText = errors.joinToString(ERROR_SEPARATOR)
+        settings.lastError = errorText
+        return RefreshResult.Failure(
+            errors = errors.toList(),
+            cached = cache.read(),
+        )
+    }
+
+    companion object {
+        private const val ERROR_SEPARATOR = " | "
+
+        fun create(context: Context): WeatherRepository {
+            val app = context.applicationContext
+            return WeatherRepository(
+                breezy = BreezySource(app),
+                openMeteo = OpenMeteoSource(),
+                cache = FileWeatherCache.forContext(app),
+                settings = SharedPrefsWeatherSettings(app),
+            )
+        }
+    }
+}

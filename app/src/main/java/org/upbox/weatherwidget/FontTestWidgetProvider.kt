@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.RemoteViews
+import org.upbox.weatherwidget.data.RefreshScheduler
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,6 +40,7 @@ class FontTestWidgetProvider : AppWidgetProvider() {
             updateWidget(context, appWidgetManager, appWidgetId)
         }
         scheduleTick(context)
+        RefreshScheduler.onWidgetAdded(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -53,6 +55,7 @@ class FontTestWidgetProvider : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         scheduleTick(context)
+        RefreshScheduler.onWidgetAdded(context)
     }
 
     override fun onDisabled(context: Context) {
