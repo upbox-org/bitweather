@@ -209,3 +209,122 @@ Breezy JSON/GZIP parsing, fallback order/modes/cache retention/staleness and
 JSON cache round-trip. Not verified on a real device or against a real
 installed Breezy Weather provider in this run; the Breezy path is verified by
 source contract and parser tests only.
+
+## 2026-12-15 — Real clock + weather widget (0.2.0)
+
+**Version.** App version `0.2.0` (`versionCode = 2`); no tag/release.
+
+**Widget layout and rendering grid.** The widget is a 4x2 (resizable)
+`RemoteViews` layout (`widget_weather.xml`, `weather_widget_info.xml`). The
+logical low-resolution design grid is **144 x 72** native pixels with row
+heights 26 / 15 / 31 (`WeatherBitmapRenderer` constants):
+row 1 = large clock left (TextClock) + current condition icon right (bitmap);
+row 2 = locale date left (TextClock) + `<place> <temp>°` right (bitmap);
+row 3 = 5 equal forecast columns in the bitmap (day label, day icon,
+`max°/min°`). Forecast icons are always the day variant; only the current icon
+may use a night variant, and only for `CLEAR` and `PARTLY_CLOUDY`.
+
+**Clock/date seam.** Clock and date are `TextClock` views in the layout with
+`android:fontFamily="@font/pixelify_sans"`, bound through the small
+`WidgetClockBinder` interface (`WidgetClock.kt`) implemented by
+`TextClockWidgetClock`. The provider has one swappable `clockBinder`
+reference. Clock uses fixed `HH:mm`; date uses
+`android.text.format.DateFormat.getBestDateTimePattern(locale, "EEE d MMM")`
+via `setFormat12Hour`/`setFormat24Hour` (German formats as `Di., 15. Dez.`).
+This keeps the spike's open question isolated: if a real launcher drops the
+font, swap the binder/layout for a bitmap clock without touching the weather
+bitmap or tap logic.
+
+**Weather bitmap, scaling and memory cap.** The weather part is one ARGB
+bitmap drawn at 144×72 with Pixelify Sans, 16×16 icons decoded unscaled from
+`drawable-nodpi`, antialiasing/filtering/dither/subpixel/linear text all off,
+white text with a 1 native-pixel dark shadow (`#CC000000` offset +1,+1), and
+transparent background. It is upscaled by an integer factor computed from all
+four AppWidget options (`OPTION_APPWIDGET_MIN/MAX_WIDTH/HEIGHT`); the widget
+implementation takes the smaller positive bound of min/max for each axis as
+the guaranteed fit, defaults to 250×110 dp if absent. The bitmap is capped at
+700 KiB (`WidgetSizing.MAX_BITMAP_BYTES`) to stay below the ~1 MB Binder
+transaction budget (`144×72` at scale 4 = 663,552 bytes; scale 5 would be
+1,036,800 bytes and is refused). Scale 4 is centered inside the launcher box
+via `RemoteViews.setViewPadding`; the drag/clock layers use the same padded
+box and row weights 26/15/31 so they align with the bitmap grid. At 250×110 dp
+on 420 dpi (656×289 px) this renders a 576×288 px bitmap with 40 px side
+padding and 1 px bottom padding.
+
+**RemoteViews view restriction.** RemoteViews only inflates classes annotated
+`@RemoteView`; plain `<View>` (and `Space`) is rejected at inflation
+(`Class not allowed to be inflated android.view.View`). Transparent spacers
+and tap overlays therefore use empty `<TextView>` elements with transparent
+backgrounds. A Robolectric provider test inflates the real layout through
+`RemoteViews.apply` to catch this class of launcher-only failure.
+
+**Content description and accessibility.** `WeatherWidgetText.contentDescription`
+builds the full weather text (place, current condition/temperature, all five
+forecast days with max/min, stale status) and is set on the weather bitmap and
+root view; tap overlays carry short descriptions (`Open alarm clock`,
+`Open calendar`, `Open weather`). Weather text/row labels in the bitmap
+localize today (`Heute` via `values-de`, `Today` default) and weekdays; the
+content description uses localized current-day/weekday labels with English
+condition words.
+
+**Icons.** 15 placeholder 16×16 RGBA PNGs in `res/drawable-nodpi/`
+(`ic_weather_<condition>_day.png` for all 13 conditions plus
+`ic_weather_clear_night.png` and `ic_weather_partly_cloudy_night.png`) are
+generated deterministically by `scripts/gen_placeholder_icons.py` (Pillow in
+a user-local venv `~/tools/bitweather-icons-venv`). Each PNG carries a PNG
+`Comment` chunk marking it as a placeholder; docs/ICONS.md documents the
+palette, transparency, file names and Aseprite replacement workflow. The
+Kotlin map in `WeatherIcons.kt` references the compiled drawable IDs, so
+replacing files with the same names requires no code changes.
+
+**Tap targets.** Transparent overlay `TextView`s on top of content use
+`PendingIntent.getActivity(..., FLAG_UPDATE_CURRENT or FLAG_IMMUTABLE)`:
+clock → `AlarmClock.ACTION_SHOW_ALARMS`; date → `ACTION_VIEW` on
+`content://com.android.calendar/time/<now ms>`; weather area → Breezy launch
+intent if `org.breezyweather` or `org.breezyweather.debug` is installed and
+enabled, otherwise `ConfigActivity`. Clock/calendar/weather launch intents are
+resolved via `resolveActivity`; unresolved targets fall back to explicit
+`ConfigActivity`. Manifest `<queries>` adds the clock intent action and the
+calendar content URI authority alongside the existing Breezy package queries.
+
+**Stale data and refresh.** The provider reads the data layer's existing
+`weather_cache.json` and uses `Staleness.isStale` (> 3 h). Stale cached data
+stays fully rendered and gets a small amber `STALE` marker in row 1 (between
+clock and icon) plus a stale sentence in the content description; null cache
+renders a `No data` / `No weather data` placeholder with the unknown icon
+rather than an empty widget. `RefreshWorker` calls
+`WeatherWidgetProvider.updateAllWidgets` after every refresh attempt, settings
+changes redraw widgets immediately (`ConfigActivity`), and an inexact
+15-minute `AlarmManager` tick redraws widgets so the stale marker updates even
+in airplane mode/Doze; the receiver also listens for `TIME_SET`,
+`TIMEZONE_CHANGED`, `DATE_CHANGED` and `LOCALE_CHANGED`.
+
+**Config activity.** `ConfigActivity` keeps the previous debug screen (source
+mode, Breezy access/grant/app settings, manual coordinates, refresh now,
+active source, updatedAt, last error, raw snapshot JSON) and adds temperature
+unit (`°C`/`°F`, stored in `SharedPrefsWeatherSettings`) and widget content
+opacity (0–100 %, default 100 %). Because the widget background is required
+to stay transparent, opacity applies to content (weather bitmap alpha and
+TextClock text-color alpha) rather than drawing a background panel; the UI
+hint says so. Changing unit/opacity/mode/coordinates updates the widget.
+
+**Testing and snapshots.** Added Robolectric 4.16 as a test-only dependency
+(MIT/Apache-2.0, OSI-approved; no runtime dependency added) plus
+`testOptions.unitTests.isIncludeAndroidResources = true`. Robolectric uses
+the cached API 35 android-all jar and native graphics on this Linux x86_64
+host; native graphics works. `WeatherWidgetSnapshotTest` writes the four
+required weather-bitmap fixtures plus a stale marker fixture to
+`docs/screenshots/`; `FullWidgetPreviewTest` renders the whole inflated
+RemoteViews layout for review. Both composite on dark `#0B1520` for
+readability while the actual weather bitmap remains transparent. Provider,
+tap-intent, sizing, unit conversion, icon mapping, content-description and
+config-activity tests cover the logic. `docs/TESTING.md` is the manual
+real-device checklist.
+
+**Not verified on a real device.** All device/launcher claims above are
+unverified: real RemoteViews inflation/sizing/option bounds, TextClock pixel
+font in a real launcher (pending docs/SPIKE.md phone result), live clock/date
+ticking, real clock/calendar/Breezy tap resolution and package visibility
+queries, Binder bitmap memory safety on OEM launchers, real Breezy provider
+and Open-Meteo network refresh, TalkBack output, opacity/shadow on real
+wallpapers, and inexact alarm/Doze timing for the stale marker.

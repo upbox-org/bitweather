@@ -56,6 +56,14 @@
             android:textColor="@color/app_background" />
 
         <Button
+            android:id="@+id/pin_font_test_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:minHeight="48dp"
+            android:text="@string/main_pin_font_test_button" />
+
+        <Button
             android:id="@+id/open_config_button"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

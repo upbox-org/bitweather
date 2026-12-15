@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
 import android.widget.RadioGroup
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.serialization.encodeToString
@@ -20,6 +21,7 @@ import org.upbox.weatherwidget.data.RefreshScheduler
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.Staleness
+import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherRepository
 import java.text.DateFormat
 import java.util.Date
@@ -38,6 +40,9 @@ class ConfigActivity : Activity() {
     }
 
     private lateinit var modeGroup: RadioGroup
+    private lateinit var unitGroup: RadioGroup
+    private lateinit var opacitySeek: SeekBar
+    private lateinit var opacityValue: TextView
     private lateinit var latInput: EditText
     private lateinit var lonInput: EditText
     private lateinit var accessStatus: TextView
@@ -56,6 +61,9 @@ class ConfigActivity : Activity() {
         settings = SharedPrefsWeatherSettings(this)
 
         modeGroup = findViewById(R.id.mode_group)
+        unitGroup = findViewById(R.id.unit_group)
+        opacitySeek = findViewById(R.id.opacity_seek)
+        opacityValue = findViewById(R.id.opacity_value)
         latInput = findViewById(R.id.manual_lat)
         lonInput = findViewById(R.id.manual_lon)
         accessStatus = findViewById(R.id.breezy_access_status)
@@ -72,6 +80,15 @@ class ConfigActivity : Activity() {
             SourceMode.OPEN_METEO_ONLY -> R.id.mode_open_meteo
         }.let { modeGroup.check(it) }
 
+        unitGroup.check(
+            when (settings.temperatureUnit) {
+                TemperatureUnit.CELSIUS -> R.id.unit_celsius
+                TemperatureUnit.FAHRENHEIT -> R.id.unit_fahrenheit
+            },
+        )
+        opacitySeek.progress = settings.opacityPercent
+        opacityValue.text = getString(R.string.config_opacity_value, settings.opacityPercent)
+
         latInput.setText(String.format(Locale.US, "%.4f", settings.manualLat))
         lonInput.setText(String.format(Locale.US, "%.4f", settings.manualLon))
 
@@ -83,7 +100,29 @@ class ConfigActivity : Activity() {
             }
             settings.mode = mode
             RefreshScheduler.onSettingsChanged(this)
+            WeatherWidgetProvider.updateAllWidgets(this)
         }
+
+        unitGroup.setOnCheckedChangeListener { _, checkedId ->
+            settings.temperatureUnit = if (checkedId == R.id.unit_fahrenheit) {
+                TemperatureUnit.FAHRENHEIT
+            } else {
+                TemperatureUnit.CELSIUS
+            }
+            WeatherWidgetProvider.updateAllWidgets(this)
+        }
+
+        opacitySeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                settings.opacityPercent = progress
+                opacityValue.text = getString(R.string.config_opacity_value, progress)
+                WeatherWidgetProvider.updateAllWidgets(this@ConfigActivity)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
 
         findViewById<Button>(R.id.save_coordinates_button).setOnClickListener {
             saveManualCoordinates()
@@ -125,6 +164,7 @@ class ConfigActivity : Activity() {
         settings.manualLat = lat
         settings.manualLon = lon
         RefreshScheduler.onSettingsChanged(this)
+        WeatherWidgetProvider.updateAllWidgets(this)
         render()
         Toast.makeText(this, R.string.config_coordinates_saved, Toast.LENGTH_SHORT).show()
     }
@@ -138,6 +178,7 @@ class ConfigActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 refreshButton.isEnabled = true
                 render()
+                WeatherWidgetProvider.updateAllWidgets(this)
                 val message = when (result) {
                     is RefreshResult.Success -> getString(
                         R.string.config_refresh_success,
