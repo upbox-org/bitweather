@@ -5,6 +5,7 @@ package org.upbox.weatherwidget
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.Toast
@@ -24,6 +25,9 @@ class MainActivity : Activity() {
 
         findViewById<Button>(R.id.pin_widget_button).setOnClickListener {
             requestFontTestWidget()
+        }
+        findViewById<Button>(R.id.open_config_button).setOnClickListener {
+            startActivity(Intent(this, ConfigActivity::class.java))
         }
     }
 

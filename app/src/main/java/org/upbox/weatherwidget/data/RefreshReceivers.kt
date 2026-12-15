@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.upbox.weatherwidget.data
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+
+/** Reschedules periodic refresh and refreshes immediately after boot. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            RefreshScheduler.schedulePeriodic(context)
+            RefreshScheduler.enqueueImmediate(context)
+        }
+    }
+}
+
+/**
+ * Optional integration with Breezy Weather's Data sharing broadcast
+ * ("Breezy Weather Location Update Notifier"): refresh when Breezy updates.
+ */
+class BreezyUpdateReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action in BREEZY_UPDATE_ACTIONS) {
+            RefreshScheduler.enqueueImmediate(context)
+        }
+    }
+
+    companion object {
+        val BREEZY_UPDATE_ACTIONS: Set<String> = setOf(
+            "org.breezyweather.ACTION_UPDATE_NOTIFIER",
+            "org.breezyweather.debug.ACTION_UPDATE_NOTIFIER",
+        )
+    }
+}

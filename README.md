@@ -17,27 +17,48 @@ large UI stack.
 ## Status
 
 `0.1.0` is a bootstrap release (versionCode `1`). It contains the project
-scaffold, the build/check tooling and one 4x1 spike widget called **Font test**.
+scaffold, the build/check tooling, one 4x1 spike widget called **Font test** and
+the weather data layer.
 
 The font spike asks a single question: does a `TextClock` inside a
 `RemoteViews` widget honour a custom bundled pixel font on a real launcher?
 The widget shows the time twice: on the left in a `TextClock`, and on the right
 rendered into a bitmap with the same font as a control. See
 [`docs/SPIKE.md`](docs/SPIKE.md) for the device test procedure and
-[`docs/DECISIONS.md`](docs/DECISIONS.md) for the design log.
+[`docs/DECISIONS.md`](docs/DECISIONS.md) for the design log. On the bootstrap
+emulator (AOSP Launcher3, Android 16) the `TextClock` half of the font test
+fell back to the system default font while the bitmap half rendered Pixelify
+Sans; the real-phone test is still pending via `docs/SPIKE.md`.
 
-This is not yet a weather widget: **no weather data is fetched or displayed**,
-and no data source is wired up. On the bootstrap emulator (AOSP Launcher3,
-Android 16) the `TextClock` half of the font test fell back to the system
-default font while the bitmap half rendered Pixelify Sans; the real-phone test
-is still pending via `docs/SPIKE.md`, which also records the emulator evidence.
+The weather widget itself is not built yet; the data layer is wired up and
+exposed through **Weather data & debug** in the app (open the app → tap the
+button). It shows source mode, Breezy access status, active source, raw cached
+values, `updatedAt`, last error, manual coordinates and a **Refresh now**
+button.
 
-## Planned data sources
+## Data sources and caching
 
-bitweather uses weather data from Breezy Weather, optional; Open-Meteo fallback.
+- **Breezy Weather** (optional): read through its official data-sharing
+  `ContentProvider`. Contract, package names, permission and source references
+  are documented in [`docs/BREEZY_PROVIDER.md`](docs/BREEZY_PROVIDER.md).
+  The Breezy read permission is `org.breezyweather.READ_PROVIDER` (or
+  `org.breezyweather.debug.READ_PROVIDER` for debug Breezy builds).
+- **Open-Meteo** fallback: `https://api.open-meteo.com/v1/forecast` using
+  OkHttp and kotlinx.serialization; coordinates are the last known Breezy place
+  or the manual latitude/longitude from settings (no location permission in
+  v1).
+- **Modes:** Auto (Breezy, then Open-Meteo), Breezy only, Open-Meteo only.
+- **Cache:** last good result is stored as JSON in `files/weather_cache.json`,
+  marked stale after 3 hours, and retained on refresh failures so a widget
+  never becomes empty when cached data exists.
+- **Refresh:** WorkManager periodic work every 30 minutes (network constraint
+  only for Open-Meteo-only mode), plus boot and widget-added triggers, and a
+  Breezy update-notifier broadcast receiver.
 
-No weather data source is implemented in 0.1.0. No Google Play Services,
-Firebase, analytics or proprietary SDKs are used or planned.
+No Google Play Services, Firebase, analytics or proprietary SDKs are used.
+Third-party runtime dependencies are OkHttp (Apache-2.0),
+kotlinx.serialization (Apache-2.0), AndroidX WorkManager (Apache-2.0) and
+Kotlin stdlib (Apache-2.0).
 
 ## Requirements
 
@@ -87,6 +108,10 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 |---|---|
 | Gradle wrapper | 9.9.4 |
 | Android Gradle plugin | 9.5.3 (built-in Kotlin) |
+| Kotlin serialization plugin | 2.2.10 (matches built-in Kotlin) |
+| OkHttp | 4.12.0 |
+| kotlinx.serialization JSON | 1.8.1 |
+| AndroidX WorkManager | 2.11.2 |
 | Android build tools | 37.0.0 (pinned) |
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
@@ -115,10 +140,12 @@ report the A/B result.
 
 ```text
 app/                         Android application module
-  src/main/java/...          MainActivity and the Font test widget provider/renderer
+  src/main/java/...          MainActivity, ConfigActivity, Font test widget and data layer
   src/main/res/font/         Bundled Pixelify Sans font
-  src/test/java/...          JVM unit tests for scaling and schedule math
-docs/DECISIONS.md            Toolchain and font decisions with coverage results
+  src/test/java/...          JVM unit tests for scaling, schedule math, mapping, parsers, cache and repository
+  src/test/resources/        Recorded Open-Meteo Berlin fixture
+docs/BREEZY_PROVIDER.md      Breezy ContentProvider contract with source references
+docs/DECISIONS.md            Toolchain, font and data-layer decisions
 docs/SPIKE.md                On-device font test instructions
 gradle/libs.versions.toml    Version catalog
 licenses/                    Third-party licence texts (Pixelify Sans OFL)
