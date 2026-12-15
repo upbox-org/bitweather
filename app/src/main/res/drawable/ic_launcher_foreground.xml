@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Pixel sun. -->
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M43,22h22v8h-22z M43,78h22v8h-22z M22,43h8v22h-8z M78,43h8v22h-8z M29,29h8v8h-8z M71,29h8v8h-8z M29,71h8v8h-8z M71,71h8v8h-8z" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M34,34h40v40h-40z" />
+
+    <!-- Pixel cloud. -->
+    <path
+        android:fillColor="#F5F5F5"
+        android:pathData="M36,62h36v8h-36z M30,70h48v8h-48z" />
+</vector>

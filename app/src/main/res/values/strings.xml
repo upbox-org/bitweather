@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">bitweather</string>
+
+    <string name="main_title">bitweather</string>
+    <string name="main_subtitle">pixel-art clock and weather widget</string>
+    <string name="main_status">0.1.0 — font spike (bootstrap)</string>
+    <string name="main_explanation">This build contains one 4x1 spike widget: Font test. Its left half is a TextClock using the bundled pixel font; its right half is the same time rendered into a bitmap. Compare the two halves on your launcher.</string>
+    <string name="main_pin_button">Pin Font test widget</string>
+    <string name="main_pin_requested">Widget request sent to the launcher.</string>
+    <string name="main_pin_unsupported">This launcher does not support pinning. Add Font test from the widget picker.</string>
+    <string name="main_install_hint">If pinning is not available: long-press the home screen, open Widgets, find bitweather, then drag Font test to the home screen.</string>
+    <string name="main_test_hint">Full test procedure: docs/SPIKE.md.</string>
+
+    <string name="widget_font_test_name">Font test</string>
+    <string name="widget_font_test_description">Compares a TextClock with a bitmap clock in the same pixel font.</string>
+    <string name="widget_label_textclock">A TextClock</string>
+    <string name="widget_label_bitmap">B Bitmap</string>
+    <string name="widget_bitmap_content_description">Bitmap-rendered clock</string>
+    <string name="widget_bitmap_content_description_value">Bitmap-rendered clock showing %1$s</string>
+</resources>

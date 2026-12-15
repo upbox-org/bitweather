@@ -1,0 +1,145 @@
+# bitweather
+
+An open-source Android home-screen clock and weather widget in pixel-art style.
+`bitweather` is the working title.
+
+- **applicationId / namespace:** `org.upbox.weatherwidget` (fixed, independent of the final name)
+- **App label:** bitweather
+- **Licence:** GPL-3.0-or-later
+
+## Purpose
+
+A small, dependency-light Android widget that shows the time and weather as a
+crisp pixel-art panel. The widget deliberately uses platform `RemoteViews` only
+(no Glance, no Compose), so it can render on any compatible launcher without a
+large UI stack.
+
+## Status
+
+`0.1.0` is a bootstrap release (versionCode `1`). It contains the project
+scaffold, the build/check tooling and one 4x1 spike widget called **Font test**.
+
+The font spike asks a single question: does a `TextClock` inside a
+`RemoteViews` widget honour a custom bundled pixel font on a real launcher?
+The widget shows the time twice: on the left in a `TextClock`, and on the right
+rendered into a bitmap with the same font as a control. See
+[`docs/SPIKE.md`](docs/SPIKE.md) for the device test procedure and
+[`docs/DECISIONS.md`](docs/DECISIONS.md) for the design log.
+
+This is not yet a weather widget: **no weather data is fetched or displayed**,
+and no data source is wired up. The spike is not verified on a real device in
+this repository snapshot; the device result is collected via `docs/SPIKE.md`.
+
+## Planned data sources
+
+bitweather uses weather data from Breezy Weather, optional; Open-Meteo fallback.
+
+No weather data source is implemented in 0.1.0. No Google Play Services,
+Firebase, analytics or proprietary SDKs are used or planned.
+
+## Requirements
+
+- JDK 17 or 21 (the bootstrap was built with Temurin 21)
+- Android SDK with:
+  - `cmdline-tools` (latest)
+  - platform **Android 17 / API 37** (`platforms;android-37.0`)
+  - `build-tools;37.0.0`
+  - `platform-tools` (for `adb`)
+- Android SDK licences accepted
+
+No Android Studio installation is required; the Gradle wrapper downloads
+Gradle 9.9.4 on first use.
+
+## Build steps
+
+From the repository root:
+
+```bash
+source scripts/env.sh          # finds JDK 17/21 and the Android SDK, sets JAVA_HOME/ANDROID_HOME/PATH
+bash scripts/check.sh          # lint + unit tests + debug APK; prints PASS or FAIL
+```
+
+The debug APK is written to:
+
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+To build without running lint and tests:
+
+```bash
+source scripts/env.sh
+./gradlew --no-daemon assembleDebug
+```
+
+### Toolchain notes
+
+`scripts/env.sh` looks for a JDK 17 or 21 under `~/tools`, `/usr/lib/jvm` or an
+existing `JAVA_HOME`, and for a usable Android SDK (with `cmdline-tools/latest`,
+`platforms/` and `build-tools/`) in `ANDROID_HOME`, `ANDROID_SDK_ROOT`,
+`~/tools/android-sdk`, `~/opt/android-sdk` or `~/Android/Sdk`.
+
+Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
+
+| Component | Version |
+|---|---|
+| Gradle wrapper | 9.9.4 |
+| Android Gradle plugin | 9.5.3 (built-in Kotlin) |
+| compileSdk / targetSdk | 37 |
+| minSdk | 26 |
+| Java / Kotlin bytecode target | 17 |
+| App version | 0.1.0 (versionCode 1) |
+
+### Continuous integration
+
+`.github/workflows/build.yml` is a manual-only (`workflow_dispatch`) workflow
+that runs `lint`, `testDebugUnitTest` and `assembleDebug` and uploads the debug
+APK as the `bitweather-debug-apk` artifact. It is not triggered by pushes or
+pull requests. The workflow is linted locally with `actionlint`.
+
+## Testing on a device
+
+Install the debug APK and add the **Font test** widget to the home screen:
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Then follow [`docs/SPIKE.md`](docs/SPIKE.md) for what to look for and how to
+report the A/B result.
+
+## Repository layout
+
+```text
+app/                         Android application module
+  src/main/java/...          MainActivity and the Font test widget provider/renderer
+  src/main/res/font/         Bundled Pixelify Sans font
+  src/test/java/...          JVM unit tests for scaling and schedule math
+docs/DECISIONS.md            Toolchain and font decisions with coverage results
+docs/SPIKE.md                On-device font test instructions
+gradle/libs.versions.toml    Version catalog
+licenses/                    Third-party licence texts (Pixelify Sans OFL)
+scripts/env.sh               Toolchain discovery environment
+scripts/check.sh             Lint + tests + assemble debug gate
+.github/workflows/build.yml  Manual CI workflow
+```
+
+## Licence
+
+bitweather is free software licensed under the **GNU General Public License,
+version 3 or (at your option) any later version** (`GPL-3.0-or-later`). See
+[`LICENSE`](LICENSE). Source files carry SPDX licence identifiers.
+
+The bundled **Pixelify Sans** font is licensed under the SIL Open Font License
+1.1; its licence text is in
+[`licenses/PixelifySans-OFL.txt`](licenses/PixelifySans-OFL.txt).
+
+## Credits
+
+- Inspired by [Breezy Weather](https://github.com/breezy-weather/breezy-weather),
+  whose clock/weather widget this project rebuilds in pixel-art style.
+- **Pixelify Sans** by The Pixelify Sans Project Authors
+  (<https://github.com/eifetx/Pixelify-Sans>), distributed via
+  [google/fonts](https://github.com/google/fonts/tree/main/ofl/pixelifysans)
+  under the SIL Open Font License 1.1.
+- Built with the Android Open Source Project SDK, Kotlin and Gradle.
