@@ -4,17 +4,18 @@
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">pixel-art clock and weather widget</string>
-    <string name="main_status">0.1.0 — font spike (bootstrap)</string>
-    <string name="main_explanation">This build contains one 4x1 spike widget: Font test. Its left half is a TextClock using the bundled pixel font; its right half is the same time rendered into a bitmap. Compare the two halves on your launcher.</string>
-    <string name="main_pin_button">Pin Font test widget</string>
-    <string name="main_open_config_button">Weather data &amp; debug</string>
+    <string name="main_status">0.2.0 — pixel clock + weather widget</string>
+    <string name="main_explanation">This build contains the 4x2 resizable bitweather clock + weather widget, plus the older 4x1 Font test spike widget for the pending real-phone font test.</string>
+    <string name="main_pin_button">Pin bitweather widget</string>
+    <string name="main_open_config_button">Widget settings &amp; debug</string>
     <string name="main_pin_requested">Widget request sent to the launcher.</string>
-    <string name="main_pin_unsupported">This launcher does not support pinning. Add Font test from the widget picker.</string>
-    <string name="main_install_hint">If pinning is not available: long-press the home screen, open Widgets, find bitweather, then drag Font test to the home screen.</string>
-    <string name="main_test_hint">Full test procedure: docs/SPIKE.md.</string>
+    <string name="main_pin_unsupported">This launcher does not support pinning. Add bitweather from the widget picker.</string>
+    <string name="main_install_hint">If pinning is not available: long-press the home screen, open Widgets, find bitweather, then drag the 4x2 bitweather widget to the home screen.</string>
+    <string name="main_test_hint">Widget test checklist: docs/TESTING.md. Font spike: docs/SPIKE.md.</string>
+    <string name="main_pin_font_test_button">Pin Font test widget (spike)</string>
 
-    <string name="config_title">Weather data &amp; debug</string>
-    <string name="config_subtitle">Data source configuration and last snapshot. Refresh runs every 30 min in the background.</string>
+    <string name="config_title">Widget settings &amp; debug</string>
+    <string name="config_subtitle">Data source, display and last snapshot. Refresh runs every 30 min in the background; the widget background is always transparent.</string>
     <string name="config_mode_label">Source mode</string>
     <string name="config_mode_auto">Auto (Breezy, then Open-Meteo)</string>
     <string name="config_mode_breezy">Breezy only</string>
@@ -37,6 +38,12 @@
     <string name="config_refreshing">Refreshing…</string>
     <string name="config_refresh_success">Refreshed from %1$s%2$s</string>
     <string name="config_refresh_failed">Refresh failed. Cached data kept: %1$b</string>
+    <string name="config_unit_label">Temperature unit</string>
+    <string name="config_unit_celsius">°C (Celsius)</string>
+    <string name="config_unit_fahrenheit">°F (Fahrenheit)</string>
+    <string name="config_opacity_label">Widget content opacity</string>
+    <string name="config_opacity_value">%1$d%%</string>
+    <string name="config_opacity_hint">Zero hides the content; the widget background stays transparent at every setting.</string>
     <string name="config_active_source_label">Active source (mode / last good source)</string>
     <string name="config_active_source_value">%1$s / %2$s</string>
     <string name="config_none">none</string>
@@ -53,4 +60,17 @@
     <string name="widget_label_bitmap">B Bitmap</string>
     <string name="widget_bitmap_content_description">Bitmap-rendered clock</string>
     <string name="widget_bitmap_content_description_value">Bitmap-rendered clock showing %1$s</string>
+
+    <string name="widget_weather_name">bitweather</string>
+    <string name="widget_weather_description">Pixel-art clock and weather with a five-day forecast.</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_stale_marker">STALE</string>
+    <string name="widget_no_data">No data</string>
+    <string name="widget_no_weather_data">No weather data</string>
+    <string name="widget_content_description_placeholder">Weather</string>
+    <string name="widget_content_description_empty">Weather widget: no weather data.</string>
+    <string name="widget_content_description_stale">Weather data is stale.</string>
+    <string name="tap_clock_description">Open alarm clock</string>
+    <string name="tap_date_description">Open calendar</string>
+    <string name="tap_weather_description">Open weather</string>
 </resources>

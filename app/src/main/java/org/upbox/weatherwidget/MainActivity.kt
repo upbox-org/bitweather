@@ -24,6 +24,9 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
 
         findViewById<Button>(R.id.pin_widget_button).setOnClickListener {
+            requestWidget(WeatherWidgetProvider::class.java)
+        }
+        findViewById<Button>(R.id.pin_font_test_button).setOnClickListener {
             requestFontTestWidget()
         }
         findViewById<Button>(R.id.open_config_button).setOnClickListener {
@@ -32,8 +35,12 @@ class MainActivity : Activity() {
     }
 
     private fun requestFontTestWidget() {
+        requestWidget(FontTestWidgetProvider::class.java)
+    }
+
+    private fun requestWidget(providerClass: Class<*>) {
         val manager = getSystemService(AppWidgetManager::class.java)
-        val provider = ComponentName(this, FontTestWidgetProvider::class.java)
+        val provider = ComponentName(this, providerClass)
 
         if (manager.isRequestPinAppWidgetSupported) {
             manager.requestPinAppWidget(provider, null, null)

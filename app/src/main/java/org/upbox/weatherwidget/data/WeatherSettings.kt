@@ -18,6 +18,8 @@ interface WeatherSettings {
     var manualLon: Double
     var lastBreezyPlace: Place?
     var lastError: String?
+    var temperatureUnit: TemperatureUnit
+    var opacityPercent: Int
 }
 
 class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
@@ -65,14 +67,36 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             editor.apply()
         }
 
+    override var temperatureUnit: TemperatureUnit
+        get() = prefs.getString(KEY_TEMPERATURE_UNIT, null)
+            ?.let { runCatching { TemperatureUnit.valueOf(it) }.getOrNull() }
+            ?: TemperatureUnit.CELSIUS
+        set(value) {
+            prefs.edit().putString(KEY_TEMPERATURE_UNIT, value.name).apply()
+        }
+
+    override var opacityPercent: Int
+        get() = prefs.getInt(KEY_OPACITY_PERCENT, DEFAULT_OPACITY_PERCENT)
+            .coerceIn(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT)
+        set(value) {
+            prefs.edit()
+                .putInt(KEY_OPACITY_PERCENT, value.coerceIn(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT))
+                .apply()
+        }
+
     companion object {
         const val PREFS_NAME = "weather_settings"
         const val DEFAULT_LAT = 52.52
         const val DEFAULT_LON = 13.41
+        const val MIN_OPACITY_PERCENT = 0
+        const val MAX_OPACITY_PERCENT = 100
+        const val DEFAULT_OPACITY_PERCENT = 100
         private const val KEY_MODE = "mode"
         private const val KEY_MANUAL_LAT = "manual_lat"
         private const val KEY_MANUAL_LON = "manual_lon"
         private const val KEY_LAST_BREEZY_PLACE = "last_breezy_place"
         private const val KEY_LAST_ERROR = "last_error"
+        private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
+        private const val KEY_OPACITY_PERCENT = "opacity_percent"
     }
 }
