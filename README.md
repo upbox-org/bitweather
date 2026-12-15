@@ -27,8 +27,10 @@ rendered into a bitmap with the same font as a control. See
 [`docs/DECISIONS.md`](docs/DECISIONS.md) for the design log.
 
 This is not yet a weather widget: **no weather data is fetched or displayed**,
-and no data source is wired up. The spike is not verified on a real device in
-this repository snapshot; the device result is collected via `docs/SPIKE.md`.
+and no data source is wired up. On the bootstrap emulator (AOSP Launcher3,
+Android 16) the `TextClock` half of the font test fell back to the system
+default font while the bitmap half rendered Pixelify Sans; the real-phone test
+is still pending via `docs/SPIKE.md`, which also records the emulator evidence.
 
 ## Planned data sources
 

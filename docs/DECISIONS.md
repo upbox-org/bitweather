@@ -111,3 +111,29 @@ Extended-A code points.
 keeps `android:fontFamily="@font/pixelify_sans"` through the launcher/RemoteViews
 inflation path. The bitmap control proves the font resource and renderer work;
 the left half answers the question. See `docs/SPIKE.md`.
+
+## 2026-12-15 — Font spike observation on the bootstrap emulator
+
+Before Dennis's phone test, the debug APK was installed on a local headless
+emulator (Pixel 7 profile, AOSP Android 16 / API 36 default x86_64 image,
+AOSP Launcher3, 420 dpi) and the widget was pinned via the app's
+`requestPinAppWidget` button.
+
+- Launcher3 accepted the widget as `4 × 1` and rendered both halves.
+- **A TextClock rendered in the system default font**, not Pixelify Sans.
+- **B Bitmap rendered in Pixelify Sans** (pixelated, antialias off, integer
+  upscaled) and showed the same time after the minute alarm fired.
+- `aapt2 dump xmltree` confirms `android:fontFamily=@0x7f030000` is on the
+  `TextClock`, and `aapt2 dump resources` confirms `0x7f030000` is
+  `font/pixelify_sans` -> `res/font/pixelify_sans.ttf`. The fallback is
+  therefore in the RemoteViews/TextClock path on this launcher, not caused by a
+  missing layout attribute or packaged font.
+
+Screenshot: `docs/emulator-font-test.png` (2x nearest-neighbour crop, showing A
+in the default font and B in the pixel font, both `02:54`).
+
+This is an emulator/Launcher3 result, not a real-device result. It is evidence
+for the expected likely outcome but does not replace Dennis's phone test in
+`docs/SPIKE.md`, since OEM launchers may behave differently. If confirmed on the
+phone, the final widget must draw the clock with the pixel font via bitmap (or
+another mechanism that does not rely on `TextClock`'s `fontFamily`).

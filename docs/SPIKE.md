@@ -148,8 +148,33 @@ adb uninstall org.upbox.weatherwidget
 
 This removes the app and its widget from the device.
 
-## Verification status
+## Bootstrap verification status (emulator only)
 
-This repository snapshot was built, linted and unit-tested without a physical
-phone. The A/B font behaviour on a real launcher has **not** been verified by
-the bootstrap environment; it is exactly what this test is for.
+The bootstrap environment had no physical phone, so it installed the debug APK
+on a **local headless emulator**: Pixel 7 profile, AOSP Android 16 (API 36)
+default x86_64 image, AOSP Launcher3, 420 dpi. The widget was pinned through
+the app's button and added by Launcher3 as a 4x1 widget.
+
+Observed there (screenshot in [`emulator-font-test.png`](emulator-font-test.png)):
+
+- **A TextClock fell back to the system default font** (Roboto-like) and showed
+  `02:54`.
+- **B Bitmap worked** and showed `02:54` in Pixelify Sans.
+- The compiled layout in the APK does contain
+  `android:fontFamily="@font/pixelify_sans"` and the font resource
+  `font/pixelify_sans` resolves to `res/font/pixelify_sans.ttf`, so the fallback
+  is in the RemoteViews/TextClock rendering path on this launcher, not a missing
+  attribute in the layout.
+- One screenshot caught B showing `02:53` while A already showed `02:54`; the
+  alarm update arrived shortly afterwards. This matches the documented refresh
+  lag of the spike's inexact one-minute alarm.
+
+**This is an emulator result on AOSP Launcher3, not a real-phone result.**
+Dennis's phone test above is still the acceptance step, because launchers differ
+in how they inflate widget `RemoteViews` and resolve app font resources. If the
+phone shows **A falls back to default font** as well, the final widget should
+not rely on `TextClock` for the custom pixel font.
+
+Other bootstrap verification: `bash scripts/check.sh` printed `PASS`, the lint
+SARIF report contains zero issues, and `actionlint` reported no problems for
+`.github/workflows/build.yml`. GitHub Actions was not triggered.
