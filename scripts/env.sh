@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
+# shellcheck disable=SC2317  # the exit fallbacks are only reached when executed, not sourced
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Source this file before running Gradle or Android SDK tools:
@@ -66,7 +67,7 @@ done
 if [ -z "$_bitweather_android_home" ]; then
     echo "scripts/env.sh: no usable Android SDK found." >&2
     echo "Expected cmdline-tools/latest, platforms/ and build-tools/ under" >&2
-    echo "~/tools/android-sdk (or ~/opt/android-sdk, ~/Android/Sdk)." >&2
+    echo "\$HOME/tools/android-sdk (or \$HOME/opt/android-sdk, \$HOME/Android/Sdk)." >&2
     return 1 2>/dev/null || exit 1
 fi
 ANDROID_HOME="$_bitweather_android_home"
