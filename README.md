@@ -87,6 +87,7 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 |---|---|
 | Gradle wrapper | 9.9.4 |
 | Android Gradle plugin | 9.5.3 (built-in Kotlin) |
+| Android build tools | 37.0.0 (pinned) |
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Java / Kotlin bytecode target | 17 |
