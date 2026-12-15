@@ -33,9 +33,11 @@ and prepends `JAVA_HOME/bin`, `cmdline-tools/latest/bin`, `platform-tools` and
   to API 37, requires Gradle >= 9.6.0).
 - Built-in Kotlin from AGP 9 (`android.builtInKotlin` default), so no separate
   `org.jetbrains.kotlin.android` plugin is declared; AGP 9.5 pins KGP 2.2.10.
-- `compileSdk = 37`, `targetSdk = 37`, `minSdk = 26`. API 37 (Android 17) is
-  the latest stable platform supported by AGP 9.5. The installed API 37.2
-  platform is not targeted because AGP 9.5's maximum supported API level is 37.
+- `compileSdk = 37`, `targetSdk = 37`, `minSdk = 26`, and
+  `buildToolsVersion = "37.0.0"` (pinned; AGP 9.5's default is 36.0.0). API 37
+  (Android 17) is the latest stable platform supported by AGP 9.5. The installed
+  API 37.2 platform is not targeted because AGP 9.5's maximum supported API
+  level is 37.
 - Java/Kotlin target bytecode **17** (JDK 21 runs the build).
 - `namespace` and `applicationId` are both fixed at
   `org.upbox.weatherwidget`. App label: `bitweather`.
