@@ -25,7 +25,7 @@ interface WidgetClockBinder {
     fun bind(views: RemoteViews, context: Context, style: WidgetClockStyle)
 }
 
-/** Current implementation: TextClock views with Pixelify Sans via res/font. */
+/** Legacy implementation: TextClock views using the bundled pixel font resource. */
 object TextClockWidgetClock : WidgetClockBinder {
 
     const val CLOCK_PATTERN = "HH:mm"

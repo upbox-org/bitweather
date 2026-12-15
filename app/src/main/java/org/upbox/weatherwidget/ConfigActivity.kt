@@ -179,6 +179,7 @@ class ConfigActivity : Activity() {
                 refreshButton.isEnabled = true
                 render()
                 WeatherWidgetProvider.updateAllWidgets(this)
+                org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(this)
                 val message = when (result) {
                     is RefreshResult.Success -> getString(
                         R.string.config_refresh_success,

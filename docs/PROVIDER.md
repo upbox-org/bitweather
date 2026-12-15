@@ -1,0 +1,197 @@
+# Weather data and asset provider (contract v1)
+
+bitweather exposes its cached weather snapshot, placeholder pixel font and
+weather icons to other apps (the Wobblechair launcher's native weather view)
+through a read-only `ContentProvider`. The contract is fixed; both projects
+rely on the names and URIs below.
+
+## Contract
+
+PROVIDER CONTRACT v1 (fixed, both projects rely on it):
+- Authority org.upbox.weatherwidget.data, exported, readPermission org.upbox.weatherwidget.permission.READ_WEATHER (protectionLevel dangerous).
+- content://org.upbox.weatherwidget.data/v1/snapshot: query returns 1 row, column "json" (UTF-8): {"version":1,"place":"Berlin","updatedAt":"ISO-8601","stale":false,"source":"breezy|open-meteo","unit":"C|F","current":{"temp":1,"condition":"CLOUDY","isDay":false},"daily":[{"date":"2026-12-15","max":9,"min":8,"condition":"RAIN"}],"font":{"nativePx":8}}. daily has >= 5 entries; condition uses the existing Condition enum names. Empty cursor if no data yet.
+- .../v1/font: openFile("r") returns the TTF.
+- .../v1/icon/<CONDITION>/<day|night>: openFile("r") returns the 16x16 PNG.
+- After every refresh or settings change: notifyChange on content://org.upbox.weatherwidget.data/v1 (descendants).
+
+## Manifest declaration
+
+In `app/src/main/AndroidManifest.xml`:
+
+```xml
+<permission
+    android:name="org.upbox.weatherwidget.permission.READ_WEATHER"
+    android:description="@string/permission_read_weather_description"
+    android:label="@string/permission_read_weather_label"
+    android:protectionLevel="dangerous" />
+
+<provider
+    android:name=".data.WeatherDataProvider"
+    android:authorities="org.upbox.weatherwidget.data"
+    android:exported="true"
+    android:grantUriPermissions="false"
+    android:readPermission="org.upbox.weatherwidget.permission.READ_WEATHER" />
+```
+
+The permission label and description are localized in English
+(`app/src/main/res/values/strings.xml`) and German
+(`app/src/main/res/values-de/strings.xml`):
+
+| Locale | Label | Description |
+|---|---|---|
+| English | Read bitweather weather data | Allows an app to read the latest bitweather weather snapshot, pixel font and weather icons. |
+| German | bitweather-Wetterdaten lesen | Erlaubt einer App, den neuesten bitweather-Wetter-Snapshot, die Pixelschrift und die Wettersymbole zu lesen. |
+
+The provider is read-only: `insert`, `update` and `delete` throw
+`UnsupportedOperationException`, and `openFile` accepts only mode `"r"`.
+Missing read permission throws `SecurityException` from the provider as well
+as from the platform manifest check.
+
+## Snapshot (content://org.upbox.weatherwidget.data/v1/snapshot)
+
+Query `content://org.upbox.weatherwidget.data/v1/snapshot` (projection is
+ignored; the cursor always has the single column `"json"`). The JSON is UTF-8
+and comes from the existing repository cache
+(`files/weather_cache.json`) using the existing `WeatherSnapshot` model:
+
+| Field | Value |
+|---|---|
+| `version` | `1` |
+| `place` | `WeatherSnapshot.place.name` |
+| `updatedAt` | ISO-8601 instant for `WeatherSnapshot.updatedAt` (UTC, `Instant.toString()`) |
+| `stale` | `true` when the cached snapshot is older than 3 hours (`Staleness.isStale`), otherwise `false` |
+| `source` | `"breezy"` for `WeatherSource.BREEZY`, `"open-meteo"` for `WeatherSource.OPEN_METEO` |
+| `unit` | `"C"` for `TemperatureUnit.CELSIUS`, `"F"` for `TemperatureUnit.FAHRENHEIT` |
+| `current.temp` | rounded integer in the selected unit (`TemperatureUnit.fromCelsius`) |
+| `current.condition` | existing `Condition` enum name, e.g. `"CLOUDY"`, `"RAIN"` |
+| `current.isDay` | boolean from `Current.isDay` |
+| `daily[]` | all cached daily entries (the parsers require at least 5; Open-Meteo requests 7), with `date`, rounded integer `max`/`min` in the selected unit, and `condition` enum name |
+| `font.nativePx` | `8` — the placeholder font's native pixel size (`unitsPerEm 1000 / grid unit 125`) |
+
+All temperatures are converted on read using the current temperature-unit
+setting; the cached snapshot itself remains in Celsius. `daily[].condition`
+uses the existing `Condition` enum names, and daily icons are always the day
+variant (`.../day`), matching the widget's `WeatherIcons.daily` rule.
+
+If there is no cached snapshot yet, the query returns an empty cursor (0 rows)
+that still has the column `"json"`.
+
+Example:
+
+```json
+{"version":1,"place":"Berlin","updatedAt":"2026-12-15T11:00:00Z","stale":false,"source":"open-meteo","unit":"C","current":{"temp":4,"condition":"CLOUDY","isDay":false},"daily":[{"date":"2026-12-15","max":6,"min":-1,"condition":"CLEAR"}],"font":{"nativePx":8}}
+```
+
+## Font (content://org.upbox.weatherwidget.data/v1/font)
+
+`ContentResolver.openFileDescriptor(uri, "r")` / `openInputStream(uri)` (the
+provider's `openFile("r")`) returns the bundled placeholder TTF:
+`app/src/main/res/font/press_start_2p.ttf` (Press Start 2P Regular, SIL Open
+Font License 1.1; see [`FONT.md`](FONT.md)). Its MIME type is `font/ttf`.
+
+## Icons (`content://org.upbox.weatherwidget.data/v1/icon/<CONDITION>/<day|night>`)
+
+`openFile("r")` returns a 16x16 RGBA PNG (MIME type `image/png`) from
+`app/src/main/res/drawable-nodpi/` for every existing condition and variant:
+
+- `<CONDITION>` is the exact `Condition` enum name: `CLEAR`,
+  `PARTLY_CLOUDY`, `CLOUDY`, `FOG`, `DRIZZLE`, `RAIN`, `HEAVY_RAIN`, `SNOW`,
+  `SLEET`, `HAIL`, `THUNDER`, `WIND`, `UNKNOWN`.
+- `<day|night>` is `day` or `night`. `day` always returns the day PNG.
+  `night` returns the night PNG for `CLEAR` and `PARTLY_CLOUDY` and falls back
+  to the day PNG for the other 11 conditions (the same rule as
+  `WeatherIcons.current`). Forecast/daily icons use `day`.
+- An unknown condition or variant throws `FileNotFoundException`.
+
+For example, `content://org.upbox.weatherwidget.data/v1/icon/RAIN/day` and
+`content://org.upbox.weatherwidget.data/v1/icon/CLEAR/night` are valid.
+
+## Change notifications
+
+After every refresh attempt (the `RefreshWorker`, including manual **Refresh
+now** in the app) and after every settings change (source mode, manual
+coordinates, temperature unit, opacity and the internal last-place/last-error
+updates), bitweather calls:
+
+```text
+notifyChange(content://org.upbox.weatherwidget.data/v1, null, false)
+```
+
+The notification has descendants enabled by default, so clients observing
+`content://org.upbox.weatherwidget.data/v1` or
+`content://org.upbox.weatherwidget.data/v1/snapshot` receive it. Observers on
+the snapshot URI also get the cursor notification URI set by the provider.
+Clients should re-query the snapshot after a notification rather than poll.
+
+## How a client requests the permission
+
+The calling app (for example the launcher) declares the permission in its own
+manifest:
+
+```xml
+<uses-permission android:name="org.upbox.weatherwidget.permission.READ_WEATHER" />
+
+<!-- Optional on Android 11+ so the provider authority is visible to queries. -->
+<queries>
+    <provider android:authorities="org.upbox.weatherwidget.data" />
+</queries>
+```
+
+Because `org.upbox.weatherwidget.permission.READ_WEATHER` has protection level
+`dangerous`, the client must request it at runtime after checking it. In a
+plain `Activity`:
+
+```kotlin
+private const val REQUEST_READ_WEATHER = 4202
+
+if (checkSelfPermission("org.upbox.weatherwidget.permission.READ_WEATHER")
+    != PackageManager.PERMISSION_GRANTED
+) {
+    requestPermissions(
+        arrayOf("org.upbox.weatherwidget.permission.READ_WEATHER"),
+        REQUEST_READ_WEATHER,
+    )
+}
+```
+
+Handle the result in `onRequestPermissionsResult`, then query
+`content://org.upbox.weatherwidget.data/v1/snapshot` or open the font/icon
+URIs. Android shows bitweather's localized permission label/description in the
+system dialog. With AndroidX/Compose the same flow is
+`rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission())`
+with the same permission string. Without the grant, provider calls throw
+`SecurityException`.
+
+### adb grant command (development/testing)
+
+On a connected device or emulator, grant the dangerous permission directly to
+the client package (the app that will read bitweather's provider):
+
+```bash
+adb shell pm grant <CLIENT_PACKAGE> org.upbox.weatherwidget.permission.READ_WEATHER
+```
+
+`<CLIENT_PACKAGE>` is the launcher/client application ID (for example
+`com.example.wobblechair`), **not** `org.upbox.weatherwidget`. The permission
+is defined and owned by bitweather (`org.upbox.weatherwidget`); the grant is
+recorded for the calling package so its `ContentResolver` calls pass
+bitweather's `readPermission` check. The client must still declare the
+`<uses-permission>` entry above; `pm grant` fails if the package has not
+requested the permission or is not installed. This skips the runtime permission
+dialog for local development and test automation. Revoke it with:
+
+```bash
+adb shell pm revoke <CLIENT_PACKAGE> org.upbox.weatherwidget.permission.READ_WEATHER
+```
+
+bitweather's own widget does not need this grant: it reads
+`files/weather_cache.json` directly in-process.
+
+## Verification note
+
+The provider contract is covered by Robolectric tests
+(`WeatherDataProviderTest`: permission denial/grant, JSON schema and unit
+conversion, empty cursor, font and every icon URI, and change notifications).
+Real cross-package permission enforcement, `adb shell pm grant`, launcher
+`ContentResolver` access and real-device asset opening are not verified on a
+physical device in this repository run.

@@ -67,6 +67,9 @@ fixed 24-hour pattern `HH:mm` (`format12Hour` and `format24Hour` are both set to
 
 ## 2026-12-15 — Pixel font choice
 
+> **Superseded in 0.3.0.** Pixelify Sans failed the pixel-grid check and was
+> replaced by Press Start 2P; see "Placeholder pixel font replacement" below.
+
 **Requirement.** An OFL pixel font with good legibility covering ASCII digits
 and letters, `äöüÄÖÜß`, and the degree sign (`°`). Candidates checked:
 Pixelify Sans and Silkscreen, downloaded from
@@ -328,3 +331,89 @@ ticking, real clock/calendar/Breezy tap resolution and package visibility
 queries, Binder bitmap memory safety on OEM launchers, real Breezy provider
 and Open-Meteo network refresh, TalkBack output, opacity/shadow on real
 wallpapers, and inexact alarm/Doze timing for the stale marker.
+
+## 2026-12-15 — Launcher weather provider, placeholder font and legacy widget freeze (0.3.0)
+
+**Version.** App version `0.3.0` (`versionCode = 3`); no tag/release.
+
+**Launcher-facing provider (contract v1).** `WeatherDataProvider`
+(`org.upbox.weatherwidget.data`, exported, read-only) implements the fixed v1
+contract documented in [`PROVIDER.md`](PROVIDER.md):
+`content://org.upbox.weatherwidget.data/v1/snapshot` returns 1 row with
+column `"json"` (UTF-8) from the existing repository cache
+(`files/weather_cache.json`), with `version: 1`, place name, ISO-8601
+`updatedAt`, `stale` via the existing >3 h staleness rule, source
+`"breezy"`/`"open-meteo"`, unit `"C"`/`"F"`, current/daily temperatures
+rounded and converted with `TemperatureUnit.fromCelsius` (cache stays in
+Celsius), existing `Condition` enum names and `font.nativePx = 8`; daily
+keeps all cached entries (parsers require at least 5) and daily icons are day
+variants. No cache yields an empty cursor with column `"json"`.
+`.../v1/font` returns the placeholder TTF and
+`.../v1/icon/<CONDITION>/<day|night>` returns the matching 16x16 PNG
+(`night` returns the night PNG only for `CLEAR` and `PARTLY_CLOUDY` and
+falls back to day for the other conditions, matching `WeatherIcons.current`).
+Resources are served from app-private materialized files through
+`openFile("r")`; other modes and unknown URIs/conditions/variants fail.
+`insert`/`update`/`delete` throw. Missing permission throws
+`SecurityException` both from the platform `readPermission` and an explicit
+`checkCallingOrSelfPermission` check.
+
+**Permission.** Manifest declares
+`org.upbox.weatherwidget.permission.READ_WEATHER` with
+`protectionLevel="dangerous"`, and English/German label and description
+strings. `docs/PROVIDER.md` documents the client manifest
+`<uses-permission>`, runtime request flow and the development command
+`adb shell pm grant <CLIENT_PACKAGE> org.upbox.weatherwidget.permission.READ_WEATHER`
+(client package, not bitweather), with explanation and revoke command.
+
+**Change notifications.** `WeatherDataProvider.notifyChanged` calls
+`notifyChange(content://org.upbox.weatherwidget.data/v1, null, false)`
+(descendants enabled by default). It is called after every `RefreshWorker` attempt, after
+manual **Refresh now** in `ConfigActivity`, and from every
+`SharedPrefsWeatherSettings` setter (source mode, manual coordinates, last
+Breezy place, last error, temperature unit, opacity).
+
+**Placeholder font replacement.** `scripts/check_font_grid.py` (fontTools
+4.69.1) checks all required glyphs (`0-9`, `A-Z`, `a-z`, `äöüÄÖÜß`, `°`,
+`: . / -`), decomposes composites, instances variable fonts first
+(`wght=400`) and computes the GCD grid of all outline points. Candidates
+evaluated: Pixelify Sans (instanced, grid 1, nativePx 1000 — FAIL),
+Silkscreen (grid 1 — FAIL), VT323 (grid 1 — FAIL), Press Start 2P (grid 125,
+unitsPerEm 1000, nativePx 8, 1388/1388 points and 74/74 advances on grid —
+PASS). Decision: replace Pixelify Sans with **Press Start 2P Regular**
+(`app/src/main/res/font/press_start_2p.ttf`, OFL 1.1,
+`licenses/PressStart2P-OFL.txt`), and set
+`WeatherDataContract.FONT_NATIVE_PX = 8`. `scripts/check_font_render.py`
+renders the test string with FreeType 2.13.2 (freetype-py 2.5.1), hinting off
+and monochrome antialias off, at 8 px and 32 px; nearest 4x downsample equals
+the 8 px render pixel for pixel (0 mismatches), and saves
+`docs/font-preview.png`. Font resource references in the two widget layouts
+and bitmap renderers were updated to `press_start_2p` as part of the font
+replacement; replacement instructions for Dennis's own grid font are in
+[`FONT.md`](FONT.md).
+
+**Legacy RemoteViews widget freeze.** The 4x2 clock + weather widget and the
+4x1 Font test spike remain working and are marked **legacy/frozen** in README
+and here. Reason: `RemoteViews` cannot use custom fonts reliably — the
+bootstrap emulator (AOSP Launcher3, Android 16) showed the `TextClock` falling
+back to the system default font while the bitmap half rendered the bundled
+font (screenshot `docs/emulator-font-test.png` and `docs/SPIKE.md`). The only
+freeze layout change is `android:scaleType` from `fitXY` to `fitCenter` in
+both `widget_weather.xml` and `widget_font_test.xml`. No new widget features
+are planned; the launcher-native Wobblechair view reads the provider instead.
+Other required edits outside the layouts are the provider/notify hooks and
+the font resource replacement above.
+
+**Tests.** `WeatherDataProviderTest` (Robolectric) checks permission denial
+(`SecurityException`) and grant, snapshot JSON contract keys/types/units/
+sources and empty cursor, every condition day+night icon URI and the font URI
+opening with valid PNG/TTF bytes and types, invalid icon paths, and
+`notifyChange` on `content://org.upbox.weatherwidget.data/v1` after a
+`RefreshWorker` run and after a settings change. Existing widget, data-layer,
+config and snapshot tests remain.
+
+**Not verified on a real device.** Real cross-package `ContentProvider`
+permission enforcement and `adb shell pm grant`, real launcher
+`ContentResolver`/`openFile` access, provider-returned font rendering on a
+real device, and the provider's appearance in the launcher are unverified;
+Robolectric tests and the APK manifest are the evidence in this run.

@@ -24,7 +24,8 @@ interface WeatherSettings {
 
 class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
 
-    private val prefs = context.applicationContext
+    private val appContext = context.applicationContext
+    private val prefs = appContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -34,18 +35,21 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             ?: SourceMode.AUTO
         set(value) {
             prefs.edit().putString(KEY_MODE, value.name).apply()
+            notifyChanged()
         }
 
     override var manualLat: Double
         get() = prefs.getString(KEY_MANUAL_LAT, null)?.toDoubleOrNull() ?: DEFAULT_LAT
         set(value) {
             prefs.edit().putString(KEY_MANUAL_LAT, value.toString()).apply()
+            notifyChanged()
         }
 
     override var manualLon: Double
         get() = prefs.getString(KEY_MANUAL_LON, null)?.toDoubleOrNull() ?: DEFAULT_LON
         set(value) {
             prefs.edit().putString(KEY_MANUAL_LON, value.toString()).apply()
+            notifyChanged()
         }
 
     override var lastBreezyPlace: Place?
@@ -56,6 +60,7 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             if (value == null) editor.remove(KEY_LAST_BREEZY_PLACE)
             else editor.putString(KEY_LAST_BREEZY_PLACE, json.encodeToString(value))
             editor.apply()
+            notifyChanged()
         }
 
     override var lastError: String?
@@ -65,6 +70,7 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             if (value == null) editor.remove(KEY_LAST_ERROR)
             else editor.putString(KEY_LAST_ERROR, value)
             editor.apply()
+            notifyChanged()
         }
 
     override var temperatureUnit: TemperatureUnit
@@ -73,6 +79,7 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             ?: TemperatureUnit.CELSIUS
         set(value) {
             prefs.edit().putString(KEY_TEMPERATURE_UNIT, value.name).apply()
+            notifyChanged()
         }
 
     override var opacityPercent: Int
@@ -82,7 +89,12 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             prefs.edit()
                 .putInt(KEY_OPACITY_PERCENT, value.coerceIn(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT))
                 .apply()
+            notifyChanged()
         }
+
+    private fun notifyChanged() {
+        WeatherDataProvider.notifyChanged(appContext)
+    }
 
     companion object {
         const val PREFS_NAME = "weather_settings"

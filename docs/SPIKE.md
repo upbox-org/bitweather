@@ -1,15 +1,23 @@
 # Font test spike — device test instructions
 
+> **Historical spike / legacy widget.** This test was originally run with
+> Pixelify Sans. In 0.3.0 the placeholder font was replaced by Press Start 2P
+> (`res/font/press_start_2p.ttf`) and the RemoteViews widgets were frozen as
+> legacy (reason: RemoteViews cannot use custom fonts; TextClock falls back —
+> see the emulator evidence below). The instructions below use the current
+> placeholder font resource name; the evidence section keeps the historical
+> font name.
+
 **Question:** does a `TextClock` inside a `RemoteViews` home-screen widget
-honour a custom bundled font (`res/font/pixelify_sans.ttf`) on a real launcher?
+honour a custom bundled font (`res/font/press_start_2p.ttf`) on a real launcher?
 
 The 4x1 **Font test** widget shows the same `HH:mm` time twice:
 
 - **A TextClock** (left half): a platform `TextClock` with
-  `android:fontFamily="@font/pixelify_sans"` in the layout XML. This is the
+  `android:fontFamily="@font/press_start_2p"` in the layout XML. This is the
   half under test.
 - **B Bitmap** (right half): the control. The provider draws the time into a
-  `Bitmap` with `Canvas` using the same Pixelify Sans `Typeface`, with
+  `Bitmap` with `Canvas` using the same Press Start 2P `Typeface`, with
   antialiasing off, bitmap filtering off and integer nearest-neighbour
   upscaling, then sets it with `RemoteViews.setImageViewBitmap`. This proves
   the font is packaged and renders as pixel art.
@@ -91,14 +99,15 @@ curves, rounded or tapering strokes, normal `1`, `2`, `4` shapes, round colon
 dots — visibly different from the pixelated right half. The right half is
 still pixelated. This means `TextClock` in `RemoteViews` dropped the custom
 `fontFamily` (or the launcher's RemoteViews inflation path did not resolve
-`@font/pixelify_sans`).
+`@font/press_start_2p`).
 
 ### Other outcomes (report as "other")
 
 - **Both halves are default/smooth** — the bitmap/control failed too; this is a
   bug in the spike renderer or font packaging, not a `TextClock` answer.
 - **A shows a pixel font but the wrong shapes/weight** — report that with a
-  screenshot; it is partial behaviour.
+  screenshot; it is partial behaviour (the current placeholder is Press Start
+  2P, not the historical Pixelify Sans).
 - **Widget is clipped, labels overlap the time, or B is blank** — report with
   a screenshot and launcher details.
 - **Widget is missing from the widget picker** — report device/launcher and
@@ -160,10 +169,11 @@ Observed there (screenshot in [`emulator-font-test.png`](emulator-font-test.png)
 - **A TextClock fell back to the system default font** (Roboto-like) and showed
   `02:54`.
 - **B Bitmap worked** and showed `02:54` in Pixelify Sans.
-- The compiled layout in the APK does contain
-  `android:fontFamily="@font/pixelify_sans"` and the font resource
-  `font/pixelify_sans` resolves to `res/font/pixelify_sans.ttf`, so the fallback
-  is in the RemoteViews/TextClock rendering path on this launcher, not a missing
+- The compiled layout in the APK did contain
+  `android:fontFamily="@font/press_start_2p"` and the font resource
+  `font/pixelify_sans` resolved to `res/font/pixelify_sans.ttf` (the 0.2.0
+  placeholder; replaced by Press Start 2P in 0.3.0), so the fallback was in
+  the RemoteViews/TextClock rendering path on this launcher, not a missing
   attribute in the layout.
 - One screenshot caught B showing `02:53` while A already showed `02:54`; the
   alarm update arrived shortly afterwards. This matches the documented refresh

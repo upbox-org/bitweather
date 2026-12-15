@@ -7,6 +7,12 @@
     <uses-permission android:name="org.breezyweather.READ_PROVIDER" />
     <uses-permission android:name="org.breezyweather.debug.READ_PROVIDER" />
 
+    <permission
+        android:name="org.upbox.weatherwidget.permission.READ_WEATHER"
+        android:description="@string/permission_read_weather_description"
+        android:label="@string/permission_read_weather_label"
+        android:protectionLevel="dangerous" />
+
     <queries>
         <package android:name="org.breezyweather" />
         <package android:name="org.breezyweather.debug" />
@@ -71,6 +77,13 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/font_test_widget_info" />
         </receiver>
+
+        <provider
+            android:name=".data.WeatherDataProvider"
+            android:authorities="org.upbox.weatherwidget.data"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:readPermission="org.upbox.weatherwidget.permission.READ_WEATHER" />
 
         <receiver
             android:name=".data.BootReceiver"

@@ -13,7 +13,7 @@
         android:background="@android:color/transparent"
         android:contentDescription="@string/widget_content_description_placeholder"
         android:cropToPadding="false"
-        android:scaleType="fitXY" />
+        android:scaleType="fitCenter" />
 
     <LinearLayout
         android:id="@+id/clock_layer"
@@ -35,7 +35,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="68"
                 android:ellipsize="end"
-                android:fontFamily="@font/pixelify_sans"
+                android:fontFamily="@font/press_start_2p"
                 android:format12Hour="HH:mm"
                 android:format24Hour="HH:mm"
                 android:gravity="start|center_vertical"
@@ -68,7 +68,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="55"
                 android:ellipsize="end"
-                android:fontFamily="@font/pixelify_sans"
+                android:fontFamily="@font/press_start_2p"
                 android:gravity="start|center_vertical"
                 android:includeFontPadding="false"
                 android:maxLines="1"
