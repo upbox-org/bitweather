@@ -358,29 +358,36 @@ class WeatherDataProviderTest {
 
         Condition.entries.forEach { condition ->
             listOf(WeatherDataContract.VARIANT_DAY, WeatherDataContract.VARIANT_NIGHT).forEach { variant ->
-                val uri = WeatherDataContract.iconUri(condition, variant)
-                val bytes = readAll(provider.openFile(uri, "r"))
-                assertTrue("empty icon $uri", bytes.isNotEmpty())
-                assertEquals(
-                    listOf(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
-                    bytes.take(8).map { it.toInt() and 0xFF },
-                )
-                assertEquals("IHDR", String(bytes, 12, 4, Charsets.US_ASCII))
-                val width = ((bytes[16].toInt() and 0xFF) shl 24) or
-                    ((bytes[17].toInt() and 0xFF) shl 16) or
-                    ((bytes[18].toInt() and 0xFF) shl 8) or
-                    (bytes[19].toInt() and 0xFF)
-                val height = ((bytes[20].toInt() and 0xFF) shl 24) or
-                    ((bytes[21].toInt() and 0xFF) shl 16) or
-                    ((bytes[22].toInt() and 0xFF) shl 8) or
-                    (bytes[23].toInt() and 0xFF)
-                assertEquals("icon width $uri", 16, width)
-                assertEquals("icon height $uri", 16, height)
-                assertEquals("image/png", context.contentResolver.getType(uri))
-                val streamed = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                assertTrue(bytes.contentEquals(streamed))
+                assertPng(WeatherDataContract.iconUri(condition, variant), expectedSize = 16)
             }
         }
+
+        WeatherDataContract.METRIC_NAMES.forEach { name ->
+            assertPng(WeatherDataContract.metricIconUri(name), expectedSize = 8)
+        }
+    }
+
+    private fun assertPng(uri: android.net.Uri, expectedSize: Int) {
+        val bytes = readAll(provider.openFile(uri, "r"))
+        assertTrue("empty icon $uri", bytes.isNotEmpty())
+        assertEquals(
+            listOf(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
+            bytes.take(8).map { it.toInt() and 0xFF },
+        )
+        assertEquals("IHDR", String(bytes, 12, 4, Charsets.US_ASCII))
+        val width = ((bytes[16].toInt() and 0xFF) shl 24) or
+            ((bytes[17].toInt() and 0xFF) shl 16) or
+            ((bytes[18].toInt() and 0xFF) shl 8) or
+            (bytes[19].toInt() and 0xFF)
+        val height = ((bytes[20].toInt() and 0xFF) shl 24) or
+            ((bytes[21].toInt() and 0xFF) shl 16) or
+            ((bytes[22].toInt() and 0xFF) shl 8) or
+            (bytes[23].toInt() and 0xFF)
+        assertEquals("icon width $uri", expectedSize, width)
+        assertEquals("icon height $uri", expectedSize, height)
+        assertEquals("image/png", context.contentResolver.getType(uri))
+        val streamed = context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+        assertTrue(bytes.contentEquals(streamed))
     }
 
     @Test
@@ -403,6 +410,15 @@ class WeatherDataProviderTest {
                 "r",
             )
             fail("unknown variant must fail")
+        } catch (_: java.io.FileNotFoundException) {
+            // expected
+        }
+        try {
+            provider.openFile(
+                WeatherDataContract.metricIconUri("nope"),
+                "r",
+            )
+            fail("unknown metric icon must fail")
         } catch (_: java.io.FileNotFoundException) {
             // expected
         }

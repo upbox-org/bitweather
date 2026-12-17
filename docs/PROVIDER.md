@@ -165,10 +165,14 @@ provider's `openFile("r")`) returns the bundled placeholder TTF:
 `app/src/main/res/font/press_start_2p.ttf` (Press Start 2P Regular, SIL Open
 Font License 1.1; see [`FONT.md`](FONT.md)). Its MIME type is `font/ttf`.
 
-## Icons (`content://org.upbox.weatherwidget.data/v1/icon/<CONDITION>/<day|night>`)
+## Icons (`content://org.upbox.weatherwidget.data/v1/icon/...`)
 
-`openFile("r")` returns a 16x16 RGBA PNG (MIME type `image/png`) from
-`app/src/main/res/drawable-nodpi/` for every existing condition and variant:
+`openFile("r")` returns the active icon pack's PNG (MIME type `image/png`).
+The built-in default pack lives in `app/src/main/assets/iconpack/`; a
+user-installed pack is validated and copied into app-private storage (see
+[`ICONS.md`](ICONS.md)). URIs and the contract v1 variant rule are unchanged.
+
+### Weather icons (`.../v1/icon/<CONDITION>/<day|night>`)
 
 - `<CONDITION>` is the exact `Condition` enum name: `CLEAR`,
   `PARTLY_CLOUDY`, `CLOUDY`, `FOG`, `DRIZZLE`, `RAIN`, `HEAVY_RAIN`, `SNOW`,
@@ -176,18 +180,32 @@ Font License 1.1; see [`FONT.md`](FONT.md)). Its MIME type is `font/ttf`.
 - `<day|night>` is `day` or `night`. `day` always returns the day PNG.
   `night` returns the night PNG for `CLEAR` and `PARTLY_CLOUDY` and falls back
   to the day PNG for the other 11 conditions (the same rule as
-  `WeatherIcons.current`). Forecast/daily icons use `day`.
+  `WeatherIcons.currentFile`). Forecast/daily icons use `day`.
+- Files are 16x16 RGBA PNGs in the pack's `weather/` folder.
 - An unknown condition or variant throws `FileNotFoundException`.
 
 For example, `content://org.upbox.weatherwidget.data/v1/icon/RAIN/day` and
 `content://org.upbox.weatherwidget.data/v1/icon/CLEAR/night` are valid.
 
+### Metric icons (additive, `.../v1/icon/metric/<name>`)
+
+`openFile("r")` returns an 8x8 RGBA PNG (MIME type `image/png`) from the active
+pack's `metric/` folder. Valid `<name>` values are:
+
+`feels`, `humidity`, `precip`, `pressure`, `uv`, `wind_n`, `wind_ne`,
+`wind_e`, `wind_se`, `wind_s`, `wind_sw`, `wind_w`, `wind_nw`.
+
+`<name>` is case-sensitive; any other name throws `FileNotFoundException`.
+Example: `content://org.upbox.weatherwidget.data/v1/icon/metric/feels`.
+The metric URI is additive in 0.5.0; the weather/font URIs above are unchanged.
+
 ## Change notifications
 
 After every refresh attempt (the `RefreshWorker`, including manual **Refresh
-now** in the app) and after every settings change (source mode, manual place
+now** in the app), after every settings change (source mode, manual place
 coordinates/display name, temperature unit, opacity and the internal
-last-place/last-error updates), bitweather calls:
+last-place/last-error updates), and after an icon pack change (installing a
+validated pack or returning to the default), bitweather calls:
 
 ```text
 notifyChange(content://org.upbox.weatherwidget.data/v1, null, false)
@@ -267,10 +285,12 @@ bitweather itself does not need this grant: it writes and reads
 
 The provider contract is covered by Robolectric tests
 (`WeatherDataProviderTest`: permission denial/grant, JSON schema and unit
-conversion, empty cursor, font and every icon URI, and change notifications;
-`ProviderSnapshotForecastTest`: human-readable place fallback and 8-day
-forecast pass-through). The settings place search adds parser tests using a
-recorded Berlin geocoding fixture and a settings migration test. Real
-cross-package permission enforcement, `adb shell pm grant`, launcher
-`ContentResolver` access, geocoding network search and real-device asset
-opening are not verified on a physical device in this repository run.
+conversion, empty cursor, font and every weather/metric icon URI, and change
+notifications; `IconPackStoreTest`: custom pack install/reset, provider bytes
+from the active pack and notifications; `ProviderSnapshotForecastTest`:
+human-readable place fallback and 8-day forecast pass-through). The settings
+place search adds parser tests using a recorded Berlin geocoding fixture and a
+settings migration test. Real cross-package permission enforcement,
+`adb shell pm grant`, launcher `ContentResolver` access, geocoding network
+search and real-device asset opening are not verified on a physical device in
+this repository run.

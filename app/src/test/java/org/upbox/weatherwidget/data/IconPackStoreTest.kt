@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.upbox.weatherwidget.data
+
+import android.content.Context
+import android.os.ParcelFileDescriptor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class IconPackStoreTest {
+
+    private val context = RuntimeEnvironment.getApplication()
+    private lateinit var provider: WeatherDataProvider
+    private lateinit var store: IconPackStore
+
+    @Before
+    fun setUp() {
+        context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        File(context.filesDir, "iconpacks").deleteRecursively()
+        File(context.cacheDir, "provider-assets").deleteRecursively()
+        provider = Robolectric.setupContentProvider(
+            WeatherDataProvider::class.java,
+            WeatherDataContract.AUTHORITY,
+        )
+        Shadows.shadowOf(context as android.app.Application)
+            .grantPermissions(WeatherDataContract.PERMISSION_READ_WEATHER)
+        store = IconPackStore(context)
+    }
+
+    private fun readAll(pfd: ParcelFileDescriptor): ByteArray {
+        return ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }
+    }
+
+    private fun customPack(name: String = "Test Pack"): MutableMap<String, ByteArray> {
+        val files = PackTestSupport.loadAssetPack(context)
+        files["weather/RAIN_day.png"] = files.getValue("weather/SNOW_day.png")
+        files["pack.json"] = PackTestSupport.packJson(name)
+        return files
+    }
+
+    @Test
+    fun `installing valid custom pack updates provider and notifies`() {
+        val files = customPack()
+        val swapped = files.getValue("weather/RAIN_day.png")
+        val shadowResolver = Shadows.shadowOf(context.contentResolver) as ShadowContentResolver
+        val before = shadowResolver.notifiedUris.size
+
+        val result = store.install(files)
+
+        assertTrue("install failed: $result", result is IconPackInstallResult.Success)
+        assertEquals("Test Pack", (result as IconPackInstallResult.Success).metadata.name)
+        assertTrue(store.isCustomActive())
+        assertEquals("Test Pack", store.activeMetadata()?.name)
+
+        val served = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
+        )
+        assertTrue(served.contentEquals(swapped))
+        val servedMetric = readAll(
+            provider.openFile(WeatherDataContract.metricIconUri("feels"), "r"),
+        )
+        assertTrue(servedMetric.contentEquals(files.getValue("metric/feels.png")))
+
+        val notified = shadowResolver.notifiedUris.drop(before)
+        assertTrue(
+            "expected notifyChange on ${WeatherDataContract.BASE_URI}, got $notified",
+            notified.any { it.uri == WeatherDataContract.BASE_URI },
+        )
+    }
+
+    @Test
+    fun `failed install keeps the previous custom pack active`() {
+        assertTrue(store.install(customPack("Previous Pack")) is IconPackInstallResult.Success)
+        val previousBytes = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
+        )
+
+        val broken = PackTestSupport.loadAssetPack(context)
+        broken.remove("weather/RAIN_day.png")
+        val result = store.install(broken)
+
+        assertTrue(result is IconPackInstallResult.Failure)
+        assertTrue((result as IconPackInstallResult.Failure).issues.any {
+            it.path == "weather/RAIN_day.png"
+        })
+        assertTrue(store.isCustomActive())
+        assertEquals("Previous Pack", store.activeMetadata()?.name)
+        val after = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
+        )
+        assertTrue(after.contentEquals(previousBytes))
+    }
+
+    @Test
+    fun `failed install on default keeps default active`() {
+        val defaultRain = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
+        )
+        val broken = PackTestSupport.loadAssetPack(context)
+        broken["weather/RAIN_day.png"] = TestPng.rgba(16, 16) { _, _ ->
+            intArrayOf(255, 0, 0, 128)
+        }
+        val result = store.install(broken)
+        assertTrue(result is IconPackInstallResult.Failure)
+        assertFalse(store.isCustomActive())
+        assertEquals("bitweather default", store.activeMetadata()?.name)
+        val after = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
+        )
+        assertTrue(after.contentEquals(defaultRain))
+    }
+
+    @Test
+    fun `reset to default restores default icons and notifies`() {
+        assertTrue(store.install(customPack("Custom Pack")) is IconPackInstallResult.Success)
+        val defaultRain = PackTestSupport.loadAssetPack(context).getValue("weather/RAIN_day.png")
+        val shadowResolver = Shadows.shadowOf(context.contentResolver) as ShadowContentResolver
+        val before = shadowResolver.notifiedUris.size
+
+        store.resetToDefault()
+
+        assertFalse(store.isCustomActive())
+        assertEquals("bitweather default", store.activeMetadata()?.name)
+        val served = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
+        )
+        assertTrue(served.contentEquals(defaultRain))
+        assertTrue(
+            shadowResolver.notifiedUris.drop(before)
+                .any { it.uri == WeatherDataContract.BASE_URI },
+        )
+    }
+}

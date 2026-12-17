@@ -33,8 +33,11 @@ object WeatherDataContract {
     const val PATH_SNAPSHOT = "snapshot"
     const val PATH_FONT = "font"
     const val PATH_ICON = "icon"
+    const val PATH_METRIC = "metric"
     const val VARIANT_DAY = "day"
     const val VARIANT_NIGHT = "night"
+
+    val METRIC_NAMES: List<String> = IconPackFormat.METRIC_NAMES
 
     val BASE_URI: Uri = Uri.parse("content://$AUTHORITY/$PATH_V1")
     val SNAPSHOT_URI: Uri = Uri.parse("content://$AUTHORITY/$PATH_V1/$PATH_SNAPSHOT")
@@ -42,6 +45,10 @@ object WeatherDataContract {
 
     fun iconUri(condition: Condition, variant: String): Uri {
         return Uri.parse("content://$AUTHORITY/$PATH_V1/$PATH_ICON/${condition.name}/$variant")
+    }
+
+    fun metricIconUri(name: String): Uri {
+        return Uri.parse("content://$AUTHORITY/$PATH_V1/$PATH_ICON/$PATH_METRIC/$name")
     }
 
     fun sourceValue(source: WeatherSource): String = when (source) {

@@ -1,24 +1,33 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Generate the placeholder weather icons for bitweather.
+"""Generate a placeholder bitweather icon pack (format v1).
 
-Every icon is a hand-authored 16x16 RGBA pixel map expanded with Pillow and
-written to app/src/main/res/drawable-nodpi/. The output is deterministic: the
-same inputs always produce the same PNG bytes, and the files carry a PNG
-Comment chunk marking them as placeholders. Replace the PNGs with Aseprite
-exports under the same names without touching app code (see docs/ICONS.md).
+Every icon is a hand-authored RGBA pixel map expanded with Pillow. The output
+is deterministic: the same inputs always produce the same PNG bytes, and each
+file carries a PNG Comment chunk marking it as a placeholder.
+
+Default target: app/src/main/assets/iconpack/ (the built-in pack):
+- pack.json
+- weather/<CONDITION>_day.png and <CONDITION>_night.png (16x16)
+- metric/<name>.png (8x8, product placeholders)
 
 Usage:
     ~/tools/bitweather-icons-venv/bin/python scripts/gen_placeholder_icons.py
 
-Requires Pillow (install user-local, e.g. into a venv under ~/tools).
+For the committed example pack (distinct mint/pink palette):
+    ~/tools/bitweather-icons-venv/bin/python scripts/gen_placeholder_icons.py \\
+        --out-dir docs/examples/iconpack-example \\
+        --pack-name "bitweather example" --palette example --no-preview
+
+Requires Python 3 and Pillow (user-local venv under ~/tools).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, List, Tuple
 
 try:
     from PIL import Image, ImageDraw, PngImagePlugin
@@ -60,11 +69,49 @@ PALETTE: Dict[str, RGBA] = {
     "v": (78, 168, 222, 255),   # wind dark
 }
 
-# 16x16 placeholder pixel maps. One map per Condition day variant plus night
-# variants for CLEAR and PARTLY_CLOUDY. PLACEHOLDER ART: replace with real
-# Aseprite exports using the same file names.
-ICONS: Dict[str, List[str]] = {
-    "ic_weather_clear_day": [
+# Alternative palette for the example pack so it is visibly different from the
+# built-in default pack while keeping the exact same pixel maps.
+EXAMPLE_PALETTE: Dict[str, RGBA] = {
+    **PALETTE,
+    "Y": (255, 120, 160, 255),
+    "y": (255, 190, 210, 255),
+    "o": (214, 80, 120, 255),
+    "S": (255, 120, 160, 255),
+    "W": (210, 255, 235, 255),
+    "w": (150, 220, 190, 255),
+    "d": (90, 150, 130, 255),
+    "G": (90, 150, 130, 255),
+    "g": (150, 220, 190, 255),
+    "B": (255, 180, 80, 255),
+    "b": (255, 215, 150, 255),
+    "R": (230, 130, 30, 255),
+    "N": (255, 255, 255, 255),
+    "I": (255, 235, 200, 255),
+    "H": (255, 245, 225, 255),
+    "V": (180, 200, 255, 255),
+    "v": (100, 130, 220, 255),
+}
+
+CONDITIONS = (
+    "CLEAR",
+    "PARTLY_CLOUDY",
+    "CLOUDY",
+    "FOG",
+    "DRIZZLE",
+    "RAIN",
+    "HEAVY_RAIN",
+    "SNOW",
+    "SLEET",
+    "HAIL",
+    "THUNDER",
+    "WIND",
+    "UNKNOWN",
+)
+
+# 16x16 placeholder pixel maps. Key is "<CONDITION>_day" or "<CONDITION>_night".
+# PLACEHOLDER ART: replace with real exports using the same file names.
+WEATHER_ICONS: Dict[str, List[str]] = {
+    "CLEAR_day": [
         ".......YY.......",
         ".......YY.......",
         "..YY........YY..",
@@ -82,7 +129,7 @@ ICONS: Dict[str, List[str]] = {
         ".......YY.......",
         ".......YY.......",
     ],
-    "ic_weather_clear_night": [
+    "CLEAR_night": [
         "................",
         "................",
         ".......MMMM.S...",
@@ -100,7 +147,7 @@ ICONS: Dict[str, List[str]] = {
         "................",
         "................",
     ],
-    "ic_weather_partly_cloudy_day": [
+    "PARTLY_CLOUDY_day": [
         ".......YY.......",
         ".......YY.......",
         "..YY........YY..",
@@ -118,7 +165,7 @@ ICONS: Dict[str, List[str]] = {
         "................",
         "................",
     ],
-    "ic_weather_partly_cloudy_night": [
+    "PARTLY_CLOUDY_night": [
         "................",
         ".......MMM......",
         ".....MMM.....S..",
@@ -136,7 +183,7 @@ ICONS: Dict[str, List[str]] = {
         "................",
         "................",
     ],
-    "ic_weather_cloudy_day": [
+    "CLOUDY_day": [
         "................",
         "................",
         ".....WWWWWW.....",
@@ -154,7 +201,7 @@ ICONS: Dict[str, List[str]] = {
         "................",
         "................",
     ],
-    "ic_weather_fog_day": [
+    "FOG_day": [
         "................",
         ".....WWWWWW.....",
         "...WWWWWWWWWW...",
@@ -172,7 +219,7 @@ ICONS: Dict[str, List[str]] = {
         "................",
         "................",
     ],
-    "ic_weather_drizzle_day": [
+    "DRIZZLE_day": [
         "................",
         ".....WWWWWW.....",
         "...WWWWWWWWWW...",
@@ -190,7 +237,7 @@ ICONS: Dict[str, List[str]] = {
         "................",
         "................",
     ],
-    "ic_weather_rain_day": [
+    "RAIN_day": [
         ".....WWWWWW.....",
         "...WWWWWWWWWW...",
         "..WWWWWWWWWWWW..",
@@ -208,7 +255,7 @@ ICONS: Dict[str, List[str]] = {
         "......B...B...B.",
         "................",
     ],
-    "ic_weather_heavy_rain_day": [
+    "HEAVY_RAIN_day": [
         ".....WWWWWW.....",
         "...WWWWWWWWWW...",
         "..WWWWWWWWWWWW..",
@@ -226,7 +273,7 @@ ICONS: Dict[str, List[str]] = {
         "..R..R..R..R....",
         "..B..B..B..B....",
     ],
-    "ic_weather_snow_day": [
+    "SNOW_day": [
         ".....WWWWWW.....",
         "...WWWWWWWWWW...",
         "..WWWWWWWWWWWW..",
@@ -244,7 +291,7 @@ ICONS: Dict[str, List[str]] = {
         "................",
         "................",
     ],
-    "ic_weather_sleet_day": [
+    "SLEET_day": [
         ".....WWWWWW.....",
         "...WWWWWWWWWW...",
         "..WWWWWWWWWWWW..",
@@ -262,7 +309,7 @@ ICONS: Dict[str, List[str]] = {
         "......B...B.....",
         "................",
     ],
-    "ic_weather_hail_day": [
+    "HAIL_day": [
         ".....WWWWWW.....",
         "...WWWWWWWWWW...",
         "..WWWWWWWWWWWW..",
@@ -280,7 +327,7 @@ ICONS: Dict[str, List[str]] = {
         "................",
         "................",
     ],
-    "ic_weather_thunder_day": [
+    "THUNDER_day": [
         ".....WWWWWW.....",
         "...WWWWWWWWWW...",
         "..WWWWWWWWWWWW..",
@@ -298,7 +345,7 @@ ICONS: Dict[str, List[str]] = {
         ".....ll.........",
         "................",
     ],
-    "ic_weather_wind_day": [
+    "WIND_day": [
         "................",
         "................",
         "...VVVVVVVVV....",
@@ -316,7 +363,7 @@ ICONS: Dict[str, List[str]] = {
         "................",
         "................",
     ],
-    "ic_weather_unknown_day": [
+    "UNKNOWN_day": [
         "................",
         "................",
         ".....GGGGGG.....",
@@ -336,68 +383,163 @@ ICONS: Dict[str, List[str]] = {
     ],
 }
 
+# 8x8 metric placeholder pixel maps (product placeholders, pixel grid, hard edges).
+METRIC_ICONS: Dict[str, List[str]] = {
+    "feels": [
+        "...oo...",
+        "...oo...",
+        "..oYYo..",
+        "..oYYo..",
+        "..oYYo..",
+        ".oYYYYo.",
+        ".oYYYYo.",
+        "..oooo..",
+    ],
+    "humidity": [
+        "...BB...",
+        "...BB...",
+        "..BBBB..",
+        "..BbBB..",
+        ".BBbBBB.",
+        ".BBbBBB.",
+        "..BBBB..",
+        "...BB...",
+    ],
+    "precip": [
+        "..WWWW..",
+        ".WWWWWW.",
+        ".wwwwww.",
+        "........",
+        "..B..B..",
+        ".B..B...",
+        "..B..B..",
+        "........",
+    ],
+    "pressure": [
+        "..dddd..",
+        ".d....d.",
+        "d...B..d",
+        "d...B..d",
+        "d...B..d",
+        "d..B...d",
+        ".d.B..d.",
+        "..dddd..",
+    ],
+    "uv": [
+        "...YY...",
+        ".Y.YY.Y.",
+        "..YYYY..",
+        "YYooooYY",
+        "YYooooYY",
+        "..YYYY..",
+        ".Y.YY.Y.",
+        "...YY...",
+    ],
+}
 
-def validate_icon(name: str, rows: Iterable[str]) -> List[str]:
-    lines = list(rows)
-    if len(lines) != 16:
-        raise ValueError(f"{name}: expected 16 rows, got {len(lines)}")
-    for y, line in enumerate(lines):
-        if len(line) != 16:
-            raise ValueError(f"{name}: row {y} has length {len(line)}, expected 16")
-        unknown = sorted(set(line) - set(PALETTE))
+# Base arrows pointing north and north-east; the other six directions are
+# exact 90-degree rotations of these two pixel maps.
+WIND_N = [
+    "...VV...",
+    "..VVVV..",
+    ".VVVVVV.",
+    "VV.VV.VV",
+    "...VV...",
+    "...VV...",
+    "...vv...",
+    "...vv...",
+]
+WIND_NE = [
+    ".....VVV",
+    "......VV",
+    ".....VVV",
+    "....VV..",
+    "...VV...",
+    "..VV....",
+    ".vv.....",
+    "vv......",
+]
+
+
+def rotate_cw(rows: List[str]) -> List[str]:
+    size = len(rows)
+    return [
+        "".join(rows[size - 1 - x][y] for x in range(size))
+        for y in range(size)
+    ]
+
+
+def build_wind_maps() -> Dict[str, List[str]]:
+    maps: Dict[str, List[str]] = {}
+    cardinal = WIND_N
+    for name in ("wind_n", "wind_e", "wind_s", "wind_w"):
+        maps[name] = cardinal
+        cardinal = rotate_cw(cardinal)
+    diagonal = WIND_NE
+    for name in ("wind_ne", "wind_se", "wind_sw", "wind_nw"):
+        maps[name] = diagonal
+        diagonal = rotate_cw(diagonal)
+    return maps
+
+
+def validate_pixel_map(name: str, rows: List[str], palette: Dict[str, RGBA]) -> None:
+    size = len(rows)
+    if size not in (8, 16):
+        raise ValueError(f"{name}: expected 8 or 16 rows, got {size}")
+    for y, line in enumerate(rows):
+        if len(line) != size:
+            raise ValueError(
+                f"{name}: row {y} has length {len(line)}, expected {size}: {line!r}"
+            )
+        unknown = sorted(set(line) - set(palette))
         if unknown:
             raise ValueError(f"{name}: row {y} has unknown palette chars {unknown}")
-    return lines
 
 
-def render_icon(name: str) -> Image.Image:
-    rows = validate_icon(name, ICONS[name])
-    image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+def render_pixel_map(rows: List[str], palette: Dict[str, RGBA]) -> Image.Image:
+    size = len(rows)
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     pixels = image.load()
     for y, line in enumerate(rows):
         for x, char in enumerate(line):
-            pixels[x, y] = PALETTE[char]
+            pixels[x, y] = palette[char]
     return image
 
 
 def save_icon(image: Image.Image, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     info = PngImagePlugin.PngInfo()
     info.add_text(
         "Comment",
         "PLACEHOLDER icon generated by scripts/gen_placeholder_icons.py; "
-        "replace with Aseprite export under the same file name.",
+        "replace with a real export under the same file name.",
     )
-    # No optimize/compress-level variation between Pillow builds beyond zlib;
-    # the pixel maps are the source of truth and are deterministic.
     image.save(path, format="PNG", pnginfo=info)
 
 
-def save_preview(images: Dict[str, Image.Image], path: Path) -> None:
-    """Write a review contact sheet (upscaled 6x on a dark card grid)."""
-    scale = 6
-    cell_w = 16 * scale
-    cell_h = 16 * scale
+def save_preview(images: List[Tuple[str, Image.Image]], path: Path) -> None:
+    """Write a review contact sheet (nearest-neighbour on a dark grid)."""
+    cell = 96
     label_h = 18
-    cols = 5
+    cols = 6
     rows = (len(images) + cols - 1) // cols
     margin = 12
     gap = 10
     bg = (11, 21, 32, 255)
     cell_bg = (14, 27, 42, 255)
-    width = margin * 2 + cols * cell_w + (cols - 1) * gap
-    height = margin * 2 + rows * (cell_h + label_h) + (rows - 1) * gap
+    width = margin * 2 + cols * cell + (cols - 1) * gap
+    height = margin * 2 + rows * (cell + label_h) + (rows - 1) * gap
     sheet = Image.new("RGBA", (width, height), bg)
     draw = ImageDraw.Draw(sheet)
-    for index, (name, image) in enumerate(images.items()):
+    for index, (name, image) in enumerate(images):
         col = index % cols
         row = index // cols
-        x = margin + col * (cell_w + gap)
-        y = margin + row * (cell_h + label_h + gap)
-        draw.rectangle([x - 1, y - 1, x + cell_w, y + cell_h], fill=cell_bg)
-        upscaled = image.resize((cell_w, cell_h), resample=Image.Resampling.NEAREST)
+        x = margin + col * (cell + gap)
+        y = margin + row * (cell + label_h + gap)
+        draw.rectangle([x - 1, y - 1, x + cell, y + cell], fill=cell_bg)
+        upscaled = image.resize((cell, cell), resample=Image.Resampling.NEAREST)
         sheet.alpha_composite(upscaled, (x, y))
-        label = name.removeprefix("ic_weather_")
-        draw.text((x, y + cell_h + 3), label, fill=(197, 211, 232, 255))
+        draw.text((x, y + cell + 3), name, fill=(197, 211, 232, 255))
     path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(path, format="PNG")
 
@@ -408,7 +550,28 @@ def main() -> None:
         "--out-dir",
         type=Path,
         default=None,
-        help="Output directory for the PNGs (default: app/src/main/res/drawable-nodpi)",
+        help="Output icon pack folder (default: app/src/main/assets/iconpack)",
+    )
+    parser.add_argument(
+        "--pack-name",
+        default="bitweather default",
+        help="Value of pack.json name",
+    )
+    parser.add_argument(
+        "--author",
+        default="upbox-org",
+        help="Value of pack.json author",
+    )
+    parser.add_argument(
+        "--license",
+        default="GPL-3.0-or-later",
+        help="SPDX license id in pack.json",
+    )
+    parser.add_argument(
+        "--palette",
+        choices=("default", "example"),
+        default="default",
+        help="Palette variant (example uses a distinct mint/pink palette)",
     )
     parser.add_argument(
         "--preview",
@@ -424,19 +587,59 @@ def main() -> None:
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
-    out_dir = args.out_dir or (root / "app/src/main/res/drawable-nodpi")
+    out_dir = args.out_dir or (root / "app/src/main/assets/iconpack")
     preview = args.preview or (root / "docs/screenshots/icons_placeholder_preview.png")
-    out_dir.mkdir(parents=True, exist_ok=True)
+    palette = EXAMPLE_PALETTE if args.palette == "example" else PALETTE
 
-    images: Dict[str, Image.Image] = {}
-    for name in sorted(ICONS):
-        image = render_icon(name)
-        save_icon(image, out_dir / f"{name}.png")
-        images[name] = image
-        print(f"wrote {out_dir / (name + '.png')}")
+    weather_maps: Dict[str, List[str]] = {}
+    for condition in CONDITIONS:
+        day_key = f"{condition}_day"
+        if day_key not in WEATHER_ICONS:
+            raise ValueError(f"missing day map for {condition}")
+        day_rows = WEATHER_ICONS[day_key]
+        night_key = f"{condition}_night"
+        night_rows = WEATHER_ICONS.get(night_key, day_rows)
+        validate_pixel_map(day_key, day_rows, palette)
+        validate_pixel_map(night_key, night_rows, palette)
+        weather_maps[f"{condition}_day"] = day_rows
+        weather_maps[f"{condition}_night"] = night_rows
+
+    metric_maps: Dict[str, List[str]] = dict(METRIC_ICONS)
+    metric_maps.update(build_wind_maps())
+    for name in sorted(metric_maps):
+        validate_pixel_map(name, metric_maps[name], palette)
+
+    pack = {
+        "format": "bitweather-iconpack",
+        "version": 1,
+        "name": args.pack_name,
+        "author": args.author,
+        "license": args.license,
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "pack.json").write_text(
+        json.dumps(pack, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    print(f"wrote {out_dir / 'pack.json'}")
+
+    preview_items: List[Tuple[str, Image.Image]] = []
+    for name in sorted(weather_maps):
+        image = render_pixel_map(weather_maps[name], palette)
+        path = out_dir / "weather" / f"{name}.png"
+        save_icon(image, path)
+        preview_items.append((name, image))
+        print(f"wrote {path}")
+
+    for name in sorted(metric_maps):
+        image = render_pixel_map(metric_maps[name], palette)
+        path = out_dir / "metric" / f"{name}.png"
+        save_icon(image, path)
+        preview_items.append((f"metric/{name}", image))
+        print(f"wrote {path}")
 
     if not args.no_preview:
-        save_preview(images, preview)
+        save_preview(preview_items, preview)
         print(f"wrote {preview}")
 
 

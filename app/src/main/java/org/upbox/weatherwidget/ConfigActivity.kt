@@ -20,6 +20,8 @@ import kotlinx.serialization.json.Json
 import org.upbox.weatherwidget.data.BreezyAccess
 import org.upbox.weatherwidget.data.GeocodingClient
 import org.upbox.weatherwidget.data.GeocodingResult
+import org.upbox.weatherwidget.data.IconPackInstallResult
+import org.upbox.weatherwidget.data.IconPackStore
 import org.upbox.weatherwidget.data.PlaceDisplay
 import org.upbox.weatherwidget.data.RefreshResult
 import org.upbox.weatherwidget.data.RefreshScheduler
@@ -38,6 +40,7 @@ class ConfigActivity : Activity() {
 
     private lateinit var repository: WeatherRepository
     private lateinit var settings: SharedPrefsWeatherSettings
+    private lateinit var iconPackStore: IconPackStore
     private val executor = Executors.newSingleThreadExecutor()
     private val geocoding = GeocodingClient()
     private val prettyJson = Json {
@@ -65,6 +68,10 @@ class ConfigActivity : Activity() {
     private lateinit var rawValuesView: TextView
     private lateinit var refreshButton: Button
     private lateinit var grantButton: Button
+    private lateinit var iconPackStatus: TextView
+    private lateinit var iconPackErrors: TextView
+    private lateinit var chooseIconPackButton: Button
+    private lateinit var resetIconPackButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,6 +79,7 @@ class ConfigActivity : Activity() {
 
         repository = WeatherRepository.create(this)
         settings = SharedPrefsWeatherSettings(this)
+        iconPackStore = IconPackStore(this)
 
         modeGroup = findViewById(R.id.mode_group)
         unitGroup = findViewById(R.id.unit_group)
@@ -93,6 +101,10 @@ class ConfigActivity : Activity() {
         rawValuesView = findViewById(R.id.raw_values)
         refreshButton = findViewById(R.id.refresh_now_button)
         grantButton = findViewById(R.id.grant_breezy_button)
+        iconPackStatus = findViewById(R.id.icon_pack_status)
+        iconPackErrors = findViewById(R.id.icon_pack_errors)
+        chooseIconPackButton = findViewById(R.id.choose_icon_pack_button)
+        resetIconPackButton = findViewById(R.id.reset_icon_pack_button)
 
         when (settings.mode) {
             SourceMode.AUTO -> R.id.mode_auto
@@ -160,6 +172,17 @@ class ConfigActivity : Activity() {
 
         findViewById<Button>(R.id.open_app_settings_button).setOnClickListener {
             openAppSettings()
+        }
+
+        chooseIconPackButton.setOnClickListener {
+            chooseIconPackFolder()
+        }
+
+        resetIconPackButton.setOnClickListener {
+            iconPackStore.resetToDefault()
+            iconPackErrors.text = getString(R.string.config_icon_pack_default_restored)
+            renderIconPack()
+            Toast.makeText(this, R.string.config_icon_pack_default_restored, Toast.LENGTH_SHORT).show()
         }
 
         RefreshScheduler.schedulePeriodic(this)
@@ -329,6 +352,91 @@ class ConfigActivity : Activity() {
         startActivity(intent)
     }
 
+    private fun chooseIconPackFolder() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        }
+        startActivityForResult(intent, REQUEST_ICON_PACK_TREE)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_ICON_PACK_TREE) return
+        if (resultCode != RESULT_OK) return
+        val treeUri = data?.data ?: return
+        setIconPackBusy(true)
+        iconPackErrors.text = ""
+        iconPackStatus.text = getString(R.string.config_icon_pack_checking)
+        executor.execute {
+            val result = iconPackStore.installFromTree(treeUri)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                setIconPackBusy(false)
+                when (result) {
+                    is IconPackInstallResult.Success -> {
+                        iconPackErrors.text = ""
+                        render()
+                        Toast.makeText(
+                            this,
+                            getString(R.string.config_icon_pack_installed, result.metadata.name),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    is IconPackInstallResult.Failure -> {
+                        render()
+                        iconPackErrors.text = buildString {
+                            appendLine(getString(R.string.config_icon_pack_failed))
+                            result.issues.forEach { issue ->
+                                append("• ")
+                                append(issue.path)
+                                append(": ")
+                                append(issue.message)
+                                append(" Fix: ")
+                                append(issue.fix)
+                                append('\n')
+                            }
+                        }.trimEnd()
+                        Toast.makeText(
+                            this,
+                            R.string.config_icon_pack_failed,
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun setIconPackBusy(busy: Boolean) {
+        chooseIconPackButton.isEnabled = !busy
+        resetIconPackButton.isEnabled = !busy && iconPackStore.isCustomActive()
+    }
+
+    private fun renderIconPack() {
+        val metadata = iconPackStore.activeMetadata()
+        val custom = iconPackStore.isCustomActive()
+        iconPackStatus.text = when {
+            metadata == null -> getString(R.string.config_icon_pack_unknown)
+            custom -> getString(
+                R.string.config_icon_pack_active_custom,
+                metadata.name,
+                metadata.author,
+                metadata.license,
+            )
+            else -> getString(
+                R.string.config_icon_pack_active_default,
+                metadata.name,
+                metadata.author,
+                metadata.license,
+            )
+        }
+        chooseIconPackButton.isEnabled = true
+        resetIconPackButton.isEnabled = custom
+    }
+
     private fun render() {
         val snapshot = repository.cachedSnapshot()
         val now = System.currentTimeMillis()
@@ -380,6 +488,8 @@ class ConfigActivity : Activity() {
         }
         accessStatus.text = statusText
 
+        renderIconPack()
+
         val allInstalledGranted = statuses.any { it.installed && it.permissionGranted }
         grantButton.isEnabled = statuses.any { it.installed && !it.permissionGranted }
         grantButton.text = if (allInstalledGranted) {
@@ -428,5 +538,6 @@ class ConfigActivity : Activity() {
 
     companion object {
         private const val REQUEST_BREEZY_PERMISSION = 4201
+        private const val REQUEST_ICON_PACK_TREE = 4202
     }
 }

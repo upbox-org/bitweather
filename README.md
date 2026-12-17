@@ -75,9 +75,13 @@ The previous `0.4.0` (versionCode `4`) cleanup remains:
   published by pushing to `main`; only a pushed `v*` tag builds a signed APK
   `bitweather-<version>.apk` and attaches it to a draft release.
 
-The weather icons are generated placeholders (see [`docs/ICONS.md`](docs/ICONS.md))
-served through the provider; the contact sheet is
+The built-in weather and metric icons are generated placeholders in the
+default icon pack under `app/src/main/assets/iconpack/` (see
+[`docs/ICONS.md`](docs/ICONS.md)); the settings screen can validate and install
+a user icon pack folder (pure PNG/JSON data) and switch back to the default
+pack. The contact sheet is
 [`docs/screenshots/icons_placeholder_preview.png`](docs/screenshots/icons_placeholder_preview.png).
+The validated example pack lives in `docs/examples/iconpack-example/`.
 
 ## Data sources and caching
 
@@ -208,10 +212,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The committed test evidence consists of Robolectric provider tests (permission,
 snapshot schema/units/place fallback, 8-day forecast pass-through, font/icon
-URIs, notifications), geocoding fixture parsing, settings migration and the
-icon contact sheet. Real-device provider permission, geocoding search network
-calls, provider font/icon rendering in Wobblechair and release signing with the
-real keystore are not verified in this repository run.
+URIs including metric icons, notifications), icon pack validator/store tests,
+geocoding fixture parsing, settings migration, the default/example pack
+validation in `scripts/check.sh` and the icon contact sheet. Real-device
+provider permission, geocoding search network calls, provider font/icon
+rendering in Wobblechair and release signing with the real keystore are not
+verified in this repository run.
 
 ## Repository layout
 
@@ -220,17 +226,18 @@ app/                         Android application module
   src/main/java/.../data/    Weather models, Breezy/Open-Meteo/geocoding clients,
                               cache, repository, settings, provider contract
   src/main/java/...          MainActivity, ConfigActivity, WeatherIcons
+  src/main/assets/iconpack/  Built-in default icon pack (pack.json, 16x16 weather, 8x8 metric PNGs)
   src/main/res/font/         Bundled Press Start 2P placeholder pixel font (OFL 1.1)
-  src/main/res/drawable-nodpi/ Placeholder 16x16 weather icons (RGBA PNG)
   src/main/res/layout/       Config/debug and main screens
-  src/test/java/...          JVM + Robolectric tests (data, provider, settings, geocoding)
+  src/test/java/...          JVM + Robolectric tests (data, provider, icon packs, settings, geocoding)
   src/test/resources/        Recorded Open-Meteo Berlin forecast and geocoding fixtures
+docs/examples/iconpack-example/  Valid example icon pack (mint/pink placeholder palette)
 docs/BREEZY_PROVIDER.md      Breezy ContentProvider contract with source references
 docs/PROVIDER.md             bitweather contract v1 provider, permission and adb grant
 docs/FONT.md                 Pixel-grid font evaluation, crispness proof, replacement guide
 docs/font-preview.png        FreeType 4x sample sheet of the placeholder pixel font
 docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup decisions
-docs/ICONS.md                Placeholder icon names, format, palette, Aseprite replacement
+docs/ICONS.md                Icon pack format v1, validation, placeholders and replacement guide
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
 docs/screenshots/            Placeholder icon contact sheet
 CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.5.0
@@ -241,7 +248,8 @@ scripts/check.sh             Lint + tests + assemble debug gate
 scripts/extract_changelog.py Release notes extraction for the release workflow
 scripts/check_font_grid.py   Font outline pixel-grid checker (fontTools)
 scripts/check_font_render.py FreeType native vs 4x crispness proof + preview
-scripts/gen_placeholder_icons.py  Deterministic Pillow generator for placeholder icons
+scripts/gen_placeholder_icons.py  Deterministic Pillow generator for placeholder packs
+scripts/validate_iconpack.py Icon pack format v1 validator (Pillow)
 .github/workflows/build.yml  Manual debug CI workflow
 .github/workflows/release.yml Tag-triggered signed draft release workflow
 ```

@@ -16,6 +16,31 @@ fi
 
 cd "$ROOT_DIR"
 
+# Icon packs are pure data; validate the built-in default pack and the
+# committed example pack with the same rules the app uses.
+PYTHON_BIN="${BITWEATHER_PYTHON:-}"
+if [ -z "$PYTHON_BIN" ]; then
+    if [ -x "$HOME/tools/bitweather-icons-venv/bin/python" ]; then
+        PYTHON_BIN="$HOME/tools/bitweather-icons-venv/bin/python"
+    else
+        PYTHON_BIN="python3"
+    fi
+fi
+
+if ! "$PYTHON_BIN" -c "import PIL" >/dev/null 2>&1; then
+    echo "FAIL"
+    echo "Icon pack validation needs Pillow. Install it in a user-local venv" >&2
+    echo "(see docs/ICONS.md) or set BITWEATHER_PYTHON to a Python with Pillow." >&2
+    exit 1
+fi
+
+for pack in app/src/main/assets/iconpack docs/examples/iconpack-example; do
+    if ! "$PYTHON_BIN" scripts/validate_iconpack.py "$pack"; then
+        echo "FAIL"
+        exit 1
+    fi
+done
+
 set +e
 ./gradlew --no-daemon lint testDebugUnitTest assembleDebug
 status=$?

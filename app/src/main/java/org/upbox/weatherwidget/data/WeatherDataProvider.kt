@@ -80,16 +80,27 @@ class WeatherDataProvider : ContentProvider() {
             segments.size == 4 &&
                 segments[0] == WeatherDataContract.PATH_V1 &&
                 segments[1] == WeatherDataContract.PATH_ICON -> {
-                val condition = Condition.entries.firstOrNull { it.name == segments[2] }
-                    ?: throw FileNotFoundException("Unknown condition: ${segments[2]}")
-                val variant = segments[3]
-                val resId = when (variant) {
-                    WeatherDataContract.VARIANT_DAY -> WeatherIcons.daily(condition)
-                    WeatherDataContract.VARIANT_NIGHT -> WeatherIcons.current(condition, isDay = false)
-                    else -> throw FileNotFoundException("Unknown icon variant: $variant")
+                val relativePath = when {
+                    segments[2] == WeatherDataContract.PATH_METRIC -> {
+                        val name = segments[3]
+                        if (name !in WeatherDataContract.METRIC_NAMES) {
+                            throw FileNotFoundException("Unknown metric icon: $name")
+                        }
+                        IconPackFormat.metricFile(name)
+                    }
+                    else -> {
+                        val condition = Condition.entries.firstOrNull { it.name == segments[2] }
+                            ?: throw FileNotFoundException("Unknown condition: ${segments[2]}")
+                        val variant = segments[3]
+                        when (variant) {
+                            WeatherDataContract.VARIANT_DAY -> WeatherIcons.dailyFile(condition)
+                            WeatherDataContract.VARIANT_NIGHT ->
+                                WeatherIcons.currentFile(condition, isDay = false)
+                            else -> throw FileNotFoundException("Unknown icon variant: $variant")
+                        }
+                    }
                 }
-                val entryName = ctx.resources.getResourceEntryName(resId)
-                openResource(ctx, resId, "$entryName.png")
+                openPackEntry(ctx, relativePath)
             }
             else -> throw FileNotFoundException("Unsupported URI: $uri")
         }
@@ -139,6 +150,28 @@ class WeatherDataProvider : ContentProvider() {
                         input.copyTo(output)
                     }
                 }
+                if (target.exists()) target.delete()
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+            } finally {
+                if (tmp.exists()) tmp.delete()
+            }
+            return ParcelFileDescriptor.open(target, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+    }
+
+    private fun openPackEntry(ctx: Context, relativePath: String): ParcelFileDescriptor {
+        val bytes = IconPackStore(ctx).readActiveFile(relativePath)
+            ?: throw FileNotFoundException("Icon not found in active pack: $relativePath")
+        val dir = File(ctx.cacheDir, "provider-assets")
+        synchronized(ASSET_LOCK) {
+            if (!dir.exists()) dir.mkdirs()
+            val target = File(dir, relativePath.replace('/', '_'))
+            val tmp = File.createTempFile("extract-", ".tmp", dir)
+            try {
+                tmp.outputStream().use { it.write(bytes) }
                 if (target.exists()) target.delete()
                 if (!tmp.renameTo(target)) {
                     tmp.copyTo(target, overwrite = true)
