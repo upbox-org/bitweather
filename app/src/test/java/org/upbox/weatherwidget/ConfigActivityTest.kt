@@ -7,6 +7,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.work.Configuration
@@ -81,6 +82,12 @@ class ConfigActivityTest {
         assertNotNull(activity.findViewById<Button>(R.id.place_search_button))
         assertNotNull(activity.findViewById<LinearLayout>(R.id.place_search_results))
         assertNotNull(activity.findViewById<EditText>(R.id.manual_name))
+        val fontGroup = activity.findViewById<RadioGroup>(R.id.font_group)
+        assertEquals(1, fontGroup.childCount)
+        val fontOption = fontGroup.getChildAt(0) as RadioButton
+        assertEquals("Press Start 2P", fontOption.text.toString())
+        assertTrue(fontOption.isChecked)
+        assertEquals("press-start-2p", fontOption.tag)
         assertNotNull(activity.findViewById<TextView>(R.id.icon_pack_status))
         assertNotNull(activity.findViewById<TextView>(R.id.icon_pack_errors))
         assertNotNull(activity.findViewById<Button>(R.id.choose_icon_pack_button))

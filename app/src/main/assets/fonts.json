@@ -1,0 +1,16 @@
+{
+  "default": "press-start-2p",
+  "fonts": [
+    {
+      "id": "press-start-2p",
+      "name": "Press Start 2P",
+      "license": "OFL-1.1",
+      "gridUnit": 125,
+      "upm": 1000,
+      "nativePx": 8,
+      "monospace": true,
+      "file": "fonts/press_start_2p.ttf",
+      "licenseFile": "fonts/PressStart2P-OFL.txt"
+    }
+  ]
+}

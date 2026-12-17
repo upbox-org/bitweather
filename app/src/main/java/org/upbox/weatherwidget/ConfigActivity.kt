@@ -7,10 +7,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
@@ -18,6 +20,7 @@ import android.widget.Toast
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.upbox.weatherwidget.data.BreezyAccess
+import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.GeocodingClient
 import org.upbox.weatherwidget.data.GeocodingResult
 import org.upbox.weatherwidget.data.IconPackInstallResult
@@ -68,6 +71,7 @@ class ConfigActivity : Activity() {
     private lateinit var rawValuesView: TextView
     private lateinit var refreshButton: Button
     private lateinit var grantButton: Button
+    private lateinit var fontGroup: RadioGroup
     private lateinit var iconPackStatus: TextView
     private lateinit var iconPackErrors: TextView
     private lateinit var chooseIconPackButton: Button
@@ -101,6 +105,7 @@ class ConfigActivity : Activity() {
         rawValuesView = findViewById(R.id.raw_values)
         refreshButton = findViewById(R.id.refresh_now_button)
         grantButton = findViewById(R.id.grant_breezy_button)
+        fontGroup = findViewById(R.id.font_group)
         iconPackStatus = findViewById(R.id.icon_pack_status)
         iconPackErrors = findViewById(R.id.icon_pack_errors)
         chooseIconPackButton = findViewById(R.id.choose_icon_pack_button)
@@ -186,6 +191,7 @@ class ConfigActivity : Activity() {
         }
 
         RefreshScheduler.schedulePeriodic(this)
+        renderFonts()
         render()
     }
 
@@ -413,6 +419,27 @@ class ConfigActivity : Activity() {
     private fun setIconPackBusy(busy: Boolean) {
         chooseIconPackButton.isEnabled = !busy
         resetIconPackButton.isEnabled = !busy && iconPackStore.isCustomActive()
+    }
+
+    private fun renderFonts() {
+        val catalog = FontCatalog.load(this)
+        val active = catalog.resolve(settings.fontId)
+        fontGroup.removeAllViews()
+        catalog.fonts.forEach { font ->
+            val radio = RadioButton(this).apply {
+                id = View.generateViewId()
+                tag = font.id
+                text = font.name
+                setTextColor(getColor(R.color.app_text))
+                isChecked = font.id == active.id
+            }
+            radio.setOnCheckedChangeListener { _, checked ->
+                if (checked && settings.fontId != font.id) {
+                    settings.fontId = font.id
+                }
+            }
+            fontGroup.addView(radio)
+        }
     }
 
     private fun renderIconPack() {

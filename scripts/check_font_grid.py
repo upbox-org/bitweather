@@ -21,7 +21,7 @@ nearest in-range value) before their outlines are inspected.
 Usage:
     ~/tools/fonttools-venv/bin/python scripts/check_font_grid.py [FONT.ttf ...]
 
-With no arguments the bundled font in app/src/main/res/font/ is checked.
+With no arguments the bundled fonts in app/src/main/assets/fonts/ are checked.
 The script prints the grid unit and native px size for every font and exits 0
 only when every checked font passes.
 """
@@ -72,7 +72,7 @@ REQUIRED_CHARS = (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-FONT_DIR = ROOT / "app" / "src" / "main" / "res" / "font"
+FONT_DIR = ROOT / "app" / "src" / "main" / "assets" / "fonts"
 
 
 def default_font_paths() -> List[Path]:
@@ -282,7 +282,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "fonts",
         nargs="*",
         type=Path,
-        help="Font files to check (default: all fonts in app/src/main/res/font)",
+        help="Font files to check (default: all fonts in app/src/main/assets/fonts)",
     )
     parser.add_argument(
         "--instance-wght",

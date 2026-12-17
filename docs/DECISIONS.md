@@ -500,6 +500,51 @@ through the picker on the emulator, one icon queried through the provider, and
 the settings screen screenshotted (`docs/screenshots/iconpack-settings.png`);
 real-device verification remains manual.
 
+## 2026-12-17 — Fixed checked font list and pack documentation (0.5.0, part 3)
+
+**Fonts stay a fixed checked list.** `app/src/main/assets/fonts.json` lists
+only fonts that passed both `scripts/check_font_grid.py` and
+`scripts/check_font_render.py`. Entries carry `id`, `name`, `license`,
+`gridUnit`, `upm`, `nativePx`, `monospace` and the asset paths of the TTF and
+its OFL text in the same folder. Press Start 2P remains the default
+(`press-start-2p`, OFL-1.1, gridUnit 125, upm 1000, nativePx 8, monospace
+true). Silkscreen and VT323 were re-downloaded and re-checked on 2026-12-17:
+both have grid unit 1 (trivial integer lattice), so both fail the grid check
+and the render script stops at the grid check; neither is bundled. Their
+reasons are recorded in `docs/FONT.md`. No non-OFL/OSI font is included and
+users cannot add fonts yet.
+
+**Bundling and licences.** The Press Start 2P TTF moved from
+`app/src/main/res/font/` to `app/src/main/assets/fonts/press_start_2p.ttf` so
+its OFL text can sit next to it (`PressStart2P-OFL.txt`); an identical copy
+remains in `licenses/`. `scripts/check_fonts.py` verifies the JSON against the
+TTF files, licence texts, monospace advances and the `analyze_font` output of
+the grid checker; `scripts/check.sh` runs it.
+
+**Settings and provider.** The settings screen has a **Font** entry populated
+from `fonts.json` only. The selected id is stored in
+`SharedPrefsWeatherSettings.fontId`, with resolution falling back to the
+default. `.../v1/font` serves the active TTF from assets; `snapshot.font`
+keeps `nativePx` for the active font and adds optional `id` and `monospace`;
+a font change calls `notifyChange`.
+
+**Pack documentation.** Added `docs/PACKS.md` (data-only overview: icon packs
+supported, fonts fixed), `docs/ICONPACK_FORMAT.md` (exact format v1 spec for AI
+agents with the mandatory `python3 scripts/validate_iconpack.py <folder>` loop
+and feedback rule, not lowering rules), and `docs/ICONPACK_HOWTO.md` (plain
+guide with copy-and-paste prompt, transfer path, install steps, error meanings
+and licence note), all linked from `README.md`. The example pack gained a
+`LICENSE` file; `scripts/check_iconpack_docs.py` and `PackDocsTest` prove every
+file named in `ICONPACK_FORMAT.md` exists in the example pack.
+
+**Verification.** `scripts/check_font_grid.py` and `check_font_render.py` PASS
+on Press Start 2P (0 mismatched pixels) and FAIL on Silkscreen and VT323.
+Unit tests cover the font catalog consistency (including match with
+`scripts/check_fonts.py` output), active font snapshot/URI and notifications,
+settings font list, and doc/example pack file consistency. Emulator font-list
+screenshot is `docs/screenshots/font-list.png`; real-device rendering with the
+selected font remains unverified.
+
 ## 2026-12-17 — Place search, forecast length, legacy widget removal and first release prep (0.4.0)
 
 **Version.** App version `0.4.0` (`versionCode = 4`); no tag/release yet.

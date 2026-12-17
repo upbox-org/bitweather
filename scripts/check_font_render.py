@@ -211,7 +211,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         nargs="?",
         type=Path,
         default=None,
-        help="Font file to check (default: the bundled font in res/font)",
+        help="Font file to check (default: the first bundled font in assets/fonts)",
     )
     args = parser.parse_args(argv)
 

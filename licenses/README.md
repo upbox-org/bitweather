@@ -4,14 +4,17 @@
 
 - Source: <https://github.com/google/fonts/tree/main/ofl/pressstart2p>
 - File used: `PressStart2P-Regular.ttf` (in the app as
-  `app/src/main/res/font/press_start_2p.ttf`)
+  `app/src/main/assets/fonts/press_start_2p.ttf`)
 - Licence: SIL Open Font License, Version 1.1
-- Licence text: [`PressStart2P-OFL.txt`](PressStart2P-OFL.txt), copied
-  unchanged from the upstream `OFL.txt`.
+- Licence text: `app/src/main/assets/fonts/PressStart2P-OFL.txt` next to the
+  font file, identical copy [`PressStart2P-OFL.txt`](PressStart2P-OFL.txt),
+  copied unchanged from the upstream `OFL.txt`.
 
 The font is a third-party work distributed under the OFL 1.1; it is not covered
 by the project's GPL-3.0-or-later licence. Pixelify Sans (used in 0.2.0) was
-removed in 0.3.0 because its outlines failed the pixel-grid check.
+removed in 0.3.0 because its outlines failed the pixel-grid check. Silkscreen
+and VT323 were evaluated for the 0.5.0 fixed font list and rejected because
+they also failed the pixel-grid check (grid unit 1); they are not bundled.
 
 ## Robolectric (test dependency only)
 

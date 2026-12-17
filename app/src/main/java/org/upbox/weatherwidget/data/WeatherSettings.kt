@@ -160,6 +160,15 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             notifyChanged()
         }
 
+    /** Selected id from the fixed font list (resolved with a default fallback). */
+    var fontId: String
+        get() = prefs.getString(KEY_FONT_ID, null)?.takeIf { it.isNotBlank() }
+            ?: FontCatalog.DEFAULT_FONT_ID
+        set(value) {
+            prefs.edit().putString(KEY_FONT_ID, value).apply()
+            notifyChanged()
+        }
+
     private fun notifyChanged() {
         WeatherDataProvider.notifyChanged(appContext)
     }
@@ -185,5 +194,6 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         private const val KEY_LAST_ERROR = "last_error"
         private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
         private const val KEY_OPACITY_PERCENT = "opacity_percent"
+        private const val KEY_FONT_ID = "font_id"
     }
 }

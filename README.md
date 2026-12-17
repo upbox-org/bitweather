@@ -58,8 +58,13 @@ The previous `0.4.0` (versionCode `4`) cleanup remains:
   command: [`docs/PROVIDER.md`](docs/PROVIDER.md).
 - **Pixel-grid placeholder font:** Press Start 2P Regular was selected after
   outline-grid and FreeType crispness checks; `scripts/check_font_render.py`
-  proves the native-px and 4x renders match pixel for pixel. Results, preview
-  and replacement instructions: [`docs/FONT.md`](docs/FONT.md) and
+  proves the native-px and 4x renders match pixel for pixel. Fonts are now a
+  fixed, checked list in `app/src/main/assets/fonts.json`; Silkscreen and
+  VT323 were tried and failed the grid check, so only Press Start 2P is
+  included. The settings screen has a **Font** entry listing only the checked
+  fonts; changing it notifies provider clients and updates the snapshot
+  `font.nativePx`, optional `font.id` and `font.monospace`. Results, preview
+  and rules: [`docs/FONT.md`](docs/FONT.md) and
   [`docs/font-preview.png`](docs/font-preview.png).
 - **Legacy RemoteViews widgets removed:** the 4x2 clock/weather widget and the
   4x1 Font test spike were removed in 0.4.0 because the launcher-native view
@@ -82,6 +87,20 @@ a user icon pack folder (pure PNG/JSON data) and switch back to the default
 pack. The contact sheet is
 [`docs/screenshots/icons_placeholder_preview.png`](docs/screenshots/icons_placeholder_preview.png).
 The validated example pack lives in `docs/examples/iconpack-example/`.
+
+### Packs: documentation
+
+A pack is only data (PNG and JSON), never code. Icon packs are supported now;
+fonts are a fixed checked list and user fonts are not supported yet.
+
+- [`docs/PACKS.md`](docs/PACKS.md) — overview: what a pack is, why data only,
+  what is supported now and what is not.
+- [`docs/ICONPACK_FORMAT.md`](docs/ICONPACK_FORMAT.md) — exact format v1
+  specification for AI agents and authors (file names, sizes, colour rules,
+  checklist and validator loop).
+- [`docs/ICONPACK_HOWTO.md`](docs/ICONPACK_HOWTO.md) — plain-language guide:
+  what you need, a copy-and-paste AI prompt, moving files to the phone,
+  installing through Settings > Icon pack, error messages and sharing/licence.
 
 ## Data sources and caching
 
@@ -211,13 +230,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The committed test evidence consists of Robolectric provider tests (permission,
-snapshot schema/units/place fallback, 8-day forecast pass-through, font/icon
-URIs including metric icons, notifications), icon pack validator/store tests,
+snapshot schema/units/place fallback, font snapshot keys and active font URI,
+8-day forecast pass-through, icon URIs including metric icons, notifications),
+font catalog/check-script consistency tests, icon pack validator/store tests,
 geocoding fixture parsing, settings migration, the default/example pack
-validation in `scripts/check.sh` and the icon contact sheet. Real-device
-provider permission, geocoding search network calls, provider font/icon
-rendering in Wobblechair and release signing with the real keystore are not
-verified in this repository run.
+validation and the doc-to-example-pack check in `scripts/check.sh`, and the
+icon contact sheet. Real-device provider permission, geocoding search network
+calls, provider font/icon rendering in Wobblechair and release signing with the
+real keystore are not verified in this repository run.
 
 ## Repository layout
 
@@ -227,14 +247,18 @@ app/                         Android application module
                               cache, repository, settings, provider contract
   src/main/java/...          MainActivity, ConfigActivity, WeatherIcons
   src/main/assets/iconpack/  Built-in default icon pack (pack.json, 16x16 weather, 8x8 metric PNGs)
-  src/main/res/font/         Bundled Press Start 2P placeholder pixel font (OFL 1.1)
+  src/main/assets/fonts.json Fixed list of checked pixel fonts (default: press-start-2p)
+  src/main/assets/fonts/     Checked Press Start 2P TTF and OFL text next to it
   src/main/res/layout/       Config/debug and main screens
   src/test/java/...          JVM + Robolectric tests (data, provider, icon packs, settings, geocoding)
   src/test/resources/        Recorded Open-Meteo Berlin forecast and geocoding fixtures
 docs/examples/iconpack-example/  Valid example icon pack (mint/pink placeholder palette)
 docs/BREEZY_PROVIDER.md      Breezy ContentProvider contract with source references
 docs/PROVIDER.md             bitweather contract v1 provider, permission and adb grant
-docs/FONT.md                 Pixel-grid font evaluation, crispness proof, replacement guide
+docs/FONT.md                 Fixed checked font list, candidate evaluation, crispness proof
+docs/PACKS.md                Pack overview: data only, supported icon packs, fixed fonts
+docs/ICONPACK_FORMAT.md      Exact icon pack format v1 spec for AI agents and authors
+docs/ICONPACK_HOWTO.md       Plain-language icon pack guide with copy-paste AI prompt
 docs/font-preview.png        FreeType 4x sample sheet of the placeholder pixel font
 docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup decisions
 docs/ICONS.md                Icon pack format v1, validation, placeholders and replacement guide
@@ -248,8 +272,10 @@ scripts/check.sh             Lint + tests + assemble debug gate
 scripts/extract_changelog.py Release notes extraction for the release workflow
 scripts/check_font_grid.py   Font outline pixel-grid checker (fontTools)
 scripts/check_font_render.py FreeType native vs 4x crispness proof + preview
+scripts/check_fonts.py       Checks fonts.json against bundled TTF files and the grid checker
 scripts/gen_placeholder_icons.py  Deterministic Pillow generator for placeholder packs
 scripts/validate_iconpack.py Icon pack format v1 validator (Pillow)
+scripts/check_iconpack_docs.py Checks every file named in ICONPACK_FORMAT.md exists in the example pack
 .github/workflows/build.yml  Manual debug CI workflow
 .github/workflows/release.yml Tag-triggered signed draft release workflow
 ```
@@ -261,9 +287,11 @@ version 3 or (at your option) any later version** (`GPL-3.0-or-later`). See
 [`LICENSE`](LICENSE). Source files carry SPDX licence identifiers.
 
 The bundled **Press Start 2P** placeholder font is licensed under the SIL Open
-Font License 1.1; its licence text is in
-[`licenses/PressStart2P-OFL.txt`](licenses/PressStart2P-OFL.txt). Pixelify
-Sans (0.2.0) was removed in 0.3.0 because it failed the pixel-grid check.
+Font License 1.1; its licence text is next to the font at
+`app/src/main/assets/fonts/PressStart2P-OFL.txt` (identical copy in
+[`licenses/PressStart2P-OFL.txt`](licenses/PressStart2P-OFL.txt)). Pixelify
+Sans (0.2.0) was removed in 0.3.0, and Silkscreen and VT323 were rejected in
+0.5.0, because they failed the pixel-grid check (grid unit 1).
 Test-only Robolectric is distributed under the MIT License (with
 Apache-2.0-licensed portions); see [`licenses/README.md`](licenses/README.md).
 
