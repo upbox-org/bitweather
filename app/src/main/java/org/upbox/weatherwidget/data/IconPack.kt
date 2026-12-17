@@ -1,0 +1,506 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.upbox.weatherwidget.data
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.io.ByteArrayOutputStream
+import java.util.zip.Inflater
+
+/** Icon pack format v1 constants shared by the validator, store and provider. */
+object IconPackFormat {
+    const val FORMAT = "bitweather-iconpack"
+    const val VERSION = 1
+    const val PACK_JSON = "pack.json"
+    const val WEATHER_DIR = "weather"
+    const val METRIC_DIR = "metric"
+    const val WEATHER_SIZE = 16
+    const val METRIC_SIZE = 8
+    const val MAX_COLOURS = 32
+    const val MAX_FILE_BYTES = 4096 // must be strictly less than 4096
+
+    val METRIC_NAMES: List<String> = listOf(
+        "feels",
+        "humidity",
+        "precip",
+        "pressure",
+        "uv",
+        "wind_n",
+        "wind_ne",
+        "wind_e",
+        "wind_se",
+        "wind_s",
+        "wind_sw",
+        "wind_w",
+        "wind_nw",
+    )
+
+    val OPTIONAL_ROOT_FILES: Set<String> = setOf(
+        "README",
+        "README.md",
+        "README.txt",
+        "LICENSE",
+        "LICENSE.txt",
+    )
+
+    /** Required relative path -> expected square edge length in pixels. */
+    val REQUIRED_FILES: Map<String, Int> = buildMap {
+        put(PACK_JSON, 0)
+        Condition.entries.forEach { condition ->
+            put(weatherFile(condition, "day"), WEATHER_SIZE)
+            put(weatherFile(condition, "night"), WEATHER_SIZE)
+        }
+        METRIC_NAMES.forEach { name ->
+            put(metricFile(name), METRIC_SIZE)
+        }
+    }
+
+    fun weatherFile(condition: Condition, variant: String): String =
+        "$WEATHER_DIR/${condition.name}_$variant.png"
+
+    fun metricFile(name: String): String = "$METRIC_DIR/$name.png"
+
+    fun isAllowedPath(path: String): Boolean =
+        path == PACK_JSON || path in REQUIRED_FILES || path in OPTIONAL_ROOT_FILES
+}
+
+data class IconPackMetadata(
+    val name: String,
+    val author: String,
+    val license: String,
+    val version: Int = IconPackFormat.VERSION,
+)
+
+data class IconPackIssue(
+    val path: String,
+    val rule: String,
+    val message: String,
+    val fix: String,
+) {
+    fun describe(): String = "$path: $message Fix: $fix"
+}
+
+data class IconPackValidation(
+    val valid: Boolean,
+    val issues: List<IconPackIssue>,
+    val metadata: IconPackMetadata?,
+)
+
+internal class PngDecodeException(message: String) : Exception(message)
+
+internal data class PngHeader(
+    val width: Int,
+    val height: Int,
+    val bitDepth: Int,
+    val colorType: Int,
+    val interlace: Int,
+)
+
+/** Minimal pure-Kotlin PNG reader for 8-bit RGBA, non-interlaced PNGs. */
+internal object PngRgbaDecoder {
+    private val SIGNATURE = byteArrayOf(
+        0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+    )
+
+    private fun readIntBE(bytes: ByteArray, offset: Int): Int {
+        return ((bytes[offset].toInt() and 0xFF) shl 24) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 8) or
+            (bytes[offset + 3].toInt() and 0xFF)
+    }
+
+    private fun hasSignature(bytes: ByteArray): Boolean {
+        if (bytes.size < SIGNATURE.size) return false
+        for (i in SIGNATURE.indices) {
+            if (bytes[i] != SIGNATURE[i]) return false
+        }
+        return true
+    }
+
+    fun readHeader(bytes: ByteArray): PngHeader {
+        if (!hasSignature(bytes) || bytes.size < 33) {
+            throw PngDecodeException("file is not a valid PNG with a readable IHDR header.")
+        }
+        val length = readIntBE(bytes, 8)
+        val type = String(bytes, 12, 4, Charsets.US_ASCII)
+        if (length != 13 || type != "IHDR") {
+            throw PngDecodeException("file is not a valid PNG with a readable IHDR header.")
+        }
+        val width = readIntBE(bytes, 16)
+        val height = readIntBE(bytes, 20)
+        val bitDepth = bytes[24].toInt() and 0xFF
+        val colorType = bytes[25].toInt() and 0xFF
+        val compression = bytes[26].toInt() and 0xFF
+        val filterMethod = bytes[27].toInt() and 0xFF
+        val interlace = bytes[28].toInt() and 0xFF
+        if (compression != 0 || filterMethod != 0) {
+            throw PngDecodeException("PNG header uses an unsupported compression or filter method.")
+        }
+        if (width <= 0 || height <= 0) {
+            throw PngDecodeException("PNG header has invalid dimensions ${width}x${height}.")
+        }
+        return PngHeader(width, height, bitDepth, colorType, interlace)
+    }
+
+    fun decodeRgba(bytes: ByteArray, header: PngHeader): ByteArray {
+        if (header.bitDepth != 8 || header.colorType != 6 || header.interlace != 0) {
+            throw PngDecodeException("PNG is not an 8-bit RGBA non-interlaced image.")
+        }
+        if (header.width.toLong() * header.height.toLong() > 1_048_576L) {
+            throw PngDecodeException(
+                "PNG is ${header.width}x${header.height}, too large to inspect; " +
+                    "export it at the required size.",
+            )
+        }
+        val idat = ByteArrayOutputStream()
+        var pos = 8
+        var sawIhdr = false
+        var sawIend = false
+        while (pos + 12 <= bytes.size) {
+            val length = readIntBE(bytes, pos)
+            if (length < 0 || pos + 12L + length > bytes.size.toLong()) {
+                throw PngDecodeException("PNG chunk data is truncated.")
+            }
+            val type = String(bytes, pos + 4, 4, Charsets.US_ASCII)
+            val dataStart = pos + 8
+            if (type == "IHDR") {
+                sawIhdr = true
+            } else if (type == "IDAT") {
+                idat.write(bytes, dataStart, length)
+            } else if (type == "IEND") {
+                sawIend = true
+                break
+            }
+            pos = dataStart + length + 4
+        }
+        if (!sawIhdr || !sawIend || idat.size() == 0) {
+            throw PngDecodeException("PNG is missing IHDR, IDAT or IEND chunks.")
+        }
+
+        val stride = header.width * 4
+        val expected = header.height * (stride + 1)
+        val raw = ByteArray(expected)
+        val inflater = Inflater()
+        try {
+            inflater.setInput(idat.toByteArray())
+            var total = 0
+            while (total < expected && !inflater.finished()) {
+                val count = inflater.inflate(raw, total, expected - total)
+                if (count == 0) {
+                    if (inflater.needsInput() || inflater.needsDictionary()) {
+                        throw PngDecodeException("PNG image data is truncated or cannot be decompressed.")
+                    }
+                    break
+                }
+                total += count
+            }
+            if (total != expected) {
+                throw PngDecodeException(
+                    "PNG image data has the wrong size after decompression.",
+                )
+            }
+        } catch (e: PngDecodeException) {
+            throw e
+        } catch (e: Exception) {
+            throw PngDecodeException("PNG image data cannot be decompressed (${e.message}).")
+        } finally {
+            inflater.end()
+        }
+
+        val output = ByteArray(header.width * header.height * 4)
+        var previous = ByteArray(stride)
+        for (y in 0 until header.height) {
+            val rowStart = y * (stride + 1)
+            val filter = raw[rowStart].toInt() and 0xFF
+            val row = ByteArray(stride)
+            for (x in 0 until stride) {
+                val filtered = raw[rowStart + 1 + x].toInt() and 0xFF
+                val left = if (x >= 4) row[x - 4].toInt() and 0xFF else 0
+                val up = previous[x].toInt() and 0xFF
+                val upLeft = if (x >= 4) previous[x - 4].toInt() and 0xFF else 0
+                val value = when (filter) {
+                    0 -> filtered
+                    1 -> filtered + left
+                    2 -> filtered + up
+                    3 -> filtered + ((left + up) ushr 1)
+                    4 -> filtered + paeth(left, up, upLeft)
+                    else -> throw PngDecodeException("PNG uses unknown row filter $filter.")
+                }
+                row[x] = value.toByte()
+            }
+            System.arraycopy(row, 0, output, y * stride, stride)
+            previous = row
+        }
+        return output
+    }
+
+    private fun paeth(a: Int, b: Int, c: Int): Int {
+        val p = a + b - c
+        val pa = kotlin.math.abs(p - a)
+        val pb = kotlin.math.abs(p - b)
+        val pc = kotlin.math.abs(p - c)
+        return when {
+            pa <= pb && pa <= pc -> a
+            pb <= pc -> b
+            else -> c
+        }
+    }
+}
+
+/**
+ * Validates an icon pack against format v1. Pure Kotlin, no Android types, so
+ * it runs identically in the app and in JVM unit tests. The Python script
+ * scripts/validate_iconpack.py implements the same rules.
+ */
+object IconPackValidator {
+    private val SPDX_ID = Regex("^[A-Za-z0-9][A-Za-z0-9.+-]*$")
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun validate(files: Map<String, ByteArray>): IconPackValidation {
+        val issues = mutableListOf<IconPackIssue>()
+        val required = IconPackFormat.REQUIRED_FILES
+
+        files.keys.sorted().forEach { path ->
+            if (!IconPackFormat.isAllowedPath(path)) {
+                issues += IconPackIssue(
+                    path = path,
+                    rule = "files",
+                    message = "unexpected file in icon pack.",
+                    fix = "remove it; an icon pack may contain only pack.json, the " +
+                        "required weather/ and metric/ PNGs, and optional README/LICENSE " +
+                        "files (pure data, no code or extra assets).",
+                )
+            }
+        }
+
+        required.keys.sorted().forEach { path ->
+            if (path !in files) {
+                val expectedSize = required.getValue(path)
+                issues += IconPackIssue(
+                    path = path,
+                    rule = "files",
+                    message = "required file is missing.",
+                    fix = "add $path in the required format." +
+                        if (expectedSize == 0) {
+                            ""
+                        } else {
+                            " It must be ${expectedSize}x$expectedSize RGBA PNG with hard alpha."
+                        },
+                )
+            }
+        }
+
+        var metadata: IconPackMetadata? = null
+        files[IconPackFormat.PACK_JSON]?.let { bytes ->
+            val result = validatePackJson(bytes)
+            metadata = result.first
+            issues += result.second
+        }
+
+        required.forEach { (path, expectedSize) ->
+            if (path == IconPackFormat.PACK_JSON) return@forEach
+            val bytes = files[path] ?: return@forEach
+            validatePng(path, bytes, expectedSize, issues)
+        }
+
+        return IconPackValidation(
+            valid = issues.isEmpty(),
+            issues = issues,
+            metadata = metadata,
+        )
+    }
+
+    fun validatePackJson(bytes: ByteArray): Pair<IconPackMetadata?, List<IconPackIssue>> {
+        val issues = mutableListOf<IconPackIssue>()
+        val path = IconPackFormat.PACK_JSON
+        fun fail(message: String, fix: String) {
+            issues += IconPackIssue(path, "pack.json", message, fix)
+        }
+
+        val text = bytes.toString(Charsets.UTF_8)
+        val element = try {
+            json.parseToJsonElement(text)
+        } catch (e: Exception) {
+            fail(
+                "pack.json is not valid UTF-8 JSON (${e.message ?: e.javaClass.simpleName}).",
+                "write pack.json as a UTF-8 JSON object with the keys format, " +
+                    "version, name, author and license.",
+            )
+            return null to issues
+        }
+        if (element !is JsonObject) {
+            fail(
+                "pack.json must contain a JSON object at the top level.",
+                "use { \"format\": \"bitweather-iconpack\", \"version\": 1, " +
+                    "\"name\": \"...\", \"author\": \"...\", \"license\": \"MIT\" }.",
+            )
+            return null to issues
+        }
+
+        val format = element["format"]
+        if (format !is JsonPrimitive || !format.isString || format.content != IconPackFormat.FORMAT) {
+            val actual = (format as? JsonPrimitive)?.content
+            fail(
+                if (actual == null) {
+                    "format is missing."
+                } else {
+                    "format is \"$actual\" (expected \"${IconPackFormat.FORMAT}\")."
+                },
+                "set \"format\" to \"${IconPackFormat.FORMAT}\".",
+            )
+        }
+
+        val version = element["version"]
+        val versionValue = (version as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull()
+        if (versionValue != IconPackFormat.VERSION) {
+            fail(
+                if (versionValue == null) {
+                    "version is missing or not an integer."
+                } else {
+                    "version is $versionValue (expected integer ${IconPackFormat.VERSION})."
+                },
+                "set \"version\" to the integer 1 (not a string).",
+            )
+        }
+
+        fun stringField(key: String, checkSpdx: Boolean = false): String? {
+            val value = element[key]
+            val textValue = (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+            if (textValue.isNullOrEmpty()) {
+                fail(
+                    "$key is missing or empty.",
+                    "add a non-empty string \"$key\" to pack.json.",
+                )
+                return null
+            }
+            if (checkSpdx && SPDX_ID.matches(textValue).not()) {
+                fail(
+                    "license \"$textValue\" is not a single SPDX identifier.",
+                    "use one SPDX id without spaces, for example \"GPL-3.0-or-later\", " +
+                        "\"MIT\" or \"CC-BY-4.0\".",
+                )
+                return null
+            }
+            return textValue
+        }
+
+        val name = stringField("name")
+        val author = stringField("author")
+        val license = stringField("license", checkSpdx = true)
+
+        if (issues.isNotEmpty()) return null to issues
+        return IconPackMetadata(
+            name = name!!,
+            author = author!!,
+            license = license!!,
+        ) to issues
+    }
+
+    private fun validatePng(
+        path: String,
+        bytes: ByteArray,
+        expectedSize: Int,
+        issues: MutableList<IconPackIssue>,
+    ) {
+        fun fail(rule: String, message: String, fix: String) {
+            issues += IconPackIssue(path, rule, message, fix)
+        }
+
+        if (bytes.size >= IconPackFormat.MAX_FILE_BYTES) {
+            fail(
+                "file-size",
+                "file is ${bytes.size} bytes, which is not under 4 KB (4096 bytes).",
+                "reduce the palette/details or re-export the PNG without extra " +
+                    "metadata so the file is at most 4095 bytes.",
+            )
+        }
+
+        val header = try {
+            PngRgbaDecoder.readHeader(bytes)
+        } catch (e: PngDecodeException) {
+            fail(
+                "format",
+                e.message ?: "file is not a valid PNG.",
+                "export it as an 8-bit RGBA, non-interlaced PNG.",
+            )
+            return
+        }
+
+        val formatOk = header.bitDepth == 8 &&
+            header.colorType == 6 &&
+            header.interlace == 0
+        if (!formatOk) {
+            fail(
+                "format",
+                "PNG header has bit depth ${header.bitDepth}, colour type " +
+                    "${header.colorType} and interlace ${header.interlace}; an icon pack " +
+                    "requires 8-bit RGBA (colour type 6) and non-interlaced.",
+                "export as an 8-bit RGBA PNG with transparency and disable interlacing.",
+            )
+        }
+
+        if (header.width != expectedSize || header.height != expectedSize) {
+            fail(
+                "dimensions",
+                "image is ${header.width}x${header.height}, expected exactly " +
+                    "${expectedSize}x$expectedSize.",
+                "resize/export the image at exactly ${expectedSize}x$expectedSize pixels.",
+            )
+        }
+
+        if (!formatOk) return
+        val rgba = try {
+            PngRgbaDecoder.decodeRgba(bytes, header)
+        } catch (e: PngDecodeException) {
+            fail(
+                "format",
+                e.message ?: "PNG cannot be decoded.",
+                "re-export the icon as a standard 8-bit RGBA PNG.",
+            )
+            return
+        }
+
+        var semiTransparentCount = 0
+        var firstX = 0
+        var firstY = 0
+        var firstAlpha = 0
+        val opaqueColours = HashSet<Int>()
+        for (index in 0 until header.width * header.height) {
+            val offset = index * 4
+            val r = rgba[offset].toInt() and 0xFF
+            val g = rgba[offset + 1].toInt() and 0xFF
+            val b = rgba[offset + 2].toInt() and 0xFF
+            val a = rgba[offset + 3].toInt() and 0xFF
+            if (a != 0 && a != 255) {
+                if (semiTransparentCount == 0) {
+                    firstX = index % header.width
+                    firstY = index / header.width
+                    firstAlpha = a
+                }
+                semiTransparentCount++
+            } else if (a == 255) {
+                opaqueColours += (r shl 16) or (g shl 8) or b
+            }
+        }
+        if (semiTransparentCount > 0) {
+            fail(
+                "alpha",
+                "has $semiTransparentCount semi-transparent pixel(s), first at " +
+                    "($firstX, $firstY) with alpha $firstAlpha; alpha must be only 0 or " +
+                    "255 (no anti-aliasing).",
+                "disable anti-aliasing in the editor, remove soft shadows/glow, and " +
+                    "re-export with hard 0/255 alpha edges.",
+            )
+        }
+        if (opaqueColours.size > IconPackFormat.MAX_COLOURS) {
+            fail(
+                "colours",
+                "uses ${opaqueColours.size} distinct opaque colours, more than the " +
+                    "maximum of ${IconPackFormat.MAX_COLOURS}.",
+                "reduce the palette to at most ${IconPackFormat.MAX_COLOURS} colours " +
+                    "(for example by quantising manually or recolouring) and re-export.",
+            )
+        }
+    }
+}

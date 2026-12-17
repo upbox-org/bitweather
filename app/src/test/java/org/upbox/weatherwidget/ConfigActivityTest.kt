@@ -2,6 +2,7 @@
 
 package org.upbox.weatherwidget
 
+import android.content.Context
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -11,6 +12,7 @@ import android.widget.TextView
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -24,6 +26,9 @@ import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
 import org.upbox.weatherwidget.data.FileWeatherCache
+import org.upbox.weatherwidget.data.IconPackInstallResult
+import org.upbox.weatherwidget.data.IconPackStore
+import org.upbox.weatherwidget.data.PackTestSupport
 import org.upbox.weatherwidget.data.Place
 import org.upbox.weatherwidget.data.PrecipWindow
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
@@ -31,6 +36,7 @@ import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -43,6 +49,9 @@ class ConfigActivityTest {
         if (!WorkManager.isInitialized()) {
             WorkManager.initialize(context, Configuration.Builder().build())
         }
+        context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        File(context.filesDir, "iconpacks").deleteRecursively()
         SharedPrefsWeatherSettings(context).apply {
             mode = SourceMode.BREEZY_ONLY
             manualName = "Berlin"
@@ -72,6 +81,14 @@ class ConfigActivityTest {
         assertNotNull(activity.findViewById<Button>(R.id.place_search_button))
         assertNotNull(activity.findViewById<LinearLayout>(R.id.place_search_results))
         assertNotNull(activity.findViewById<EditText>(R.id.manual_name))
+        assertNotNull(activity.findViewById<TextView>(R.id.icon_pack_status))
+        assertNotNull(activity.findViewById<TextView>(R.id.icon_pack_errors))
+        assertNotNull(activity.findViewById<Button>(R.id.choose_icon_pack_button))
+        assertNotNull(activity.findViewById<Button>(R.id.reset_icon_pack_button))
+        val iconPackStatus = activity.findViewById<TextView>(R.id.icon_pack_status).text.toString()
+        assertTrue(iconPackStatus.contains("bitweather default"))
+        assertTrue(iconPackStatus.contains("built-in default pack"))
+        assertFalse(activity.findViewById<Button>(R.id.reset_icon_pack_button).isEnabled)
 
         assertTrue(activity.findViewById<RadioButton>(R.id.unit_fahrenheit).isChecked)
         assertEquals(70, activity.findViewById<SeekBar>(R.id.opacity_seek).progress)
@@ -142,6 +159,33 @@ class ConfigActivityTest {
         val raw = activity.findViewById<TextView>(R.id.raw_values).text.toString()
         assertTrue(raw.contains("feelsLikeC"))
         assertTrue(raw.contains("precip"))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `icon pack setting shows installed pack and resets to default`() {
+        val store = IconPackStore(context)
+        val files = PackTestSupport.loadAssetPack(context)
+        files["pack.json"] = PackTestSupport.packJson("Example Pack")
+        assertTrue(store.install(files) is IconPackInstallResult.Success)
+
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val status = activity.findViewById<TextView>(R.id.icon_pack_status).text.toString()
+        assertTrue(status.contains("Example Pack"))
+        assertTrue(status.contains("installed icon pack"))
+        val reset = activity.findViewById<Button>(R.id.reset_icon_pack_button)
+        assertTrue(reset.isEnabled)
+
+        reset.performClick()
+        val after = activity.findViewById<TextView>(R.id.icon_pack_status).text.toString()
+        assertTrue(after.contains("bitweather default"))
+        assertTrue(after.contains("built-in default pack"))
+        assertFalse(reset.isEnabled)
+        assertTrue(
+            activity.findViewById<TextView>(R.id.icon_pack_errors).text.toString()
+                .contains("Default icon pack restored"),
+        )
         controller.pause().stop().destroy()
     }
 

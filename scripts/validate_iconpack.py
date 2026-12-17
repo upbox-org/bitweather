@@ -1,0 +1,526 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Validate a bitweather icon pack folder (format v1).
+
+Usage:
+    python scripts/validate_iconpack.py <folder>
+
+An icon pack is pure data: PNG images and JSON only, never code.
+Prints PASS or FAIL for every rule and file, and exits 0 only when every
+check passes. Requires Python 3 and Pillow.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import struct
+import sys
+from pathlib import Path
+from typing import Dict, Iterable, List, Tuple
+
+try:
+    from PIL import Image, UnidentifiedImageError
+except ImportError as exc:  # pragma: no cover - help text for humans
+    raise SystemExit(
+        "Pillow is required to validate icon packs. Install it user-local "
+        "(for example in ~/tools/bitweather-icons-venv with "
+        "`pip install --no-input pillow`) and run this script with that "
+        "Python interpreter."
+    ) from exc
+
+
+PACK_FORMAT = "bitweather-iconpack"
+PACK_VERSION = 1
+PACK_JSON = "pack.json"
+
+CONDITIONS = (
+    "CLEAR",
+    "PARTLY_CLOUDY",
+    "CLOUDY",
+    "FOG",
+    "DRIZZLE",
+    "RAIN",
+    "HEAVY_RAIN",
+    "SNOW",
+    "SLEET",
+    "HAIL",
+    "THUNDER",
+    "WIND",
+    "UNKNOWN",
+)
+
+METRIC_NAMES = (
+    "feels",
+    "humidity",
+    "precip",
+    "pressure",
+    "uv",
+    "wind_n",
+    "wind_ne",
+    "wind_e",
+    "wind_se",
+    "wind_s",
+    "wind_sw",
+    "wind_w",
+    "wind_nw",
+)
+
+WEATHER_SIZE = 16
+METRIC_SIZE = 8
+MAX_COLOURS = 32
+MAX_FILE_BYTES = 4096  # "under 4 KB" means strictly less than 4096 bytes
+ALLOWED_OPTIONAL_ROOT_FILES = frozenset(
+    {"README", "README.md", "README.txt", "LICENSE", "LICENSE.txt"}
+)
+SPDX_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
+
+
+def required_files() -> Dict[str, int]:
+    """Relative path -> expected edge length in pixels."""
+    files: Dict[str, int] = {PACK_JSON: 0}
+    for condition in CONDITIONS:
+        files[f"weather/{condition}_day.png"] = WEATHER_SIZE
+        files[f"weather/{condition}_night.png"] = WEATHER_SIZE
+    for name in METRIC_NAMES:
+        files[f"metric/{name}.png"] = METRIC_SIZE
+    return files
+
+
+class Reporter:
+    def __init__(self) -> None:
+        self.failures = 0
+        self.checks = 0
+
+    def check(
+        self,
+        ok: bool,
+        rule: str,
+        path: str,
+        message: str,
+        fix: str | None = None,
+    ) -> None:
+        self.checks += 1
+        if ok:
+            print(f"PASS [{rule}] {path}: {message}")
+            return
+        self.failures += 1
+        suffix = f" Fix: {fix}" if fix else ""
+        print(f"FAIL [{rule}] {path}: {message}{suffix}")
+
+
+def rel(path: Path, root: Path) -> str:
+    return path.relative_to(root).as_posix()
+
+
+def list_files(root: Path) -> List[str]:
+    return sorted(
+        rel(p, root)
+        for p in root.rglob("*")
+        if p.is_file()
+    )
+
+
+def read_ihdr(data: bytes) -> Tuple[int, int, int, int, int] | None:
+    """Returns (width, height, bit_depth, colour_type, interlace) or None."""
+    if len(data) < 33:
+        return None
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    length, chunk = struct.unpack(">I4s", data[8:16])
+    if chunk != b"IHDR" or length != 13:
+        return None
+    width, height, bit_depth, colour_type, compression, filter_method, interlace = (
+        struct.unpack(">IIBBBBB", data[16:29])
+    )
+    if compression != 0 or filter_method != 0:
+        return None
+    return width, height, bit_depth, colour_type, interlace
+
+
+def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
+    path = PACK_JSON
+    if data is None:
+        return
+    try:
+        parsed = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            f"pack.json is not valid UTF-8 JSON ({error}).",
+            "write pack.json as a UTF-8 JSON object with the keys format, "
+            "version, name, author and license.",
+        )
+        return
+    if not isinstance(parsed, dict):
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            "pack.json must contain a JSON object at the top level.",
+            "use { \"format\": \"bitweather-iconpack\", \"version\": 1, "
+            "\"name\": \"...\", \"author\": \"...\", \"license\": \"MIT\" }.",
+        )
+        return
+
+    reporter.check(
+        parsed.get("format") == PACK_FORMAT,
+        "pack.json",
+        path,
+        f"format is {parsed.get('format')!r} (expected {PACK_FORMAT!r})."
+        if parsed.get("format") != PACK_FORMAT
+        else f"format is {PACK_FORMAT!r}.",
+        'set "format" to "bitweather-iconpack".',
+    )
+
+    version = parsed.get("version")
+    version_ok = type(version) is int and version == PACK_VERSION
+    reporter.check(
+        version_ok,
+        "pack.json",
+        path,
+        f"version is {version!r} (expected integer {PACK_VERSION})."
+        if not version_ok
+        else f"version is {PACK_VERSION}.",
+        'set "version" to the integer 1 (not a string).',
+    )
+
+    for key in ("name", "author"):
+        value = parsed.get(key)
+        ok = isinstance(value, str) and value.strip() != ""
+        reporter.check(
+            ok,
+            "pack.json",
+            path,
+            f"{key} is missing or empty."
+            if not ok
+            else f"{key} is {value.strip()!r}.",
+            f'add a non-empty string "{key}" to pack.json.',
+        )
+
+    license_value = parsed.get("license")
+    license_present = isinstance(license_value, str) and license_value.strip() != ""
+    if not license_present:
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            "license is missing or empty; every icon pack must declare an SPDX licence id.",
+            'add "license" with an SPDX identifier such as "GPL-3.0-or-later" or "MIT".',
+        )
+    else:
+        license_clean = license_value.strip()
+        license_ok = SPDX_ID_RE.match(license_clean) is not None
+        reporter.check(
+            license_ok,
+            "pack.json",
+            path,
+            f"license is {license_clean!r}."
+            if license_ok
+            else f"license {license_clean!r} is not a single SPDX identifier.",
+            'use one SPDX id without spaces, for example "GPL-3.0-or-later", '
+            '"MIT" or "CC-BY-4.0".',
+        )
+
+
+def validate_png_file(
+    reporter: Reporter,
+    relative_path: str,
+    data: bytes,
+    expected_size: int,
+) -> None:
+    validate_file_size(reporter, relative_path, data)
+
+    ihdr = read_ihdr(data)
+    if ihdr is None:
+        reporter.check(
+            False,
+            "format",
+            relative_path,
+            "file is not a valid PNG with a readable IHDR header.",
+            "export it as an 8-bit RGBA, non-interlaced PNG.",
+        )
+        return
+
+    width, height, bit_depth, colour_type, interlace = ihdr
+    format_ok = bit_depth == 8 and colour_type == 6 and interlace == 0
+    if format_ok:
+        format_message = "8-bit RGBA PNG, non-interlaced."
+    else:
+        format_message = (
+            f"PNG header has bit depth {bit_depth}, colour type {colour_type} "
+            f"and interlace {interlace}; an icon pack requires 8-bit RGBA "
+            "(colour type 6) and non-interlaced."
+        )
+    reporter.check(
+        format_ok,
+        "format",
+        relative_path,
+        format_message,
+        "export as an 8-bit RGBA PNG with transparency and disable "
+        "interlacing.",
+    )
+
+    size_ok = width == expected_size and height == expected_size
+    reporter.check(
+        size_ok,
+        "dimensions",
+        relative_path,
+        f"image is {width}x{height}, expected exactly {expected_size}x{expected_size}."
+        if not size_ok
+        else f"image is exactly {expected_size}x{expected_size}.",
+        f"resize/export the image at exactly {expected_size}x{expected_size} pixels.",
+    )
+
+    from io import BytesIO
+
+    try:
+        with Image.open(BytesIO(data)) as image:
+            image.load()
+            if image.format != "PNG":
+                reporter.check(
+                    False,
+                    "format",
+                    relative_path,
+                    f"image data is {image.format}, not PNG.",
+                    "export the icon as PNG.",
+                )
+                return
+            if image.mode != "RGBA":
+                reporter.check(
+                    False,
+                    "format",
+                    relative_path,
+                    f"decoded mode is {image.mode}, not RGBA.",
+                    "export as RGBA (red, green, blue, alpha) rather than "
+                    "palette, RGB or greyscale.",
+                )
+                # Without RGBA there is no usable alpha channel to check.
+                rgba_bytes = b""
+                image_width = width
+            else:
+                rgba_bytes = image.tobytes()
+                image_width = image.width
+    except (UnidentifiedImageError, OSError, ValueError) as error:
+        reporter.check(
+            False,
+            "format",
+            relative_path,
+            f"Pillow cannot decode this PNG ({error}).",
+            "re-export the icon as a standard 8-bit RGBA PNG.",
+        )
+        return
+
+    if not rgba_bytes:
+        return
+
+    semi_transparent_count = 0
+    first_bad_alpha: Tuple[int, int, int] | None = None
+    opaque_colours = set()
+    for index in range(0, len(rgba_bytes), 4):
+        r, g, b, a = rgba_bytes[index:index + 4]
+        if a not in (0, 255):
+            if first_bad_alpha is None:
+                pixel_index = index // 4
+                first_bad_alpha = (pixel_index % image_width, pixel_index // image_width, a)
+            semi_transparent_count += 1
+        elif a == 255:
+            opaque_colours.add((r, g, b))
+
+    if first_bad_alpha is not None:
+        x, y, alpha = first_bad_alpha
+        reporter.check(
+            False,
+            "alpha",
+            relative_path,
+            f"has {semi_transparent_count} semi-transparent pixel(s), first at "
+            f"({x}, {y}) with alpha {alpha}; alpha must be only 0 or 255 "
+            "(no anti-aliasing).",
+            "disable anti-aliasing in the editor, remove soft shadows/glow, "
+            "and re-export with hard 0/255 alpha edges.",
+        )
+    else:
+        reporter.check(
+            True,
+            "alpha",
+            relative_path,
+            "alpha is hard 0 or 255 everywhere (no anti-aliasing).",
+        )
+
+    colour_count = len(opaque_colours)
+    colours_ok = colour_count <= MAX_COLOURS
+    reporter.check(
+        colours_ok,
+        "colours",
+        relative_path,
+        f"uses {colour_count} distinct opaque colour(s) (maximum {MAX_COLOURS})."
+        if colours_ok
+        else f"uses {colour_count} distinct opaque colours, more than the "
+        f"maximum of {MAX_COLOURS}.",
+        f"reduce the palette to at most {MAX_COLOURS} colours (for example by "
+        "quantising manually or recolouring) and re-export.",
+    )
+
+
+def validate_file_size(reporter: Reporter, path: str, data: bytes) -> None:
+    if len(data) >= MAX_FILE_BYTES:
+        reporter.check(
+            False,
+            "file-size",
+            path,
+            f"file is {len(data)} bytes, which is not under 4 KB (4096 bytes).",
+            "reduce the palette/details or re-export the PNG without extra "
+            "metadata so the file is at most 4095 bytes.",
+        )
+    else:
+        reporter.check(
+            True,
+            "file-size",
+            path,
+            f"{len(data)} bytes (under 4096).",
+        )
+
+
+def validate_folder(folder: Path) -> int:
+    reporter = Reporter()
+
+    if not folder.exists():
+        reporter.check(
+            False,
+            "folder",
+            str(folder),
+            "folder does not exist.",
+            "pass the path to an icon pack folder, for example "
+            "app/src/main/assets/iconpack.",
+        )
+        print("FAIL")
+        return 1
+    if not folder.is_dir():
+        reporter.check(
+            False,
+            "folder",
+            str(folder),
+            "path is a file, not a folder.",
+            "pass the path to an icon pack folder, not an individual file.",
+        )
+        print("FAIL")
+        return 1
+
+    reporter.check(
+        True,
+        "folder",
+        ".",
+        "folder exists and is readable as a directory.",
+    )
+
+    try:
+        actual_files = list_files(folder)
+    except OSError as error:
+        reporter.check(
+            False,
+            "folder",
+            ".",
+            f"cannot list folder contents ({error}).",
+            "check the folder permissions and run the validator again.",
+        )
+        print("FAIL")
+        return 1
+
+    required = required_files()
+    allowed = set(required) | ALLOWED_OPTIONAL_ROOT_FILES
+
+    extra = [path for path in actual_files if path not in allowed]
+    for path in extra:
+        reporter.check(
+            False,
+            "files",
+            path,
+            "unexpected file in icon pack.",
+            "remove it; an icon pack may contain only pack.json, the required "
+            "weather/ and metric/ PNGs, and optional README/LICENSE files "
+            "(pure data, no code or extra assets).",
+        )
+    if not extra:
+        reporter.check(
+            True,
+            "files",
+            ".",
+            "no unexpected files (only pack.json, required PNGs and optional README/LICENSE).",
+        )
+
+    missing = [path for path in required if path not in actual_files]
+    for path in missing:
+        reporter.check(
+            False,
+            "files",
+            path,
+            "required file is missing.",
+            f"add {path} in the required format."
+            + (
+                ""
+                if required[path] == 0
+                else f" It must be {required[path]}x{required[path]} RGBA PNG with hard alpha."
+            ),
+        )
+    if not missing:
+        reporter.check(
+            True,
+            "files",
+            ".",
+            "all required files are present.",
+        )
+
+    # pack.json content
+    pack_data = None
+    if PACK_JSON in actual_files:
+        try:
+            pack_data = (folder / PACK_JSON).read_bytes()
+        except OSError as error:
+            reporter.check(
+                False,
+                "pack.json",
+                PACK_JSON,
+                f"cannot read pack.json ({error}).",
+                "make sure the file is readable and try again.",
+            )
+        else:
+            validate_pack_json(reporter, pack_data)
+
+    # Every present required PNG is checked even if other files are missing.
+    for path, size in sorted(required.items()):
+        if path == PACK_JSON or path not in actual_files:
+            continue
+        try:
+            data = (folder / path).read_bytes()
+        except OSError as error:
+            reporter.check(
+                False,
+                "file-size",
+                path,
+                f"cannot read file ({error}).",
+                "make sure the file is readable and try again.",
+            )
+            continue
+        validate_png_file(reporter, path, data, size)
+
+    if reporter.failures == 0:
+        print("PASS")
+        return 0
+    print(f"FAIL ({reporter.failures} rule check(s) failed)")
+    return 1
+
+
+def main(argv: Iterable[str]) -> int:
+    args = list(argv)
+    if len(args) != 2:
+        print("FAIL [usage] arguments: expected exactly one folder path.")
+        print("Fix: run `python scripts/validate_iconpack.py <folder>`.")
+        print("FAIL")
+        return 2
+    return validate_folder(Path(args[1]))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

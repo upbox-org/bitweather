@@ -53,6 +53,17 @@
     <string name="config_opacity_label">Content opacity</string>
     <string name="config_opacity_value">%1$d%%</string>
     <string name="config_opacity_hint">Stored display preference; the launcher-native view renders its own layout.</string>
+    <string name="config_icon_pack_label">Icon pack</string>
+    <string name="config_icon_pack_hint">Choose a folder containing pack.json, weather/ and metric/ PNG icons. The app validates it with the same rules as scripts/validate_iconpack.py and copies it into app storage; nothing is executed.</string>
+    <string name="config_icon_pack_choose">Choose folder…</string>
+    <string name="config_icon_pack_reset">Use default pack</string>
+    <string name="config_icon_pack_active_default">Active: %1$s (%2$s, %3$s) — built-in default pack</string>
+    <string name="config_icon_pack_active_custom">Active: %1$s (%2$s, %3$s) — installed icon pack</string>
+    <string name="config_icon_pack_unknown">Active: installed icon pack (pack.json could not be read)</string>
+    <string name="config_icon_pack_checking">Checking icon pack…</string>
+    <string name="config_icon_pack_installed">Icon pack installed: %1$s</string>
+    <string name="config_icon_pack_failed">Icon pack not installed — the previous pack is still active:</string>
+    <string name="config_icon_pack_default_restored">Default icon pack restored.</string>
     <string name="config_active_source_label">Active source (mode / last good source)</string>
     <string name="config_active_source_value">%1$s / %2$s</string>
     <string name="config_none">none</string>

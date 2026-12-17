@@ -29,6 +29,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings/debug screen shows the new current values and precipitation window.
 - `docs/PROVIDER.md` section "Additive changes" with every new key, unit,
   meaning and omission rule.
+- User-installable icon packs as pure data (format v1: `pack.json`, 16x16
+  `weather/<CONDITION>_day.png` and `_night.png`, 8x8 `metric/*.png`; RGBA,
+  hard 0/255 alpha, at most 32 colours, under 4 KB, no extra files). The
+  settings screen adds **Icon pack** with the system folder picker
+  (`ACTION_OPEN_DOCUMENT_TREE`, no storage permission), in-app validation with
+  plain error messages, atomic copy to app storage (previous pack kept on any
+  error) and **Use default pack**.
+- `scripts/validate_iconpack.py <folder>` validates a pack and prints PASS/FAIL
+  per rule and file; `scripts/check.sh` validates the built-in default pack in
+  `app/src/main/assets/iconpack/` and `docs/examples/iconpack-example/`.
+- The previous 16x16 placeholder weather icons moved into the default pack as
+  pure data; new 8x8 placeholder metric icons were drawn for `feels`,
+  `humidity`, `precip`, `pressure`, `uv` and the eight wind directions.
+- Additive provider URI
+  `content://org.upbox.weatherwidget.data/v1/icon/metric/<name>`; existing
+  weather/font URIs are unchanged and now serve the active icon pack.
+  `notifyChange` fires after a pack change.
 
 ### Changed
 

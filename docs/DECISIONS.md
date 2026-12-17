@@ -458,6 +458,48 @@ the new keys plus legacy cache loading.
 No new dependencies or assets. Real-device verification and release tagging
 remain manual (debug emulator query evidence is recorded in the final report).
 
+## 2026-12-17 — User-installable icon packs (0.5.0, part 2)
+
+**Format v1.** An icon pack is pure data (PNG and JSON only, never code):
+`pack.json` (`format: "bitweather-iconpack"`, integer `version: 1`, non-empty
+`name`/`author`, required single SPDX `license` id), `weather/<CONDITION>_day.png`
+and `_night.png` for all 13 `Condition` names at exactly 16×16, and 13 metric
+icons `feels`, `humidity`, `precip`, `pressure`, `uv`, `wind_n`, `wind_ne`,
+`wind_e`, `wind_se`, `wind_s`, `wind_sw`, `wind_w`, `wind_nw` at exactly 8×8.
+Every PNG must be 8-bit RGBA non-interlaced, alpha only 0 or 255, at most 32
+distinct opaque colours, strictly under 4096 bytes. Only optional root
+README/LICENSE files are allowed beyond required files.
+
+**Validation in two places.** `scripts/validate_iconpack.py` (Python 3 +
+Pillow) prints PASS/FAIL per rule and file with plain-language fixes and exits
+0 only if all pass. `IconPackValidator.kt` implements the same checks as pure
+Kotlin (including a small PNG decoder) so the app can validate a folder picked
+with `ACTION_OPEN_DOCUMENT_TREE` without storage permission and without adding
+a dependency. `scripts/check.sh` validates both the built-in default pack and
+the example pack. Unit tests cover a valid pack, missing file, wrong size,
+anti-aliased alpha and more than 32 colours.
+
+**Default pack and placeholders.** The old `drawable-nodpi/ic_weather_*` PNGs
+were moved into `app/src/main/assets/iconpack/weather/` as
+`<CONDITION>_day.png` / `_night.png`; night files for conditions other than
+CLEAR/PARTLY_CLOUDY are placeholder copies of the day maps because contract v1
+keeps the day fallback rule. New 8×8 hard-edged placeholder metric icons were
+drawn and documented as placeholders in `docs/ICONS.md`.
+`scripts/gen_placeholder_icons.py` generates both the default pack and
+`docs/examples/iconpack-example/` (distinct mint/pink palette so the provider
+can be proven to serve the installed pack).
+
+**App, storage and provider.** Settings has an **Icon pack** entry with
+Choose folder… (system folder picker) and Use default pack. A valid pack is
+copied atomically to `files/iconpacks/custom/`; validation or storage errors
+leave the previous active pack in place and are listed plainly in the screen.
+The provider serves weather URIs unchanged and adds
+`.../v1/icon/metric/<name>` (`openFile("r")`, MIME `image/png`), all from the
+active pack; `notifyChange` fires on pack change. The example pack was installed
+through the picker on the emulator, one icon queried through the provider, and
+the settings screen screenshotted (`docs/screenshots/iconpack-settings.png`);
+real-device verification remains manual.
+
 ## 2026-12-17 — Place search, forecast length, legacy widget removal and first release prep (0.4.0)
 
 **Version.** App version `0.4.0` (`versionCode = 4`); no tag/release yet.

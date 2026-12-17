@@ -246,6 +246,62 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
+            android:text="@string/config_icon_pack_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/icon_pack_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/app_text"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/config_icon_pack_hint"
+            android:textColor="@color/app_muted"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/choose_icon_pack_button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:backgroundTint="@color/app_accent"
+                android:text="@string/config_icon_pack_choose"
+                android:textColor="@color/app_background" />
+
+            <Button
+                android:id="@+id/reset_icon_pack_button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:backgroundTint="@color/app_muted"
+                android:text="@string/config_icon_pack_reset"
+                android:textColor="@color/app_background" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/icon_pack_errors"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="monospace"
+            android:textColor="@color/app_text"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
             android:text="@string/config_breezy_access_label"
             android:textColor="@color/app_text"
             android:textStyle="bold" />
