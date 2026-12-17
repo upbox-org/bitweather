@@ -116,6 +116,7 @@ class IconPackStore(context: Context) {
             if (!committed) throw IOException("cannot save the active icon pack setting")
             backup.deleteRecursively()
             WeatherDataProvider.notifyChanged(appContext)
+            org.upbox.weatherwidget.BitweatherWidgetProvider.updateAllWidgets(appContext)
             return IconPackInstallResult.Success(metadata)
         } catch (e: Exception) {
             if (installedNew) customDir.deleteRecursively()
@@ -142,6 +143,7 @@ class IconPackStore(context: Context) {
         prefs.edit().putString(KEY_ACTIVE, ACTIVE_DEFAULT).commit()
         customDir.deleteRecursively()
         WeatherDataProvider.notifyChanged(appContext)
+        org.upbox.weatherwidget.BitweatherWidgetProvider.updateAllWidgets(appContext)
     }
 
     private object SafTreeReader {

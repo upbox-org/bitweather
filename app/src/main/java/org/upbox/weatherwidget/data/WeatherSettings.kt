@@ -176,8 +176,56 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             notifyChanged()
         }
 
+    var widgetDetailEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WIDGET_DETAIL_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_WIDGET_DETAIL_ENABLED, value).apply()
+            notifyChanged()
+        }
+
+    fun widgetSlot(index: Int): DetailMetric {
+        if (index !in 0 until WidgetDisplaySettings.SLOT_COUNT) {
+            return DetailMetric.NONE
+        }
+        val key = prefs.getString(widgetSlotKey(index), null)
+        return DetailMetric.fromKey(key) ?: WIDGET_DEFAULT_SLOTS[index]
+    }
+
+    fun setWidgetSlot(index: Int, metric: DetailMetric) {
+        if (index !in 0 until WidgetDisplaySettings.SLOT_COUNT) return
+        prefs.edit().putString(widgetSlotKey(index), metric.key).apply()
+        notifyChanged()
+    }
+
+    var widgetWindUnit: WindUnit
+        get() = WindUnit.fromKey(prefs.getString(KEY_WIDGET_WIND_UNIT, null)) ?: WindUnit.KMH
+        set(value) {
+            prefs.edit().putString(KEY_WIDGET_WIND_UNIT, value.key).apply()
+            notifyChanged()
+        }
+
+    var widgetTextSize: WidgetTextSize
+        get() = WidgetTextSize.fromKey(prefs.getString(KEY_WIDGET_TEXT_SIZE, null))
+            ?: WidgetTextSize.STANDARD
+        set(value) {
+            prefs.edit().putString(KEY_WIDGET_TEXT_SIZE, value.key).apply()
+            notifyChanged()
+        }
+
+    fun widgetDisplaySettings(): WidgetDisplaySettings = WidgetDisplaySettings.fromStored(
+        detailEnabled = widgetDetailEnabled,
+        slotKeys = List(WidgetDisplaySettings.SLOT_COUNT) { index ->
+            prefs.getString(widgetSlotKey(index), null)
+        },
+        windUnitKey = prefs.getString(KEY_WIDGET_WIND_UNIT, null),
+        textSizeKey = prefs.getString(KEY_WIDGET_TEXT_SIZE, null),
+    )
+
+    private fun widgetSlotKey(index: Int): String = "${KEY_WIDGET_SLOT_PREFIX}${index + 1}"
+
     private fun notifyChanged() {
         WeatherDataProvider.notifyChanged(appContext)
+        org.upbox.weatherwidget.BitweatherWidgetProvider.updateAllWidgets(appContext)
     }
 
     companion object {
@@ -202,5 +250,9 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
         private const val KEY_OPACITY_PERCENT = "opacity_percent"
         private const val KEY_FONT_ID = "font_id"
+        private const val KEY_WIDGET_DETAIL_ENABLED = "widget_detail_enabled"
+        private const val KEY_WIDGET_SLOT_PREFIX = "widget_slot_"
+        private const val KEY_WIDGET_WIND_UNIT = "widget_wind_unit"
+        private const val KEY_WIDGET_TEXT_SIZE = "widget_text_size"
     }
 }

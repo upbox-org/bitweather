@@ -4,6 +4,7 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="org.breezyweather.READ_PROVIDER" />
     <uses-permission android:name="org.breezyweather.debug.READ_PROVIDER" />
 
@@ -16,9 +17,26 @@
     <queries>
         <package android:name="org.breezyweather" />
         <package android:name="org.breezyweather.debug" />
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data
+                android:host="com.android.calendar"
+                android:scheme="content" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data
+                android:host="com.android.calendar"
+                android:mimeType="time/epoch"
+                android:scheme="content" />
+        </intent>
     </queries>
 
     <application
+        android:name=".BitweatherApplication"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -40,6 +58,18 @@
             android:name=".ConfigActivity"
             android:exported="false"
             android:label="@string/config_title" />
+
+        <activity
+            android:name=".WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            tools:ignore="ExportedActivity">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <provider
             android:name=".data.WeatherDataProvider"
@@ -68,6 +98,31 @@
                 <action android:name="org.breezyweather.debug.ACTION_UPDATE_NOTIFIER" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".BitweatherWidgetProvider"
+            android:enabled="true"
+            android:exported="false"
+            android:label="@string/widget_weather_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.SCREEN_ON" />
+                <action android:name="android.intent.action.SCREEN_OFF" />
+                <action android:name="org.upbox.weatherwidget.action.WIDGET_MINUTE_TICK" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/bitweather_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".WidgetActionReceiver"
+            android:enabled="true"
+            android:exported="false" />
 
     </application>
 

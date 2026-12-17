@@ -22,6 +22,7 @@ class RefreshWorker(
     override fun doWork(): Result {
         val result = WeatherRepository.create(applicationContext).refresh()
         WeatherDataProvider.notifyChanged(applicationContext)
+        org.upbox.weatherwidget.BitweatherWidgetProvider.updateAllWidgets(applicationContext)
         return when {
             result is RefreshResult.Success -> Result.success()
             result is RefreshResult.Failure && result.cached != null -> Result.success()

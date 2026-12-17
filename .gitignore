@@ -18,6 +18,9 @@ captures/
 *.keystore
 keystore.properties
 
+# Local verification output (screenshots, rendered bitmaps)
+out/
+
 # Tooling metadata
 .serena/
 .vscode/
