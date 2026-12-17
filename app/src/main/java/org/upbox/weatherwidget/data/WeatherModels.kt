@@ -3,6 +3,7 @@
 package org.upbox.weatherwidget.data
 
 import kotlinx.serialization.Serializable
+import java.util.Locale
 
 /** bitweather's own weather condition vocabulary, independent of providers. */
 @Serializable
@@ -27,7 +28,28 @@ data class Place(
     val name: String,
     val lat: Double,
     val lon: Double,
+    val adminArea: String? = null,
+    val country: String? = null,
 )
+
+/** Human-readable place naming with a coordinate fallback (never "Manual"). */
+object PlaceDisplay {
+    const val LEGACY_MANUAL_NAME = "Manual"
+
+    fun displayName(name: String?, lat: Double, lon: Double): String {
+        val trimmed = name?.trim().orEmpty()
+        if (trimmed.isNotEmpty() && !trimmed.equals(LEGACY_MANUAL_NAME, ignoreCase = true)) {
+            return trimmed
+        }
+        return coordinates(lat, lon)
+    }
+
+    fun displayName(place: Place): String = displayName(place.name, place.lat, place.lon)
+
+    fun coordinates(lat: Double, lon: Double): String {
+        return String.format(Locale.US, "%.2f, %.2f", lat, lon)
+    }
+}
 
 @Serializable
 data class Current(

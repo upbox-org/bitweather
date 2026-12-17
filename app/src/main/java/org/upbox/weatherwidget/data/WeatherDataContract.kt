@@ -96,7 +96,7 @@ object WeatherDataJson {
     ): String {
         val dto = ProviderSnapshotJson(
             version = WeatherDataContract.VERSION,
-            place = snapshot.place.name,
+            place = PlaceDisplay.displayName(snapshot.place),
             updatedAt = Instant.ofEpochMilli(snapshot.updatedAt).toString(),
             stale = Staleness.isStale(snapshot, nowMillis),
             source = WeatherDataContract.sourceValue(snapshot.source),

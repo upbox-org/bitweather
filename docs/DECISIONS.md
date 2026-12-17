@@ -417,3 +417,52 @@ permission enforcement and `adb shell pm grant`, real launcher
 `ContentResolver`/`openFile` access, provider-returned font rendering on a
 real device, and the provider's appearance in the launcher are unverified;
 Robolectric tests and the APK manifest are the evidence in this run.
+
+## 2026-12-17 — Place search, forecast length, legacy widget removal and first release prep (0.4.0)
+
+**Version.** App version `0.4.0` (`versionCode = 4`); no tag/release yet.
+
+**Place search and settings migration.** The manual latitude/longitude inputs
+in the settings screen are replaced by a city search backed by the Open-Meteo
+Geocoding API (`https://geocoding-api.open-meteo.com/v1/search`, `language` from
+`Locale.getDefault().language`, no API key). Picking a result stores its name,
+admin area, country, latitude and longitude. An **Advanced** section remains
+for raw coordinates plus a user-editable display name. Existing settings are
+migrated once on first start of `SharedPrefsWeatherSettings`: legacy manual
+coordinates are preserved, custom coordinates get a `"lat, lon"` display name
+formatted with 2 decimals, and missing/default coordinates become Berlin
+(`State of Berlin`, `Germany`). Snapshot `place` is always human-readable and
+never the legacy literal `"Manual"`: both the repository and the provider
+encoder normalize blank/`"Manual"` names to coordinates with 2 decimals. This
+does not change any provider contract names or URIs.
+
+**Forecast length.** Open-Meteo now requests `forecast_days=8` instead of 7 and
+the provider continues to pass every cached daily entry through unchanged. The
+contract minimum stays `daily has >= 5 entries`; Open-Meteo snapshots carry 8
+entries, leaving at least 7 after a full day of stale data. Documented in
+`docs/PROVIDER.md` without changing names or URIs.
+
+**Legacy RemoteViews widget removed (2026-12-17).** The 4x2 clock/weather
+widget, the 4x1 Font test spike widget, their providers/receivers, layouts,
+appwidget-provider XML, supporter classes, tests, snapshots, legacy screenshots
+and legacy-only docs (`SPIKE.md`, `TESTING.md`) were removed completely. Reason:
+the launcher-native Wobblechair view reads the contract v1 provider directly,
+and the RemoteViews widgets could not render the bundled pixel font reliably in
+`TextClock` (the 0.3.0 freeze evidence). Placed widgets of older versions
+disappear after the update because the launcher drops widgets whose provider
+no longer exists; this is noted in `CHANGELOG.md`. The provider still serves
+the same placeholder icons and Press Start 2P font, so `WeatherIcons.kt` and
+the font/icon docs remain.
+
+**Release preparation (nothing published).** `CHANGELOG.md` covers 0.1.0 to
+0.4.0 in Keep a Changelog format. `.github/workflows/release.yml` triggers only
+on pushed `v*` tags, runs lint/tests and `assembleRelease` with the four
+`BITWEATHER_*` GitHub secrets as environment variables, renames the APK to
+`bitweather-<version>.apk` for Obtainium and creates a **draft** GitHub release
+with the matching CHANGELOG section as notes. `app/build.gradle.kts` reads the
+same four environment variables for release signing; a release build without
+them fails with a clear Gradle error and never falls back to the debug key.
+`docs/RELEASE.md` documents keytool keystore creation (every option explained),
+KeePassXC storage, `gh secret set` for the four secrets, tagging and Obtainium.
+No keystore, secrets, tags or releases were created and the workflow was not
+run; it was checked locally with `actionlint`.

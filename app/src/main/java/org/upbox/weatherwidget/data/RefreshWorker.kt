@@ -21,7 +21,6 @@ class RefreshWorker(
 
     override fun doWork(): Result {
         val result = WeatherRepository.create(applicationContext).refresh()
-        org.upbox.weatherwidget.WeatherWidgetProvider.updateAllWidgets(applicationContext)
         WeatherDataProvider.notifyChanged(applicationContext)
         return when {
             result is RefreshResult.Success -> Result.success()
@@ -79,11 +78,6 @@ object RefreshScheduler {
             ExistingWorkPolicy.REPLACE,
             request,
         )
-    }
-
-    fun onWidgetAdded(context: Context) {
-        schedulePeriodic(context)
-        enqueueImmediate(context)
     }
 
     fun onSettingsChanged(context: Context) {

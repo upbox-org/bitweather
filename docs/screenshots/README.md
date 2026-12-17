@@ -1,44 +1,8 @@
-# Widget snapshots and placeholder icon preview
+# Placeholder icon preview
 
-All PNGs here are generated locally; no device or emulator is required.
-They are rendered with Robolectric 4.16 in native-graphics mode (API 35) and
-committed so the pixel-art look can be reviewed in the repository.
-
-## Weather bitmap snapshots
-
-Required review fixtures, rendered by
-`app/src/test/java/org/upbox/weatherwidget/WeatherWidgetSnapshotTest.kt`:
-
-| File | Fixture |
-|---|---|
-| `weather_sunny_day.png` | Sunny day, Berlin 4°, 5-day forecast |
-| `weather_rain.png` | Rain, Hamburg 8° |
-| `weather_snow.png` | Snow, München -2° |
-| `weather_clear_night.png` | Clear night current icon (moon), day forecast icons |
-| `weather_stale_marker.png` | Rain fixture with the small amber STALE marker |
-
-The actual widget bitmap is 144×72 native pixels upscaled 4× to 576×288 px
-with a fully transparent background (asserted by the test). For readability
-in any image viewer these PNGs are composited on the app's dark background
-`#0B1520`; clock and date overlays are not part of the weather bitmap.
-
-## Full widget previews
-
-Extra layout previews rendered by
-`app/src/test/java/org/upbox/weatherwidget/FullWidgetPreviewTest.kt` via the
-inflated `RemoteViews` layout (weather bitmap + `TextClock` clock/date):
-
-- `full_widget_sunny_day.png`
-- `full_widget_rain.png`
-- `full_widget_snow.png`
-- `full_widget_clear_night.png`
-- `full_widget_rain_stale.png`
-
-They are 656×289 px (250×110 dp at 420 dpi, 4× integer scale) on `#0B1520`.
-The `TextClock` text is pinned to `12:00` and `Di., 15. Dez.` after inflation
-so the review image matches the fixed fixture date; live clock ticking and
-launcher font resolution are checked on a real phone, see
-[`../TESTING.md`](../TESTING.md).
+The legacy RemoteViews widget snapshots and full-widget previews were removed
+in 0.4.0 together with the legacy widget itself. This directory keeps only the
+placeholder icon contact sheet served by the contract v1 provider.
 
 ## Placeholder icons
 
@@ -52,10 +16,5 @@ launcher font resolution are checked on a real phone, see
 From the repository root:
 
 ```bash
-source scripts/env.sh
-./gradlew --no-daemon testDebugUnitTest \
-  --tests '*WeatherWidgetSnapshotTest*' \
-  --tests '*FullWidgetPreviewTest*'
-# icons (Pillow in a user-local venv):
 ~/tools/bitweather-icons-venv/bin/python scripts/gen_placeholder_icons.py
 ```

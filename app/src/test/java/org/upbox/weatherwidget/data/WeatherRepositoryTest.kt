@@ -38,6 +38,9 @@ class WeatherRepositoryTest {
         override var mode: SourceMode = SourceMode.AUTO,
         override var manualLat: Double = 52.52,
         override var manualLon: Double = 13.41,
+        override var manualName: String = "Berlin",
+        override var manualAdminArea: String? = "State of Berlin",
+        override var manualCountry: String? = "Germany",
         override var lastBreezyPlace: Place? = null,
         override var lastError: String? = null,
         override var temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
@@ -111,7 +114,7 @@ class WeatherRepositoryTest {
         assertEquals(WeatherSource.OPEN_METEO, result.snapshot.source)
         assertTrue(result.usedFallback)
         assertEquals(1, openMeteo.requestedPlaces.size)
-        assertEquals("Manual", openMeteo.requestedPlaces[0]?.name)
+        assertEquals("Berlin", openMeteo.requestedPlaces[0]?.name)
         assertEquals(52.52, openMeteo.requestedPlaces[0]!!.lat, 0.0001)
         assertEquals(13.41, openMeteo.requestedPlaces[0]!!.lon, 0.0001)
         assertEquals(openMeteoSnapshot, cache.snapshot)
@@ -160,8 +163,29 @@ class WeatherRepositoryTest {
         assertTrue(result is RefreshResult.Success)
         assertTrue(breezy.requestedPlaces.isEmpty())
         assertEquals(1, openMeteo.requestedPlaces.size)
+        assertEquals("Berlin", openMeteo.requestedPlaces[0]!!.name)
         assertEquals(48.1, openMeteo.requestedPlaces[0]!!.lat, 0.0001)
         assertEquals(11.5, openMeteo.requestedPlaces[0]!!.lon, 0.0001)
+    }
+
+    @Test
+    fun `manual place without a name uses formatted coordinates`() {
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        val settings = FakeSettings(
+            mode = SourceMode.OPEN_METEO_ONLY,
+            manualName = "",
+            manualAdminArea = null,
+            manualCountry = null,
+            manualLat = 48.1,
+            manualLon = 11.5,
+        )
+        val cache = InMemoryCache()
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO) }
+
+        repository(breezy, openMeteo, cache, settings).refresh()
+
+        assertEquals("48.10, 11.50", openMeteo.requestedPlaces[0]?.name)
     }
 
     @Test

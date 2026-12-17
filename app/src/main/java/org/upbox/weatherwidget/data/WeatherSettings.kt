@@ -16,11 +16,22 @@ interface WeatherSettings {
     var mode: SourceMode
     var manualLat: Double
     var manualLon: Double
+    var manualName: String
+    var manualAdminArea: String?
+    var manualCountry: String?
     var lastBreezyPlace: Place?
     var lastError: String?
     var temperatureUnit: TemperatureUnit
     var opacityPercent: Int
 }
+
+fun WeatherSettings.manualPlace(): Place = Place(
+    name = PlaceDisplay.displayName(manualName, manualLat, manualLon),
+    lat = manualLat,
+    lon = manualLon,
+    adminArea = manualAdminArea,
+    country = manualCountry,
+)
 
 class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
 
@@ -28,6 +39,36 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
     private val prefs = appContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
+
+    init {
+        migrateLegacyManualPlace()
+    }
+
+    private fun migrateLegacyManualPlace() {
+        if (prefs.getBoolean(KEY_MANUAL_PLACE_MIGRATED, false)) return
+        val hasLegacyCoordinates =
+            prefs.contains(KEY_MANUAL_LAT) || prefs.contains(KEY_MANUAL_LON)
+        val lat = prefs.getString(KEY_MANUAL_LAT, null)?.toDoubleOrNull()
+            ?.takeIf { it in -90.0..90.0 } ?: DEFAULT_LAT
+        val lon = prefs.getString(KEY_MANUAL_LON, null)?.toDoubleOrNull()
+            ?.takeIf { it in -180.0..180.0 } ?: DEFAULT_LON
+        val isDefaultBerlin = kotlin.math.abs(lat - DEFAULT_LAT) < 1e-6 &&
+            kotlin.math.abs(lon - DEFAULT_LON) < 1e-6
+        val editor = prefs.edit()
+        if (!hasLegacyCoordinates || isDefaultBerlin) {
+            if (!prefs.contains(KEY_MANUAL_NAME)) editor.putString(KEY_MANUAL_NAME, DEFAULT_NAME)
+            if (!prefs.contains(KEY_MANUAL_ADMIN_AREA)) {
+                editor.putString(KEY_MANUAL_ADMIN_AREA, DEFAULT_ADMIN_AREA)
+            }
+            if (!prefs.contains(KEY_MANUAL_COUNTRY)) {
+                editor.putString(KEY_MANUAL_COUNTRY, DEFAULT_COUNTRY)
+            }
+        } else if (!prefs.contains(KEY_MANUAL_NAME)) {
+            editor.putString(KEY_MANUAL_NAME, PlaceDisplay.coordinates(lat, lon))
+        }
+        editor.putBoolean(KEY_MANUAL_PLACE_MIGRATED, true)
+        editor.apply()
+    }
 
     override var mode: SourceMode
         get() = prefs.getString(KEY_MODE, null)
@@ -49,6 +90,33 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         get() = prefs.getString(KEY_MANUAL_LON, null)?.toDoubleOrNull() ?: DEFAULT_LON
         set(value) {
             prefs.edit().putString(KEY_MANUAL_LON, value.toString()).apply()
+            notifyChanged()
+        }
+
+    override var manualName: String
+        get() = prefs.getString(KEY_MANUAL_NAME, null).orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_MANUAL_NAME, value).apply()
+            notifyChanged()
+        }
+
+    override var manualAdminArea: String?
+        get() = prefs.getString(KEY_MANUAL_ADMIN_AREA, null)
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) editor.remove(KEY_MANUAL_ADMIN_AREA)
+            else editor.putString(KEY_MANUAL_ADMIN_AREA, value)
+            editor.apply()
+            notifyChanged()
+        }
+
+    override var manualCountry: String?
+        get() = prefs.getString(KEY_MANUAL_COUNTRY, null)
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) editor.remove(KEY_MANUAL_COUNTRY)
+            else editor.putString(KEY_MANUAL_COUNTRY, value)
+            editor.apply()
             notifyChanged()
         }
 
@@ -100,12 +168,19 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         const val PREFS_NAME = "weather_settings"
         const val DEFAULT_LAT = 52.52
         const val DEFAULT_LON = 13.41
+        const val DEFAULT_NAME = "Berlin"
+        const val DEFAULT_ADMIN_AREA = "State of Berlin"
+        const val DEFAULT_COUNTRY = "Germany"
         const val MIN_OPACITY_PERCENT = 0
         const val MAX_OPACITY_PERCENT = 100
         const val DEFAULT_OPACITY_PERCENT = 100
         private const val KEY_MODE = "mode"
         private const val KEY_MANUAL_LAT = "manual_lat"
         private const val KEY_MANUAL_LON = "manual_lon"
+        private const val KEY_MANUAL_NAME = "manual_name"
+        private const val KEY_MANUAL_ADMIN_AREA = "manual_admin_area"
+        private const val KEY_MANUAL_COUNTRY = "manual_country"
+        private const val KEY_MANUAL_PLACE_MIGRATED = "manual_place_migrated_v1"
         private const val KEY_LAST_BREEZY_PLACE = "last_breezy_place"
         private const val KEY_LAST_ERROR = "last_error"
         private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
