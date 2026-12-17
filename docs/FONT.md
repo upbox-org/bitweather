@@ -21,7 +21,7 @@ native pixel size as `font.nativePx`.
 - Required glyph set: `0123456789`, `A-Z`, `a-z`, `äöüÄÖÜß`, `°`, `:`, `.`,
   `/`, `-` (74 characters, 74 unique glyphs, 1388 outline points, all 1388 on
   grid; all 74 advance widths are multiples of 125)
-- The widget/provider constant `WeatherDataContract.FONT_NATIVE_PX` is `8`.
+- The provider constant `WeatherDataContract.FONT_NATIVE_PX` is `8`.
 
 ## Candidate evaluation
 
@@ -97,14 +97,11 @@ replaceable without changing the provider contract.
      still have an `fvar` table), or export a static TTF.
 3. **Drop it into the app.** Put the TTF in `app/src/main/res/font/` (replace
    `press_start_2p.ttf` or add a new lowercase resource name and update
-   `R.font.press_start_2p` in `WeatherBitmapRenderer.kt`/`PixelClockRenderer.kt`
-   and `@font/press_start_2p` in the two widget layouts if you rename it; the
-   legacy widget is frozen apart from font resource changes, see
-   `docs/DECISIONS.md`). If `nativePx` changes, update
-   `WeatherDataContract.FONT_NATIVE_PX` so the snapshot JSON `font.nativePx`
-   matches the new font. Put the font's OFL-compatible licence text in
-   `licenses/` and update `licenses/README.md`, `README.md` and
-   `docs/DECISIONS.md`.
+   `R.font.press_start_2p` in `WeatherDataProvider.kt` if you rename it). If
+   `nativePx` changes, update `WeatherDataContract.FONT_NATIVE_PX` so the
+   snapshot JSON `font.nativePx` matches the new font. Put the font's
+   OFL-compatible licence text in `licenses/` and update `licenses/README.md`,
+   `README.md` and `docs/DECISIONS.md`.
 4. **Run both check scripts** with the font path (they default to the font in
    `app/src/main/res/font/`):
 
@@ -117,14 +114,12 @@ replaceable without changing the provider contract.
    `docs/font-preview.png`; review it if you like, but acceptance is the
    objective pixel-for-pixel equality, not visual judgement. Commit the font,
    licence, preview and any constant/docs updates, then run
-   `source scripts/env.sh && bash scripts/check.sh` and refresh the
-   Robolectric snapshots if the bitmap appearance changed.
+   `source scripts/env.sh && bash scripts/check.sh`.
 
 ## Why the old font was replaced
 
 Pixelify Sans (0.2.0) had outline coordinates that were not multiples of a
-common non-trivial grid (grid unit 1, meaning `nativePx = 1000`). At the
-widget's small pixel sizes it therefore depended on rasterization rather than
-landing on an exact pixel grid. Press Start 2P's 125-unit grid maps one glyph
-cell to exactly one pixel at `nativePx = 8`, which gives the objective
-crispness proof above.
+common non-trivial grid (grid unit 1, meaning `nativePx = 1000`). At small
+pixel sizes it therefore depended on rasterization rather than landing on an
+exact pixel grid. Press Start 2P's 125-unit grid maps one glyph cell to exactly
+one pixel at `nativePx = 8`, which gives the objective crispness proof above.

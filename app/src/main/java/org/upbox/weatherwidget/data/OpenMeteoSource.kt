@@ -22,7 +22,7 @@ class OpenMeteoSource(
 
         val request = Request.Builder()
             .url(buildUrl(target.lat, target.lon))
-            .header("User-Agent", "bitweather/0.2 (Android)")
+            .header("User-Agent", "bitweather/0.4 (Android)")
             .build()
 
         try {
@@ -46,7 +46,7 @@ class OpenMeteoSource(
 
     companion object {
         const val BASE_URL = "https://api.open-meteo.com/v1/forecast"
-        const val FORECAST_DAYS = 7
+        const val FORECAST_DAYS = 8
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)

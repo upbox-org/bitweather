@@ -1,8 +1,66 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import java.util.Base64
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
+}
+
+val signingEnvNames = listOf(
+    "BITWEATHER_KEYSTORE_BASE64",
+    "BITWEATHER_KEYSTORE_PASSWORD",
+    "BITWEATHER_KEY_ALIAS",
+    "BITWEATHER_KEY_PASSWORD",
+)
+val signingEnvironment = signingEnvNames.associateWith { name ->
+    System.getenv(name)?.takeIf { it.isNotBlank() }
+}
+val missingSigningEnvironment = signingEnvNames.filter { signingEnvironment[it] == null }
+val releaseSigningConfigured = missingSigningEnvironment.isEmpty()
+val releaseSigningErrorMessage = buildString {
+    append("Release signing is not configured. Set the environment variables ")
+    append("BITWEATHER_KEYSTORE_BASE64, BITWEATHER_KEYSTORE_PASSWORD, ")
+    append("BITWEATHER_KEY_ALIAS and BITWEATHER_KEY_PASSWORD")
+    if (missingSigningEnvironment.isNotEmpty()) {
+        append(" (missing: ")
+        append(missingSigningEnvironment.joinToString(", "))
+        append(")")
+    }
+    append(". See docs/RELEASE.md.")
+}
+val decodedReleaseKeystore = layout.buildDirectory
+    .file("signing/bitweather-release.keystore")
+    .get()
+    .asFile
+
+if (releaseSigningConfigured) {
+    val keystoreBytes = try {
+        Base64.getMimeDecoder().decode(signingEnvironment.getValue("BITWEATHER_KEYSTORE_BASE64"))
+    } catch (e: IllegalArgumentException) {
+        throw GradleException("BITWEATHER_KEYSTORE_BASE64 is not valid base64: ${e.message}")
+    }
+    if (keystoreBytes.isEmpty()) {
+        throw GradleException("BITWEATHER_KEYSTORE_BASE64 decodes to an empty keystore")
+    }
+    decodedReleaseKeystore.parentFile.mkdirs()
+    decodedReleaseKeystore.writeBytes(keystoreBytes)
+}
+
+val requestedReleaseTask = gradle.startParameter.taskNames.any { requested ->
+    val simpleName = requested.substringAfterLast(':')
+    simpleName in setOf(
+        "assembleRelease",
+        "bundleRelease",
+        "packageRelease",
+        "signReleaseBundle",
+        "build",
+        "assemble",
+        "bundle",
+    )
+}
+if (!releaseSigningConfigured && requestedReleaseTask) {
+    throw GradleException(releaseSigningErrorMessage)
 }
 
 android {
@@ -14,8 +72,19 @@ android {
         applicationId = "org.upbox.weatherwidget"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
+    }
+
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = decodedReleaseKeystore
+                storePassword = signingEnvironment.getValue("BITWEATHER_KEYSTORE_PASSWORD")
+                keyAlias = signingEnvironment.getValue("BITWEATHER_KEY_ALIAS")
+                keyPassword = signingEnvironment.getValue("BITWEATHER_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -25,6 +94,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -41,6 +113,16 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+        }
+    }
+}
+
+if (!releaseSigningConfigured) {
+    tasks.configureEach {
+        if (name == "packageRelease" || name == "signReleaseBundle") {
+            doFirst {
+                throw GradleException(releaseSigningErrorMessage)
+            }
         }
     }
 }

@@ -1,0 +1,92 @@
+# Changelog
+
+All notable changes to bitweather are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.4.0] - 2026-12-17
+
+### Added
+
+- City place search in the settings screen using the Open-Meteo Geocoding API
+  (`geocoding-api.open-meteo.com/v1/search`, device locale as `language`, no API
+  key). Picking a result stores its name, admin area, country, latitude and
+  longitude.
+- Advanced place fallback for raw coordinates with a user-editable display
+  name.
+- `docs/RELEASE.md` and `.github/workflows/release.yml`: a pushed `v*` tag
+  builds a signed release APK from the four `BITWEATHER_*` secrets and attaches
+  `bitweather-<version>.apk` to a draft GitHub release using the matching
+  CHANGELOG section as release notes.
+- `CHANGELOG.md` covering 0.1.0 through 0.4.0.
+- Tests for geocoding response parsing (recorded Berlin fixture), settings
+  migration, human-readable snapshot place names and forecast length.
+
+### Changed
+
+- Snapshot `place` is always a human-readable name and never `"Manual"`; if a
+  manual place has no name, coordinates are formatted with two decimals. Existing
+  settings are migrated automatically on first start.
+- Open-Meteo now requests `forecast_days=8`; the provider passes all cached daily
+  entries through, so at least 5 forecast days remain even with stale data
+  (Open-Meteo caches 8 entries, leaving 7 after a full day).
+- Gradle release signing reads the four `BITWEATHER_*` environment variables and
+  fails with a clear message when they are missing instead of falling back to the
+  debug key.
+- App version `0.4.0` (`versionCode = 4`).
+
+### Removed
+
+- The legacy RemoteViews 4x2 clock/weather widget and 4x1 Font test spike widget,
+  including their providers, receivers, layouts, appwidget provider XML,
+  supporter classes, tests, snapshots, screenshots and legacy-only docs.
+  **Placed widgets of older versions disappear after the update** because the
+  launcher removes widgets whose provider no longer exists.
+
+## [0.3.0] - 2026-12-15
+
+### Added
+
+- Read-only launcher weather provider contract v1 (`org.upbox.weatherwidget.data`
+  with `READ_WEATHER` permission): snapshot JSON, pixel font and 16x16 weather
+  icon URIs, plus change notifications on refresh and settings changes.
+- Pixel-grid placeholder font choice: Press Start 2P Regular replaces Pixelify
+  Sans after outline-grid and FreeType crispness checks.
+- Provider, permission, font, icon and notification tests; contract and client
+  grant documentation in `docs/PROVIDER.md`.
+
+### Changed
+
+- Legacy RemoteViews widgets marked as frozen because `TextClock` lost the
+  bundled font on the test launcher; widget layouts switched from `fitXY` to
+  `fitCenter`.
+- App version `0.3.0` (`versionCode = 3`).
+
+## [0.2.0] - 2026-12-15
+
+### Added
+
+- Weather data layer with Breezy Weather ContentProvider client (primary) and
+  Open-Meteo fallback, typed errors, cache retention and staleness detection.
+- Pixel-art 4x2 clock and weather RemoteViews widget with 16x16 placeholder
+  icons, forecast columns, stale marker, TalkBack description and tap targets.
+- Settings/debug screen with source mode, temperature unit, opacity, Breezy
+  permission grant and refresh-now controls.
+- WorkManager periodic refresh, boot/update receivers and Breezy notifier
+  integration.
+- Robolectric snapshot and full-widget preview tests plus manual testing docs.
+
+### Changed
+
+- App version `0.2.0` (`versionCode = 2`).
+
+## [0.1.0] - 2026-12-15
+
+### Added
+
+- Initial bitweather bootstrap: Android application module, pinned SDK/build
+  tools and Gradle wrapper, user-local toolchain discovery script
+  (`scripts/env.sh`) and quality gate (`scripts/check.sh`).
+- 4x1 Font test spike widget comparing a pixel-font bitmap clock with a
+  `TextClock`, plus initial documentation and decision log.

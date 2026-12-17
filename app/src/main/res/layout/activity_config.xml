@@ -15,7 +15,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/config_title"
-            android:textColor="@color/widget_accent"
+            android:textColor="@color/app_accent"
             android:textSize="26sp"
             android:textStyle="bold" />
 
@@ -24,7 +24,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="@string/config_subtitle"
-            android:textColor="@color/widget_muted"
+            android:textColor="@color/app_muted"
             android:textSize="13sp" />
 
         <TextView
@@ -32,7 +32,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:text="@string/config_mode_label"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/app_text"
             android:textStyle="bold" />
 
         <RadioGroup
@@ -46,30 +46,105 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/config_mode_auto"
-                android:textColor="@color/widget_text" />
+                android:textColor="@color/app_text" />
 
             <RadioButton
                 android:id="@+id/mode_breezy"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/config_mode_breezy"
-                android:textColor="@color/widget_text" />
+                android:textColor="@color/app_text" />
 
             <RadioButton
                 android:id="@+id/mode_open_meteo"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/config_mode_open_meteo"
-                android:textColor="@color/widget_text" />
+                android:textColor="@color/app_text" />
         </RadioGroup>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="@string/config_coordinates_label"
-            android:textColor="@color/widget_text"
+            android:text="@string/config_place_label"
+            android:textColor="@color/app_text"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/current_place"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/app_text"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/config_place_search_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/place_search_input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/config_place_search_hint"
+            android:importantForAutofill="no"
+            android:inputType="textCapWords"
+            android:textColor="@color/app_text"
+            android:textColorHint="@color/app_muted" />
+
+        <Button
+            android:id="@+id/place_search_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:backgroundTint="@color/app_accent"
+            android:text="@string/config_place_search_button"
+            android:textColor="@color/app_background" />
+
+        <TextView
+            android:id="@+id/place_search_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/app_muted"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:id="@+id/place_search_results"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/config_place_advanced_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:text="@string/config_place_advanced_hint"
+            android:textColor="@color/app_muted"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/manual_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/config_display_name"
+            android:importantForAutofill="no"
+            android:inputType="textCapWords"
+            android:textColor="@color/app_text"
+            android:textColorHint="@color/app_muted" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -84,8 +159,8 @@
                 android:hint="@string/config_latitude"
                 android:importantForAutofill="no"
                 android:inputType="numberDecimal|numberSigned"
-                android:textColor="@color/widget_text"
-                android:textColorHint="@color/widget_muted" />
+                android:textColor="@color/app_text"
+                android:textColorHint="@color/app_muted" />
 
             <EditText
                 android:id="@+id/manual_lon"
@@ -95,8 +170,8 @@
                 android:hint="@string/config_longitude"
                 android:importantForAutofill="no"
                 android:inputType="numberDecimal|numberSigned"
-                android:textColor="@color/widget_text"
-                android:textColorHint="@color/widget_muted" />
+                android:textColor="@color/app_text"
+                android:textColorHint="@color/app_muted" />
         </LinearLayout>
 
         <Button
@@ -104,7 +179,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:backgroundTint="@color/widget_accent"
+            android:backgroundTint="@color/app_accent"
             android:text="@string/config_save_coordinates"
             android:textColor="@color/app_background" />
 
@@ -113,7 +188,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:text="@string/config_unit_label"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/app_text"
             android:textStyle="bold" />
 
         <RadioGroup
@@ -127,14 +202,14 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/config_unit_celsius"
-                android:textColor="@color/widget_text" />
+                android:textColor="@color/app_text" />
 
             <RadioButton
                 android:id="@+id/unit_fahrenheit"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/config_unit_fahrenheit"
-                android:textColor="@color/widget_text" />
+                android:textColor="@color/app_text" />
         </RadioGroup>
 
         <TextView
@@ -142,14 +217,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:text="@string/config_opacity_label"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/app_text"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/opacity_value"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/widget_muted"
+            android:textColor="@color/app_muted"
             android:textSize="13sp" />
 
         <SeekBar
@@ -164,7 +239,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="6dp"
             android:text="@string/config_opacity_hint"
-            android:textColor="@color/widget_muted"
+            android:textColor="@color/app_muted"
             android:textSize="12sp" />
 
         <TextView
@@ -172,7 +247,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:text="@string/config_breezy_access_label"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/app_text"
             android:textStyle="bold" />
 
         <TextView
@@ -181,7 +256,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:fontFamily="monospace"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/app_text"
             android:textSize="12sp" />
 
         <LinearLayout
@@ -195,7 +270,7 @@
                 style="?android:attr/buttonBarButtonStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:backgroundTint="@color/widget_accent"
+                android:backgroundTint="@color/app_accent"
                 android:text="@string/config_grant_breezy"
                 android:textColor="@color/app_background" />
 
@@ -213,7 +288,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:backgroundTint="@color/widget_accent"
+            android:backgroundTint="@color/app_accent"
             android:text="@string/config_refresh_now"
             android:textColor="@color/app_background" />
 
@@ -222,14 +297,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:text="@string/config_active_source_label"
-            android:textColor="@color/widget_muted"
+            android:textColor="@color/app_muted"
             android:textSize="12sp" />
 
         <TextView
             android:id="@+id/active_source"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/app_text"
             android:textSize="15sp" />
 
         <TextView
@@ -237,14 +312,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:text="@string/config_updated_at_label"
-            android:textColor="@color/widget_muted"
+            android:textColor="@color/app_muted"
             android:textSize="12sp" />
 
         <TextView
             android:id="@+id/updated_at"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/app_text"
             android:textSize="15sp" />
 
         <TextView
@@ -252,14 +327,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:text="@string/config_last_error_label"
-            android:textColor="@color/widget_muted"
+            android:textColor="@color/app_muted"
             android:textSize="12sp" />
 
         <TextView
             android:id="@+id/last_error"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/app_text"
             android:textSize="15sp" />
 
         <TextView
@@ -267,7 +342,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:text="@string/config_raw_values_label"
-            android:textColor="@color/widget_muted"
+            android:textColor="@color/app_muted"
             android:textSize="12sp" />
 
         <TextView
@@ -275,7 +350,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fontFamily="monospace"
-            android:textColor="@color/widget_text"
+            android:textColor="@color/app_text"
             android:textIsSelectable="true"
             android:textSize="12sp" />
 

@@ -115,6 +115,15 @@ class OpenMeteoParserTest {
             url.queryParameter("daily"),
         )
         assertEquals("auto", url.queryParameter("timezone"))
-        assertEquals("7", url.queryParameter("forecast_days"))
+        assertEquals("8", url.queryParameter("forecast_days"))
+    }
+
+    @Test
+    fun `forecast requests eight days`() {
+        assertEquals(8, OpenMeteoSource.FORECAST_DAYS)
+        assertEquals(
+            "8",
+            OpenMeteoSource.buildUrl(52.52, 13.41).queryParameter("forecast_days"),
+        )
     }
 }

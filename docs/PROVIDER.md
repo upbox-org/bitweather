@@ -57,7 +57,7 @@ and comes from the existing repository cache
 | Field | Value |
 |---|---|
 | `version` | `1` |
-| `place` | `WeatherSnapshot.place.name` |
+| `place` | human-readable place name (`WeatherSnapshot.place.name`; never `"Manual"` — empty or legacy manual names fall back to latitude, longitude formatted with 2 decimals) |
 | `updatedAt` | ISO-8601 instant for `WeatherSnapshot.updatedAt` (UTC, `Instant.toString()`) |
 | `stale` | `true` when the cached snapshot is older than 3 hours (`Staleness.isStale`), otherwise `false` |
 | `source` | `"breezy"` for `WeatherSource.BREEZY`, `"open-meteo"` for `WeatherSource.OPEN_METEO` |
@@ -65,13 +65,19 @@ and comes from the existing repository cache
 | `current.temp` | rounded integer in the selected unit (`TemperatureUnit.fromCelsius`) |
 | `current.condition` | existing `Condition` enum name, e.g. `"CLOUDY"`, `"RAIN"` |
 | `current.isDay` | boolean from `Current.isDay` |
-| `daily[]` | all cached daily entries (the parsers require at least 5; Open-Meteo requests 7), with `date`, rounded integer `max`/`min` in the selected unit, and `condition` enum name |
+| `daily[]` | all cached daily entries passed through unchanged, with `date`, rounded integer `max`/`min` in the selected unit, and `condition` enum name; guaranteed minimum is 5 entries (Open-Meteo requests `forecast_days=8` and caches 8 entries, so at least 7 remain after one day of stale data) |
 | `font.nativePx` | `8` — the placeholder font's native pixel size (`unitsPerEm 1000 / grid unit 125`) |
 
 All temperatures are converted on read using the current temperature-unit
 setting; the cached snapshot itself remains in Celsius. `daily[].condition`
 uses the existing `Condition` enum names, and daily icons are always the day
-variant (`.../day`), matching the widget's `WeatherIcons.daily` rule.
+variant (`.../day`), matching the provider's `WeatherIcons.daily` rule.
+
+**Forecast length guarantee.** The contract guarantees at least 5 daily
+entries. Open-Meteo is requested with `forecast_days=8` and the provider passes
+all cached daily entries through unchanged, so an Open-Meteo snapshot carries 8
+entries and at least 7 days remain after a full day of stale data (well above
+the 5-day minimum). No names or URIs change in this contract version.
 
 If there is no cached snapshot yet, the query returns an empty cursor (0 rows)
 that still has the column `"json"`.
@@ -109,9 +115,9 @@ For example, `content://org.upbox.weatherwidget.data/v1/icon/RAIN/day` and
 ## Change notifications
 
 After every refresh attempt (the `RefreshWorker`, including manual **Refresh
-now** in the app) and after every settings change (source mode, manual
-coordinates, temperature unit, opacity and the internal last-place/last-error
-updates), bitweather calls:
+now** in the app) and after every settings change (source mode, manual place
+coordinates/display name, temperature unit, opacity and the internal
+last-place/last-error updates), bitweather calls:
 
 ```text
 notifyChange(content://org.upbox.weatherwidget.data/v1, null, false)
@@ -184,14 +190,17 @@ dialog for local development and test automation. Revoke it with:
 adb shell pm revoke <CLIENT_PACKAGE> org.upbox.weatherwidget.permission.READ_WEATHER
 ```
 
-bitweather's own widget does not need this grant: it reads
+bitweather itself does not need this grant: it writes and reads
 `files/weather_cache.json` directly in-process.
 
 ## Verification note
 
 The provider contract is covered by Robolectric tests
 (`WeatherDataProviderTest`: permission denial/grant, JSON schema and unit
-conversion, empty cursor, font and every icon URI, and change notifications).
-Real cross-package permission enforcement, `adb shell pm grant`, launcher
-`ContentResolver` access and real-device asset opening are not verified on a
-physical device in this repository run.
+conversion, empty cursor, font and every icon URI, and change notifications;
+`ProviderSnapshotForecastTest`: human-readable place fallback and 8-day
+forecast pass-through). The settings place search adds parser tests using a
+recorded Berlin geocoding fixture and a settings migration test. Real
+cross-package permission enforcement, `adb shell pm grant`, launcher
+`ContentResolver` access, geocoding network search and real-device asset
+opening are not verified on a physical device in this repository run.

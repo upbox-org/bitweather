@@ -2,8 +2,8 @@
 
 > **PLACEHOLDER ART.** Every PNG currently in
 > `app/src/main/res/drawable-nodpi/ic_weather_*.png` is a generated
-> placeholder, not final art. They exist so the widget, snapshots and tests
-> can be built and reviewed before real icons are drawn.
+> placeholder, not final art. They exist so the contract v1 provider and its
+> tests can be built and reviewed before real icons are drawn.
 
 The icons are generated reproducibly by
 [`scripts/gen_placeholder_icons.py`](../scripts/gen_placeholder_icons.py)
@@ -13,8 +13,7 @@ The icons are generated reproducibly by
 ## Files
 
 All icons live in `app/src/main/res/drawable-nodpi/` so Android does not
-density-scale them; the renderer draws them 1:1 into the low-resolution weather
-bitmap and upscales the whole bitmap by an integer factor.
+density-scale them; the contract v1 provider serves the 16x16 PNGs unchanged.
 
 | File | Condition | Variant |
 |---|---|---|
@@ -46,16 +45,15 @@ file; `night` follows the same rule as above (night only for `CLEAR` and
 
 ## Format
 
-- **Size:** 16 x 16 px exactly. No other size is supported by the current
-  renderer (it draws the decoded bitmap 1:1 at 16x16 native pixels).
+- **Size:** 16 x 16 px exactly; the provider contract serves these 16x16 PNGs
+  as-is.
 - **Format:** PNG, RGBA, 8-bit per channel, no interlacing.
 - **Transparency:** required. The background (`alpha = 0`) must stay fully
-  transparent; the widget itself has no background panel. Draw the icon
-  silhouette and let the transparent pixels show the wallpaper through.
-  Avoid semi-transparent halo/anti-aliasing pixels — this is pixel art; edges
-  should be hard alpha 0 or 255.
+  transparent; draw the icon silhouette and let the transparent pixels show
+  the background through. Avoid semi-transparent halo/anti-aliasing pixels —
+  this is pixel art; edges should have hard alpha 0 or 255.
 - **Density:** files are in `drawable-nodpi`, so no `@2x`/`@3x` variants and
-  no density buckets. The widget renderer handles integer upscaling.
+  no density buckets; clients draw them 1:1 or scale them themselves.
 - **Colours:** the placeholder palette is shared across the set (opaque RGB):
   - sun / lightning / stars: `#FFD166`, highlight `#FFF3B0`, edge `#F4A261`,
     lightning edge `#FFB703`
@@ -67,8 +65,7 @@ file; `night` follows the same rule as above (night only for `CLEAR` and
   - unknown / placeholder cloud: `#8FA8C0` and `#C5D3E8`, question mark
     `#0B1520`
   Real art may use any palette, but keep strong silhouettes and enough contrast
-  against both dark and light wallpapers (the widget has a 1 px dark text
-  shadow, icons have none).
+  against both dark and light backgrounds.
 
 ## Regenerating the placeholders
 
@@ -107,13 +104,10 @@ location, size and transparency stay the same:
 3. Overwrite the matching file in `app/src/main/res/drawable-nodpi/`.
    Keep `_day` for the forecast/day current icon and `_night` only for
    `clear`/`partly_cloudy`.
-4. Rebuild: `source scripts/env.sh && bash scripts/check.sh`. Update the
-   committed snapshots under `docs/screenshots/` by rerunning the Robolectric
-   snapshot test (`./gradlew testDebugUnitTest --tests '*WeatherWidgetSnapshotTest*'`).
-5. Commit the PNGs and refreshed snapshots. Do not edit `scripts/gen_placeholder_icons.py`
-   back into the tree unless you intend to regenerate placeholders; if the
-   real art must be reproducible too, add its `.aseprite` sources under
-   `art/` separately.
+4. Rebuild: `source scripts/env.sh && bash scripts/check.sh`.
+5. Commit the PNGs. Do not edit `scripts/gen_placeholder_icons.py` back into
+   the tree unless you intend to regenerate placeholders; if the real art must
+   be reproducible too, add its `.aseprite` sources under `art/` separately.
 
 The Kotlin resource map is explicit (`WeatherIcons.kt`): it references the 15
 drawable names above as compiled resource IDs, so a renamed or missing file

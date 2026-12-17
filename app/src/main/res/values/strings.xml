@@ -5,29 +5,36 @@
     <string name="permission_read_weather_description">Allows an app to read the latest bitweather weather snapshot, pixel font and weather icons.</string>
 
     <string name="main_title">bitweather</string>
-    <string name="main_subtitle">pixel-art clock and weather widget</string>
-    <string name="main_status">0.3.0 — legacy widget + launcher weather provider</string>
-    <string name="main_explanation">This build contains the launcher weather provider (contract v1) with its pixel-grid placeholder font, plus the legacy 4x2 bitweather clock + weather widget and the older 4x1 Font test spike widget.</string>
-    <string name="main_pin_button">Pin bitweather widget</string>
-    <string name="main_open_config_button">Widget settings &amp; debug</string>
-    <string name="main_pin_requested">Widget request sent to the launcher.</string>
-    <string name="main_pin_unsupported">This launcher does not support pinning. Add bitweather from the widget picker.</string>
-    <string name="main_install_hint">If pinning is not available: long-press the home screen, open Widgets, find bitweather, then drag the 4x2 bitweather widget to the home screen.</string>
-    <string name="main_test_hint">Widget test checklist: docs/TESTING.md. Font spike: docs/SPIKE.md.</string>
-    <string name="main_pin_font_test_button">Pin Font test widget (spike)</string>
+    <string name="main_subtitle">weather data and pixel-asset provider</string>
+    <string name="main_status">0.4.0 — launcher weather provider</string>
+    <string name="main_explanation">bitweather serves the cached weather snapshot (contract v1), pixel-grid placeholder font and weather icons to launcher-native weather views.</string>
+    <string name="main_open_config_button">Weather settings &amp; debug</string>
 
-    <string name="config_title">Widget settings &amp; debug</string>
-    <string name="config_subtitle">Data source, display and last snapshot. Refresh runs every 30 min in the background; the widget background is always transparent.</string>
+    <string name="config_title">Weather settings &amp; debug</string>
+    <string name="config_subtitle">Place, data source, display and last snapshot. Refresh runs every 30 min in the background.</string>
     <string name="config_mode_label">Source mode</string>
     <string name="config_mode_auto">Auto (Breezy, then Open-Meteo)</string>
     <string name="config_mode_breezy">Breezy only</string>
     <string name="config_mode_open_meteo">Open-Meteo only</string>
-    <string name="config_coordinates_label">Manual coordinates (used when no Breezy place is known)</string>
+    <string name="config_place_label">Current place (used when no Breezy place is known)</string>
+    <string name="config_place_search_label">Search for a city</string>
+    <string name="config_place_search_hint">City name</string>
+    <string name="config_place_search_button">Search</string>
+    <string name="config_place_search_empty">Enter a city name first.</string>
+    <string name="config_place_searching">Searching…</string>
+    <string name="config_place_search_no_results">No places found.</string>
+    <string name="config_place_search_results">%1$d places found — pick one:</string>
+    <string name="config_place_search_failed">Search failed: %1$s</string>
+    <string name="config_place_selected">Selected %1$s</string>
+    <string name="config_place_saved">Place saved.</string>
+    <string name="config_place_advanced_label">Advanced: raw coordinates and display name</string>
+    <string name="config_place_advanced_hint">Fallback for coordinates not found by search. Leave the display name empty to show the coordinates with two decimals.</string>
+    <string name="config_display_name">Display name</string>
     <string name="config_latitude">Latitude</string>
     <string name="config_longitude">Longitude</string>
-    <string name="config_save_coordinates">Save coordinates</string>
+    <string name="config_save_coordinates">Save place</string>
     <string name="config_coordinates_invalid">Latitude must be -90..90 and longitude -180..180.</string>
-    <string name="config_coordinates_saved">Coordinates saved.</string>
+    <string name="config_coordinates_saved">Place saved.</string>
     <string name="config_breezy_access_label">Breezy Weather access</string>
     <string name="config_grant_breezy">Grant Breezy access</string>
     <string name="config_breezy_granted_short">Breezy access granted</string>
@@ -43,9 +50,9 @@
     <string name="config_unit_label">Temperature unit</string>
     <string name="config_unit_celsius">°C (Celsius)</string>
     <string name="config_unit_fahrenheit">°F (Fahrenheit)</string>
-    <string name="config_opacity_label">Widget content opacity</string>
+    <string name="config_opacity_label">Content opacity</string>
     <string name="config_opacity_value">%1$d%%</string>
-    <string name="config_opacity_hint">Zero hides the content; the widget background stays transparent at every setting.</string>
+    <string name="config_opacity_hint">Stored display preference; the launcher-native view renders its own layout.</string>
     <string name="config_active_source_label">Active source (mode / last good source)</string>
     <string name="config_active_source_value">%1$s / %2$s</string>
     <string name="config_none">none</string>
@@ -56,23 +63,4 @@
     <string name="config_raw_values_label">Raw values (cached WeatherSnapshot JSON)</string>
     <string name="config_no_cached_data">No cached weather data (null JSON).</string>
 
-    <string name="widget_font_test_name">Font test</string>
-    <string name="widget_font_test_description">Compares a TextClock with a bitmap clock in the same pixel font.</string>
-    <string name="widget_label_textclock">A TextClock</string>
-    <string name="widget_label_bitmap">B Bitmap</string>
-    <string name="widget_bitmap_content_description">Bitmap-rendered clock</string>
-    <string name="widget_bitmap_content_description_value">Bitmap-rendered clock showing %1$s</string>
-
-    <string name="widget_weather_name">bitweather</string>
-    <string name="widget_weather_description">Pixel-art clock and weather with a five-day forecast.</string>
-    <string name="widget_today">Today</string>
-    <string name="widget_stale_marker">STALE</string>
-    <string name="widget_no_data">No data</string>
-    <string name="widget_no_weather_data">No weather data</string>
-    <string name="widget_content_description_placeholder">Weather</string>
-    <string name="widget_content_description_empty">Weather widget: no weather data.</string>
-    <string name="widget_content_description_stale">Weather data is stale.</string>
-    <string name="tap_clock_description">Open alarm clock</string>
-    <string name="tap_date_description">Open calendar</string>
-    <string name="tap_weather_description">Open weather</string>
 </resources>

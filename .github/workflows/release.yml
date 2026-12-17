@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build signed release APK and draft GitHub release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+
+      - name: Lint, test and build signed release APK
+        env:
+          BITWEATHER_KEYSTORE_BASE64: ${{ secrets.BITWEATHER_KEYSTORE_BASE64 }}
+          BITWEATHER_KEYSTORE_PASSWORD: ${{ secrets.BITWEATHER_KEYSTORE_PASSWORD }}
+          BITWEATHER_KEY_ALIAS: ${{ secrets.BITWEATHER_KEY_ALIAS }}
+          BITWEATHER_KEY_PASSWORD: ${{ secrets.BITWEATHER_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon lint testDebugUnitTest assembleRelease
+
+      - name: Prepare release APK and CHANGELOG notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/bitweather-${version}.apk"
+          python3 scripts/extract_changelog.py "${version}" > release-notes.md
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "${GITHUB_REF_NAME}" "dist/bitweather-${version}.apk" \
+            --draft \
+            --title "bitweather ${version}" \
+            --notes-file release-notes.md

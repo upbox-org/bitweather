@@ -7,8 +7,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
@@ -16,6 +18,9 @@ import android.widget.Toast
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.upbox.weatherwidget.data.BreezyAccess
+import org.upbox.weatherwidget.data.GeocodingClient
+import org.upbox.weatherwidget.data.GeocodingResult
+import org.upbox.weatherwidget.data.PlaceDisplay
 import org.upbox.weatherwidget.data.RefreshResult
 import org.upbox.weatherwidget.data.RefreshScheduler
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
@@ -34,6 +39,7 @@ class ConfigActivity : Activity() {
     private lateinit var repository: WeatherRepository
     private lateinit var settings: SharedPrefsWeatherSettings
     private val executor = Executors.newSingleThreadExecutor()
+    private val geocoding = GeocodingClient()
     private val prettyJson = Json {
         prettyPrint = true
         encodeDefaults = true
@@ -43,6 +49,12 @@ class ConfigActivity : Activity() {
     private lateinit var unitGroup: RadioGroup
     private lateinit var opacitySeek: SeekBar
     private lateinit var opacityValue: TextView
+    private lateinit var currentPlaceView: TextView
+    private lateinit var searchInput: EditText
+    private lateinit var searchButton: Button
+    private lateinit var searchStatus: TextView
+    private lateinit var searchResults: LinearLayout
+    private lateinit var nameInput: EditText
     private lateinit var latInput: EditText
     private lateinit var lonInput: EditText
     private lateinit var accessStatus: TextView
@@ -64,6 +76,12 @@ class ConfigActivity : Activity() {
         unitGroup = findViewById(R.id.unit_group)
         opacitySeek = findViewById(R.id.opacity_seek)
         opacityValue = findViewById(R.id.opacity_value)
+        currentPlaceView = findViewById(R.id.current_place)
+        searchInput = findViewById(R.id.place_search_input)
+        searchButton = findViewById(R.id.place_search_button)
+        searchStatus = findViewById(R.id.place_search_status)
+        searchResults = findViewById(R.id.place_search_results)
+        nameInput = findViewById(R.id.manual_name)
         latInput = findViewById(R.id.manual_lat)
         lonInput = findViewById(R.id.manual_lon)
         accessStatus = findViewById(R.id.breezy_access_status)
@@ -89,6 +107,7 @@ class ConfigActivity : Activity() {
         opacitySeek.progress = settings.opacityPercent
         opacityValue.text = getString(R.string.config_opacity_value, settings.opacityPercent)
 
+        nameInput.setText(settings.manualName)
         latInput.setText(String.format(Locale.US, "%.4f", settings.manualLat))
         lonInput.setText(String.format(Locale.US, "%.4f", settings.manualLon))
 
@@ -100,7 +119,6 @@ class ConfigActivity : Activity() {
             }
             settings.mode = mode
             RefreshScheduler.onSettingsChanged(this)
-            WeatherWidgetProvider.updateAllWidgets(this)
         }
 
         unitGroup.setOnCheckedChangeListener { _, checkedId ->
@@ -109,7 +127,6 @@ class ConfigActivity : Activity() {
             } else {
                 TemperatureUnit.CELSIUS
             }
-            WeatherWidgetProvider.updateAllWidgets(this)
         }
 
         opacitySeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -117,15 +134,18 @@ class ConfigActivity : Activity() {
                 if (!fromUser) return
                 settings.opacityPercent = progress
                 opacityValue.text = getString(R.string.config_opacity_value, progress)
-                WeatherWidgetProvider.updateAllWidgets(this@ConfigActivity)
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
             override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
         })
 
+        searchButton.setOnClickListener {
+            searchPlaces()
+        }
+
         findViewById<Button>(R.id.save_coordinates_button).setOnClickListener {
-            saveManualCoordinates()
+            saveAdvancedPlace()
         }
 
         refreshButton.setOnClickListener {
@@ -154,17 +174,89 @@ class ConfigActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun saveManualCoordinates() {
+    private fun searchPlaces() {
+        val query = searchInput.text.toString().trim()
+        if (query.isEmpty()) {
+            searchStatus.text = getString(R.string.config_place_search_empty)
+            return
+        }
+        searchButton.isEnabled = false
+        searchStatus.text = getString(R.string.config_place_searching)
+        searchResults.removeAllViews()
+        executor.execute {
+            val outcome = runCatching { geocoding.search(query) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                searchButton.isEnabled = true
+                outcome.onSuccess { results ->
+                    if (results.isEmpty()) {
+                        searchStatus.text = getString(R.string.config_place_search_no_results)
+                    } else {
+                        searchStatus.text = getString(R.string.config_place_search_results, results.size)
+                        renderSearchResults(results)
+                    }
+                }.onFailure { error ->
+                    searchStatus.text = getString(
+                        R.string.config_place_search_failed,
+                        error.message ?: error.javaClass.simpleName,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun renderSearchResults(results: List<GeocodingResult>) {
+        searchResults.removeAllViews()
+        results.forEach { result ->
+            val button = Button(this).apply {
+                text = result.label()
+                isAllCaps = false
+                setTextColor(getColor(R.color.app_background))
+                backgroundTintList = android.content.res.ColorStateList.valueOf(
+                    getColor(R.color.app_accent),
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+                setOnClickListener {
+                    selectGeocodingResult(result)
+                }
+            }
+            searchResults.addView(button)
+        }
+    }
+
+    private fun selectGeocodingResult(result: GeocodingResult) {
+        settings.manualName = result.name
+        settings.manualAdminArea = result.adminArea
+        settings.manualCountry = result.country
+        settings.manualLat = result.lat
+        settings.manualLon = result.lon
+        nameInput.setText(result.name)
+        latInput.setText(String.format(Locale.US, "%.4f", result.lat))
+        lonInput.setText(String.format(Locale.US, "%.4f", result.lon))
+        searchResults.removeAllViews()
+        searchStatus.text = getString(R.string.config_place_selected, result.label())
+        RefreshScheduler.onSettingsChanged(this)
+        render()
+        Toast.makeText(this, R.string.config_place_saved, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun saveAdvancedPlace() {
         val lat = latInput.text.toString().trim().toDoubleOrNull()
         val lon = lonInput.text.toString().trim().toDoubleOrNull()
         if (lat == null || lon == null || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
             Toast.makeText(this, R.string.config_coordinates_invalid, Toast.LENGTH_LONG).show()
             return
         }
+        val name = nameInput.text.toString().trim()
+        settings.manualName = name
+        settings.manualAdminArea = null
+        settings.manualCountry = null
         settings.manualLat = lat
         settings.manualLon = lon
         RefreshScheduler.onSettingsChanged(this)
-        WeatherWidgetProvider.updateAllWidgets(this)
         render()
         Toast.makeText(this, R.string.config_coordinates_saved, Toast.LENGTH_SHORT).show()
     }
@@ -178,7 +270,6 @@ class ConfigActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 refreshButton.isEnabled = true
                 render()
-                WeatherWidgetProvider.updateAllWidgets(this)
                 org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(this)
                 val message = when (result) {
                     is RefreshResult.Success -> getString(
@@ -240,6 +331,8 @@ class ConfigActivity : Activity() {
         val snapshot = repository.cachedSnapshot()
         val now = System.currentTimeMillis()
 
+        currentPlaceView.text = currentPlaceText()
+
         activeSource.text = getString(
             R.string.config_active_source_value,
             settings.mode.name,
@@ -285,6 +378,23 @@ class ConfigActivity : Activity() {
             getString(R.string.config_breezy_granted_short)
         } else {
             getString(R.string.config_grant_breezy)
+        }
+    }
+
+    private fun currentPlaceText(): String {
+        val displayName = PlaceDisplay.displayName(
+            settings.manualName,
+            settings.manualLat,
+            settings.manualLon,
+        )
+        val details = listOfNotNull(
+            settings.manualAdminArea?.takeIf { it.isNotBlank() },
+            settings.manualCountry?.takeIf { it.isNotBlank() },
+        ).joinToString(", ")
+        return if (details.isEmpty()) {
+            displayName
+        } else {
+            "$displayName — $details"
         }
     }
 

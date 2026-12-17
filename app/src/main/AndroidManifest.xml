@@ -16,15 +16,6 @@
     <queries>
         <package android:name="org.breezyweather" />
         <package android:name="org.breezyweather.debug" />
-        <intent>
-            <action android:name="android.intent.action.SHOW_ALARMS" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data
-                android:host="com.android.calendar"
-                android:scheme="content" />
-        </intent>
     </queries>
 
     <application
@@ -49,34 +40,6 @@
             android:name=".ConfigActivity"
             android:exported="false"
             android:label="@string/config_title" />
-
-        <receiver
-            android:name=".WeatherWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_weather_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
-                <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="android.intent.action.LOCALE_CHANGED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/weather_widget_info" />
-        </receiver>
-
-        <receiver
-            android:name=".FontTestWidgetProvider"
-            android:exported="true"
-            android:label="@string/widget_font_test_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/font_test_widget_info" />
-        </receiver>
 
         <provider
             android:name=".data.WeatherDataProvider"
