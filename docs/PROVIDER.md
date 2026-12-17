@@ -66,7 +66,7 @@ and comes from the existing repository cache
 | `current.condition` | existing `Condition` enum name, e.g. `"CLOUDY"`, `"RAIN"` |
 | `current.isDay` | boolean from `Current.isDay` |
 | `daily[]` | all cached daily entries passed through unchanged, with `date`, rounded integer `max`/`min` in the selected unit, and `condition` enum name; guaranteed minimum is 5 entries (Open-Meteo requests `forecast_days=8` and caches 8 entries, so at least 7 remain after one day of stale data) |
-| `font.nativePx` | `8` — the placeholder font's native pixel size (`unitsPerEm 1000 / grid unit 125`) |
+| `font.nativePx` | native pixel size of the active checked font (`upm / gridUnit`; `8` for the default Press Start 2P with `unitsPerEm 1000 / grid unit 125`) |
 
 All temperatures are converted on read using the current temperature-unit
 setting; the cached snapshot itself remains in Celsius. `daily[].condition`
@@ -112,6 +112,18 @@ All temperatures are converted on read using the same temperature-unit setting
 as `current.temp` (`feelsLike` follows `unit`). The other new `current` values
 are unit-fixed as listed and do not depend on user settings.
 
+### `font` additive keys
+
+The original `font.nativePx` key stays required and always describes the
+active checked font. 0.5.0 also emits two optional keys in `snapshot.font`:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `font.id` | string | id of the active font from `app/src/main/assets/fonts.json` (for example `press-start-2p`) |
+| `font.monospace` | boolean | whether all required glyphs of the active font have the same advance width |
+
+Consumers that only read `font.nativePx` keep working.
+
 ### `precip` additive object
 
 `snapshot.precip` is present when the source supplied hourly precipitation data
@@ -152,7 +164,7 @@ Rules:
 Example of a 0.5.0 snapshot with additive keys:
 
 ```json
-{"version":1,"place":"Berlin","updatedAt":"2026-12-17T02:30:00Z","stale":false,"source":"open-meteo","unit":"C","current":{"temp":4,"condition":"CLOUDY","isDay":false,"feelsLike":1,"humidity":89,"windSpeed":10.8,"windDir":195,"pressure":1015.4,"uv":0.0},"precip":{"probMax":60,"startsAt":"2026-12-17T15:00:00+01:00","endsAt":"2026-12-17T17:00:00+01:00","ongoing":false},"daily":[{"date":"2026-12-17","max":6,"min":-1,"condition":"CLEAR"}],"font":{"nativePx":8}}
+{"version":1,"place":"Berlin","updatedAt":"2026-12-17T02:30:00Z","stale":false,"source":"open-meteo","unit":"C","current":{"temp":4,"condition":"CLOUDY","isDay":false,"feelsLike":1,"humidity":89,"windSpeed":10.8,"windDir":195,"pressure":1015.4,"uv":0.0},"precip":{"probMax":60,"startsAt":"2026-12-17T15:00:00+01:00","endsAt":"2026-12-17T17:00:00+01:00","ongoing":false},"daily":[{"date":"2026-12-17","max":6,"min":-1,"condition":"CLEAR"}],"font":{"nativePx":8,"id":"press-start-2p","monospace":true}}
 ```
 
 An older snapshot (0.4.0 or a source without a value) still contains only the
@@ -161,9 +173,12 @@ original keys; the new keys are omitted rather than emitted as `0` or guesses.
 ## Font (content://org.upbox.weatherwidget.data/v1/font)
 
 `ContentResolver.openFileDescriptor(uri, "r")` / `openInputStream(uri)` (the
-provider's `openFile("r")`) returns the bundled placeholder TTF:
-`app/src/main/res/font/press_start_2p.ttf` (Press Start 2P Regular, SIL Open
-Font License 1.1; see [`FONT.md`](FONT.md)). Its MIME type is `font/ttf`.
+provider's `openFile("r")`) returns the active font TTF from the fixed checked
+list in `app/src/main/assets/fonts.json`. The default is Press Start 2P Regular
+(`app/src/main/assets/fonts/press_start_2p.ttf`, SIL Open Font License 1.1; see
+[`FONT.md`](FONT.md)). Its MIME type is `font/ttf`. The selected font is
+changed in the settings screen **Font** entry; a change calls `notifyChange`
+and updates `font.id`, `font.monospace` and `font.nativePx` in the snapshot.
 
 ## Icons (`content://org.upbox.weatherwidget.data/v1/icon/...`)
 
@@ -203,7 +218,7 @@ The metric URI is additive in 0.5.0; the weather/font URIs above are unchanged.
 
 After every refresh attempt (the `RefreshWorker`, including manual **Refresh
 now** in the app), after every settings change (source mode, manual place
-coordinates/display name, temperature unit, opacity and the internal
+coordinates/display name, temperature unit, opacity, font and the internal
 last-place/last-error updates), and after an icon pack change (installing a
 validated pack or returning to the default), bitweather calls:
 

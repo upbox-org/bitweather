@@ -53,6 +53,8 @@
     <string name="config_opacity_label">Content opacity</string>
     <string name="config_opacity_value">%1$d%%</string>
     <string name="config_opacity_hint">Stored display preference; the launcher-native view renders its own layout.</string>
+    <string name="config_font_label">Font</string>
+    <string name="config_font_hint">Checked pixel fonts only. Custom fonts are not supported yet.</string>
     <string name="config_icon_pack_label">Icon pack</string>
     <string name="config_icon_pack_hint">Choose a folder containing pack.json, weather/ and metric/ PNG icons. The app validates it with the same rules as scripts/validate_iconpack.py and copies it into app storage; nothing is executed.</string>
     <string name="config_icon_pack_choose">Choose folder…</string>

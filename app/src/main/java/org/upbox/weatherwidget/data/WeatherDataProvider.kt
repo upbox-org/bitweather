@@ -11,7 +11,6 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import org.upbox.weatherwidget.R
 import org.upbox.weatherwidget.WeatherIcons
 import java.io.File
 import java.io.FileNotFoundException
@@ -42,8 +41,14 @@ class WeatherDataProvider : ContentProvider() {
         val cursor = MatrixCursor(arrayOf(WeatherDataContract.COLUMN_JSON))
         val snapshot = FileWeatherCache.forContext(ctx).read()
         if (snapshot != null) {
-            val unit = SharedPrefsWeatherSettings(ctx).temperatureUnit
-            val payload = WeatherDataJson.encode(snapshot, unit, System.currentTimeMillis())
+            val settings = SharedPrefsWeatherSettings(ctx)
+            val font = FontCatalog.load(ctx).resolve(settings.fontId)
+            val payload = WeatherDataJson.encode(
+                snapshot,
+                settings.temperatureUnit,
+                System.currentTimeMillis(),
+                font,
+            )
             cursor.addRow(arrayOf(payload))
         }
         cursor.setNotificationUri(ctx.contentResolver, WeatherDataContract.SNAPSHOT_URI)
@@ -75,7 +80,15 @@ class WeatherDataProvider : ContentProvider() {
         val segments = uri.pathSegments
         return when {
             segments == listOf(WeatherDataContract.PATH_V1, WeatherDataContract.PATH_FONT) -> {
-                openResource(ctx, R.font.press_start_2p, "font.ttf")
+                val font = FontCatalog.load(ctx).resolve(
+                    SharedPrefsWeatherSettings(ctx).fontId,
+                )
+                openAsset(
+                    ctx,
+                    font.file,
+                    "font-${font.id}.ttf",
+                    "Font not found in the fixed list: ${font.file}",
+                )
             }
             segments.size == 4 &&
                 segments[0] == WeatherDataContract.PATH_V1 &&
@@ -138,16 +151,26 @@ class WeatherDataProvider : ContentProvider() {
         return requireNotNull(context) { "Provider is not attached" }.applicationContext
     }
 
-    private fun openResource(ctx: Context, resId: Int, fileName: String): ParcelFileDescriptor {
+    private fun openAsset(
+        ctx: Context,
+        assetPath: String,
+        fileName: String,
+        missingMessage: String,
+    ): ParcelFileDescriptor {
         val dir = File(ctx.cacheDir, "provider-assets")
         synchronized(ASSET_LOCK) {
             if (!dir.exists()) dir.mkdirs()
             val target = File(dir, fileName)
             val tmp = File.createTempFile("extract-", ".tmp", dir)
             try {
-                ctx.resources.openRawResource(resId).use { input ->
+                val input = try {
+                    ctx.assets.open(assetPath)
+                } catch (e: java.io.IOException) {
+                    throw FileNotFoundException("$missingMessage ($assetPath)")
+                }
+                input.use { stream ->
                     tmp.outputStream().use { output ->
-                        input.copyTo(output)
+                        stream.copyTo(output)
                     }
                 }
                 if (target.exists()) target.delete()

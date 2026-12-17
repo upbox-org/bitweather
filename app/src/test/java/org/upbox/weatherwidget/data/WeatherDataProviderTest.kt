@@ -169,8 +169,10 @@ class WeatherDataProviderTest {
             assertEquals("CLEAR", first.getValue("condition").jsonPrimitive.content)
 
             val font = root.getValue("font").jsonObject
-            assertEquals(setOf("nativePx"), font.keys)
+            assertEquals(setOf("nativePx", "id", "monospace"), font.keys)
             assertEquals(8, font.getValue("nativePx").jsonPrimitive.int)
+            assertEquals("press-start-2p", font.getValue("id").jsonPrimitive.content)
+            assertTrue(font.getValue("monospace").jsonPrimitive.boolean)
         }
     }
 
@@ -350,9 +352,10 @@ class WeatherDataProviderTest {
 
         val fontBytes = readAll(provider.openFile(WeatherDataContract.FONT_URI, "r"))
         assertTrue(fontBytes.size > 1000)
-        val expectedFont = context.resources.openRawResource(
-            org.upbox.weatherwidget.R.font.press_start_2p,
-        ).use { it.readBytes() }
+        val activeFont = FontCatalog.load(context).resolve(
+            SharedPrefsWeatherSettings(context).fontId,
+        )
+        val expectedFont = context.assets.open(activeFont.file).use { it.readBytes() }
         assertTrue(fontBytes.contentEquals(expectedFont))
         assertEquals("font/ttf", context.contentResolver.getType(WeatherDataContract.FONT_URI))
 
@@ -465,6 +468,42 @@ class WeatherDataProviderTest {
 
         SharedPrefsWeatherSettings(context).temperatureUnit = TemperatureUnit.FAHRENHEIT
 
+        val notified = shadowResolver.notifiedUris.drop(before)
+        assertTrue(notified.any { it.uri == WeatherDataContract.BASE_URI })
+    }
+
+    @Test
+    fun `font selection falls back to the checked default and notifies on change`() {
+        grantPermission()
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.fontId = "not-in-the-list"
+        FileWeatherCache.forContext(context).write(snapshot(updatedAt = 1_800_000_000_000L))
+
+        val cursor = context.contentResolver.query(
+            WeatherDataContract.SNAPSHOT_URI,
+            null,
+            null,
+            null,
+            null,
+        )!!
+        cursor.use {
+            assertTrue(it.moveToFirst())
+            val root = Json.parseToJsonElement(
+                it.getString(it.getColumnIndexOrThrow("json")),
+            ).jsonObject
+            val font = root.getValue("font").jsonObject
+            assertEquals("press-start-2p", font.getValue("id").jsonPrimitive.content)
+            assertEquals(8, font.getValue("nativePx").jsonPrimitive.int)
+            assertTrue(font.getValue("monospace").jsonPrimitive.boolean)
+        }
+        val assetFont = FontCatalog.load(context).resolve(null)
+        val fontBytes = readAll(provider.openFile(WeatherDataContract.FONT_URI, "r"))
+        val expectedFont = context.assets.open(assetFont.file).use { it.readBytes() }
+        assertTrue(fontBytes.contentEquals(expectedFont))
+
+        val shadowResolver = Shadows.shadowOf(context.contentResolver) as ShadowContentResolver
+        val before = shadowResolver.notifiedUris.size
+        SharedPrefsWeatherSettings(context).fontId = "press-start-2p"
         val notified = shadowResolver.notifiedUris.drop(before)
         assertTrue(notified.any { it.uri == WeatherDataContract.BASE_URI })
     }

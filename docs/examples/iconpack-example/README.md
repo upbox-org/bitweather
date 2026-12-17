@@ -21,4 +21,5 @@ Validate it with:
 ```
 
 The PNGs are generated placeholders, not final art; see
-[`../../../ICONS.md`](../../../ICONS.md).
+[`../../../ICONS.md`](../../../ICONS.md). The pack is licensed under
+GPL-3.0-or-later; the licence text is in [`LICENSE`](LICENSE).

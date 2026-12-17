@@ -100,6 +100,8 @@ internal data class ProviderDailyJson(
 @Serializable
 internal data class ProviderFontJson(
     val nativePx: Int,
+    val id: String? = null,
+    val monospace: Boolean? = null,
 )
 
 /** Builds the exact v1 snapshot JSON from the shared cache/repository model. */
@@ -113,6 +115,34 @@ object WeatherDataJson {
         snapshot: WeatherSnapshot,
         unit: TemperatureUnit,
         nowMillis: Long,
+    ): String = encode(
+        snapshot,
+        unit,
+        nowMillis,
+        ProviderFontJson(WeatherDataContract.FONT_NATIVE_PX),
+    )
+
+    internal fun encode(
+        snapshot: WeatherSnapshot,
+        unit: TemperatureUnit,
+        nowMillis: Long,
+        activeFont: FontEntry,
+    ): String = encode(
+        snapshot,
+        unit,
+        nowMillis,
+        ProviderFontJson(
+            nativePx = activeFont.nativePx,
+            id = activeFont.id,
+            monospace = activeFont.monospace,
+        ),
+    )
+
+    private fun encode(
+        snapshot: WeatherSnapshot,
+        unit: TemperatureUnit,
+        nowMillis: Long,
+        font: ProviderFontJson,
     ): String {
         val dto = ProviderSnapshotJson(
             version = WeatherDataContract.VERSION,
@@ -150,7 +180,7 @@ object WeatherDataJson {
                     condition = daily.condition.name,
                 )
             },
-            font = ProviderFontJson(WeatherDataContract.FONT_NATIVE_PX),
+            font = font,
         )
         return json.encodeToString(dto)
     }

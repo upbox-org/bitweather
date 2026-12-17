@@ -1,0 +1,144 @@
+# Make your own icon pack (no technical skills needed)
+
+An icon pack changes the small pixel pictures that bitweather gives to your
+launcher: the weather icons (sun, rain, snow and so on) and the small symbols
+for feels-like, humidity, rain, pressure, UV and wind direction. A pack is just
+a folder with PNG pictures and a small `pack.json` text file. It never contains
+code.
+
+## What you need
+
+- A phone with bitweather 0.5.0 or newer installed.
+- A folder on your phone (or a way to move files to your phone).
+- An AI chat that can write files or make a zip, or a pixel-art editor if you
+  prefer drawing yourself.
+- The format rules: give the AI [`ICONPACK_FORMAT.md`](ICONPACK_FORMAT.md), or
+  copy the short prompt below.
+
+## Copy-and-paste prompt for any AI chat
+
+Copy everything in this box into the AI chat. Replace the name and style with
+what you want.
+
+```text
+Make a complete bitweather icon pack folder as a zip file.
+
+Pack name: "My Pixel Weather"
+Author: "My name"
+Licence: CC-BY-4.0
+
+Follow the bitweather icon pack format v1 exactly:
+- One folder containing pack.json directly inside it (not another subfolder).
+- pack.json is UTF-8 JSON with exactly these required keys:
+  "format": "bitweather-iconpack", "version": 1 (integer),
+  "name": "...", "author": "...", "license": "CC-BY-4.0".
+- weather/ contains exactly these 26 files (13 names, each _day.png and _night.png):
+  CLEAR, PARTLY_CLOUDY, CLOUDY, FOG, DRIZZLE, RAIN, HEAVY_RAIN, SNOW, SLEET, HAIL,
+  THUNDER, WIND, UNKNOWN.
+  Every weather PNG must be exactly 16x16 pixels.
+- metric/ contains exactly these 13 files, each exactly 8x8 pixels:
+  feels.png, humidity.png, precip.png, pressure.png, uv.png,
+  wind_n.png, wind_ne.png, wind_e.png, wind_se.png, wind_s.png,
+  wind_sw.png, wind_w.png, wind_nw.png.
+- Every PNG must be an 8-bit RGBA PNG, non-interlaced.
+- Transparent background (alpha 0) and hard edges only: alpha must be only 0 or 255,
+  no anti-aliasing, no soft shadows, no glow, no semi-transparent pixels.
+- At most 32 distinct opaque colours per PNG. Use flat colours, no gradients.
+- Each PNG must be under 4096 bytes.
+- No extra files or folders at all (no scripts, source images, hidden files).
+- If you can run scripts, run: python3 scripts/validate_iconpack.py <folder>
+  and fix every FAIL until it prints PASS. Do not say it is done on FAIL.
+  Do not change the validator or lower any rule; fix the PNGs and JSON instead.
+
+Style: flat, high-contrast pixel art that is easy to read at small size:
+bright yellow sun, light grey clouds, blue rain, white snow, pink lightning.
+Give me the finished folder or zip with all 39 PNG files and pack.json.
+```
+
+If the AI cannot make a zip, ask it to create every file one by one with the
+exact names above. Do not accept a single combined image or a contact sheet:
+bitweather needs separate PNG files in `weather/` and `metric/`.
+
+## How to get the files onto your phone
+
+1. Save the zip or folder from the AI chat to your computer.
+2. Unzip it so you have one folder that contains `pack.json`, `weather/` and
+   `metric/` directly inside it.
+3. Copy that folder to your phone. For example:
+   - connect the phone with a USB cable and choose file transfer, then copy the
+     folder into the phone's **Download** folder; or
+   - upload the zip to cloud storage and download/unzip it on the phone.
+4. Make sure the folder is not nested inside another folder by accident. When
+   you open the folder on the phone you should see `pack.json`, not just
+   another folder called `weather`.
+
+If you have a computer with Python and the bitweather repository, you can
+check the folder before copying it:
+
+```bash
+python3 scripts/validate_iconpack.py <folder>
+```
+
+It must print `PASS`.
+
+## Install through Settings > Icon pack
+
+1. Open the bitweather app.
+2. Tap **Weather settings & debug**.
+3. Scroll to **Icon pack**.
+4. Tap **Choose folder…**.
+5. In the phone's folder picker, open the pack folder (the one that directly
+   contains `pack.json`) and confirm with **Use this folder**.
+6. bitweather checks every file. On success it says **Icon pack installed:**
+   followed by your pack's name and shows **Active: ... — installed icon
+   pack**.
+7. To go back, tap **Use default pack**.
+
+The old pack stays active if anything is wrong. Nothing is installed until
+every check passes.
+
+## What the error messages mean
+
+The app lists each problem with the file name, what is wrong and how to fix
+it. Common messages:
+
+- **required file is missing** — the folder is wrong or a file is missing.
+  Pick the folder that directly contains `pack.json` and check the exact file
+  names (capital letters matter: `CLEAR_day.png`, not `clear_day.png`).
+- **image is 32x32, expected exactly 16x16** (or **8x8**) — the picture was
+  made or exported at the wrong size. Resize/re-export it at exactly 16×16
+  (weather) or 8×8 (metric) pixels.
+- **has semi-transparent pixel(s)... alpha must be only 0 or 255** — the
+  picture has soft/anti-aliased edges. Turn off anti-aliasing/shadows/glow and
+  export again with hard transparent or opaque pixels.
+- **uses N distinct opaque colours, more than the maximum of 32** — the picture
+  has too many colours. Reduce it to 32 flat colours or fewer and export again.
+- **file is ... bytes, which is not under 4 KB (4096 bytes)** — the PNG is too
+  large. Simplify it, reduce colours and export without extra metadata.
+- **PNG header has bit depth ... colour type ... requires 8-bit RGBA** — the
+  PNG is not a normal RGBA image (for example it is indexed/palette or RGB
+  without transparency). Export as 8-bit RGBA PNG, not interlaced.
+- **file is not a valid PNG** — the file is corrupt or not really a PNG. Export
+  it again as PNG.
+- **unexpected file in icon pack** — the folder contains something extra
+  (a script, source file, hidden file, extra PNG or another folder). Remove it;
+  only `pack.json`, the required PNGs and optional readme/licence are allowed.
+- **pack.json is not valid UTF-8 JSON / format is ... / version is ... /
+  name or author is missing / license ... is not a single SPDX identifier** —
+  fix `pack.json` using the example in the prompt: `"format":
+  "bitweather-iconpack"`, `"version": 1`, non-empty name/author and one licence
+  id without spaces.
+- **Could not save the icon pack to app storage... The previous pack was
+  kept** — the phone could not store a copy (usually not enough free space).
+  Free some space and try again.
+- **Could not read the selected folder** — the folder picker did not give
+  access. Tap **Choose folder…** and pick the folder again.
+
+## Sharing your pack
+
+You can share your finished folder as a zip file on GitHub, GitLab, a forum,
+a chat group or with friends. Please choose a licence for your pack and write
+it in `pack.json` (`"license"` is one SPDX id, for example `CC-BY-4.0`,
+`CC0-1.0`, `MIT` or `GPL-3.0-or-later`). Add a licence file in the pack folder
+if you like. By sharing you confirm that you made the art or have permission
+to share it under that licence.

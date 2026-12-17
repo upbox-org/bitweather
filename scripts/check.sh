@@ -41,6 +41,26 @@ for pack in app/src/main/assets/iconpack docs/examples/iconpack-example; do
     fi
 done
 
+# Every file named in the AI-facing format doc must exist in the example pack.
+if ! "$PYTHON_BIN" scripts/check_iconpack_docs.py; then
+    echo "FAIL"
+    exit 1
+fi
+
+# The fixed font list must match the bundled TTFs and the font grid checker.
+FONT_PYTHON="${BITWEATHER_FONT_PYTHON:-}"
+if [ -z "$FONT_PYTHON" ]; then
+    if [ -x "$HOME/tools/fonttools-venv/bin/python" ]; then
+        FONT_PYTHON="$HOME/tools/fonttools-venv/bin/python"
+    else
+        FONT_PYTHON="python3"
+    fi
+fi
+if ! "$FONT_PYTHON" scripts/check_fonts.py; then
+    echo "FAIL"
+    exit 1
+fi
+
 set +e
 ./gradlew --no-daemon lint testDebugUnitTest assembleDebug
 status=$?

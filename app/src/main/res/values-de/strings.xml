@@ -53,6 +53,8 @@
     <string name="config_opacity_label">Inhaltsdeckkraft</string>
     <string name="config_opacity_value">%1$d%%</string>
     <string name="config_opacity_hint">Gespeicherte Anzeigeeinstellung; die launcher-eigene Ansicht gestaltet ihr Layout selbst.</string>
+    <string name="config_font_label">Schriftart</string>
+    <string name="config_font_hint">Nur geprüfte Pixelschriften. Eigene Schriften werden noch nicht unterstützt.</string>
     <string name="config_icon_pack_label">Icon-Paket</string>
     <string name="config_icon_pack_hint">Wähle einen Ordner mit pack.json sowie PNG-Symbolen in weather/ und metric/. Die App prüft ihn mit denselben Regeln wie scripts/validate_iconpack.py und kopiert ihn in den App-Speicher; es wird kein Code ausgeführt.</string>
     <string name="config_icon_pack_choose">Ordner wählen…</string>

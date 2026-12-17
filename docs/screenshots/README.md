@@ -13,6 +13,10 @@ placeholder with its label. See [`../ICONS.md`](../ICONS.md). The
 `iconpack-settings.png` screenshot shows the settings screen after installing
 the example icon pack on the emulator.
 
+`font-list.png` is the emulator screenshot of the settings screen **Font**
+entry: it lists only the checked font (Press Start 2P) from the fixed list in
+`app/src/main/assets/fonts.json`. See [`../FONT.md`](../FONT.md).
+
 ## Regenerate
 
 From the repository root:

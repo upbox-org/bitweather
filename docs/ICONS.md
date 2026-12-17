@@ -1,5 +1,9 @@
 # Icon packs and placeholder icons
 
+> For the short overview see [`PACKS.md`](PACKS.md), for the exact AI-facing
+> format spec see [`ICONPACK_FORMAT.md`](ICONPACK_FORMAT.md) and for
+> non-technical instructions see [`ICONPACK_HOWTO.md`](ICONPACK_HOWTO.md).
+
 > **PLACEHOLDER ART.** The built-in default pack and the example pack contain
 > generated placeholder PNGs, not final art. They exist so the icon-pack
 > format v1, validator, folder-picker installation and provider contract can be

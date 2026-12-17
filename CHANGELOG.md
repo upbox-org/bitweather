@@ -46,6 +46,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `content://org.upbox.weatherwidget.data/v1/icon/metric/<name>`; existing
   weather/font URIs are unchanged and now serve the active icon pack.
   `notifyChange` fires after a pack change.
+- Fixed, checked pixel-font list in `app/src/main/assets/fonts.json` with
+  Press Start 2P as default. Silkscreen and VT323 were evaluated and failed
+  the pixel-grid check (grid unit 1), so only Press Start 2P is bundled, with
+  its OFL text next to the TTF under `app/src/main/assets/fonts/`. The settings
+  screen has a **Font** entry listing only the checked fonts. The provider
+  serves the active font at `.../v1/font`, adds optional `font.id` and
+  `font.monospace` to the snapshot and keeps `font.nativePx` correct for the
+  active font; changing the font calls `notifyChange`.
+- `scripts/check_fonts.py` checks `fonts.json` against the bundled TTFs and
+  `scripts/check_font_grid.py` output; `scripts/check.sh` runs it.
+- Pack documentation: `docs/PACKS.md` (overview), `docs/ICONPACK_FORMAT.md`
+  (exact AI-facing spec and validator loop), `docs/ICONPACK_HOWTO.md`
+  (plain-language guide with copy-and-paste prompt), linked from `README.md`.
+  `scripts/check_iconpack_docs.py` proves every file named in the format spec
+  exists in the example pack.
 
 ### Changed
 
