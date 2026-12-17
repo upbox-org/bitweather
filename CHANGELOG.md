@@ -66,6 +66,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - App version `0.5.0` (`versionCode = 5`).
 
+### Fixed
+
+- Breezy Weather place names no longer fall back to the literal string
+  `"Breezy Weather"`. The Breezy client reads all location name columns from
+  the `locations` cursor (`custom_name`, `city`, `district`, `admin4`,
+  `admin3`, `admin2`, `admin1`, `country`) and resolves `place.name`
+  deterministically: custom name, city, district/admin levels/country, a
+  previous cached valid name within 10 km (Haversine), a configured app place
+  within 10 km, then coordinates formatted with two decimals. `place.adminArea`
+  and `place.country` are populated from the cursor. Cache loading, settings
+  and the snapshot provider sanitize legacy cached `"Breezy Weather"` and
+  `"Manual"` names without waiting for the next refresh. The Breezy weather
+  JSON payload carries no location fields.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

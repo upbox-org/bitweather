@@ -85,6 +85,14 @@ class ProviderSnapshotForecastTest {
     }
 
     @Test
+    fun `provider sanitizes legacy Breezy Weather place name`() {
+        FileWeatherCache.forContext(context).write(
+            snapshot(Place("Breezy Weather", 50.941278, 6.958281)),
+        )
+        assertEquals("50.94, 6.96", queryJson().getValue("place").jsonPrimitive.content)
+    }
+
+    @Test
     fun `provider passes all eight cached forecast days through`() {
         FileWeatherCache.forContext(context).write(snapshot(Place("Berlin", 52.52, 13.41), 8))
         val daily = queryJson().getValue("daily").jsonArray

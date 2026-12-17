@@ -21,4 +21,10 @@ class PlaceDisplayTest {
         assertEquals("48.14, 11.58", PlaceDisplay.displayName("   ", 48.1372, 11.5756))
         assertEquals("-1.50, -0.25", PlaceDisplay.displayName(null, -1.5, -0.25))
     }
+
+    @Test
+    fun `Breezy Weather placeholder and raw coordinates fall back to two decimal coordinates`() {
+        assertEquals("50.94, 6.96", PlaceDisplay.displayName("Breezy Weather", 50.941278, 6.958281))
+        assertEquals("48.14, 11.58", PlaceDisplay.displayName("48.1372, 11.5756", 48.1372, 11.5756))
+    }
 }

@@ -20,7 +20,8 @@ class FileWeatherCache(
     override fun read(): WeatherSnapshot? {
         return try {
             if (!file.exists()) return null
-            json.decodeFromString<WeatherSnapshot>(file.readText(Charsets.UTF_8))
+            val snapshot = json.decodeFromString<WeatherSnapshot>(file.readText(Charsets.UTF_8))
+            PlaceResolver.sanitizeSnapshot(snapshot)
         } catch (_: Exception) {
             null
         }
