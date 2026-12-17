@@ -418,6 +418,46 @@ permission enforcement and `adb shell pm grant`, real launcher
 real device, and the provider's appearance in the launcher are unverified;
 Robolectric tests and the APK manifest are the evidence in this run.
 
+## 2026-12-17 — Extra weather values and precipitation window (0.5.0)
+
+**Version.** App version `0.5.0` (`versionCode = 5`); additive to provider
+contract v1. Names, URIs, permission and existing JSON keys are unchanged; all
+new keys are optional and missing source values are omitted.
+
+**New provider keys.** `snapshot.current` may carry `feelsLike` (converted to
+the selected temperature unit), `humidity` (percent), `windSpeed` (always
+km/h), `windDir` (degrees the wind comes FROM, variable wind omitted),
+`pressure` (hPa at sea level) and `uv` (index). `snapshot.precip` carries
+`probMax` (omitted if the source has no probability), `startsAt`, `endsAt` and
+`ongoing` for the 12 hourly buckets starting with the current hour in the
+place's time zone.
+
+**Precipitation rule.** One pure function (`PrecipitationWindow.kt`, no
+Android types): an hour is wet at `>= 0.1 mm`; `ongoing` is true when the
+current hour is wet. If ongoing, `startsAt` is null and `endsAt` is the end of
+the current wet run or null when it reaches beyond the window. If not ongoing,
+`startsAt`/`endsAt` bound the first wet run or both are null when dry; a run
+still wet at the window edge has an unknown (`null`) end. `probMax` is the
+maximum hourly probability over the window. Table tests cover dry, first run
+15:00–17:00, ongoing ending 14:00, ongoing beyond the window, missing
+probability, hour boundaries/threshold and the 2026-03-29 `Europe/Berlin` DST
+day.
+
+**Sources.** Open-Meteo requests `apparent_temperature`,
+`relative_humidity_2m`, `wind_speed_10m`, `wind_direction_10m`, `pressure_msl`,
+`uv_index` with `wind_speed_unit=kmh`, and hourly
+`precipitation,precipitation_probability` with `timeformat=unixtime` and
+`timezone=auto` so hourly matching is unambiguous across DST. Breezy maps the
+fields its data-sharing provider exposes (`sourceFeelsLike` /
+`computedApparent`, `relativeHumidity`, `wind`, `pressure`, `uV`, hourly
+`precipitation`/`precipitationProbability`) with unit checks and omits what is
+missing. Provider serialization stays backward compatible; `docs/PROVIDER.md`
+has an "Additive changes" section, and tests cover the old v1 parser without
+the new keys plus legacy cache loading.
+
+No new dependencies or assets. Real-device verification and release tagging
+remain manual (debug emulator query evidence is recorded in the final report).
+
 ## 2026-12-17 — Place search, forecast length, legacy widget removal and first release prep (0.4.0)
 
 **Version.** App version `0.4.0` (`versionCode = 4`); no tag/release yet.

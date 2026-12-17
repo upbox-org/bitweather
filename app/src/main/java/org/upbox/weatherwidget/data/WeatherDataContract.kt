@@ -6,7 +6,13 @@ import android.net.Uri
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import java.time.Instant
+import kotlin.math.round
+import kotlin.math.roundToInt
 
 /** Constants and snapshot JSON encoding for the launcher-facing provider v1. */
 object WeatherDataContract {
@@ -58,6 +64,7 @@ internal data class ProviderSnapshotJson(
     val source: String,
     val unit: String,
     val current: ProviderCurrentJson,
+    val precip: JsonObject? = null,
     val daily: List<ProviderDailyJson>,
     val font: ProviderFontJson,
 )
@@ -67,6 +74,12 @@ internal data class ProviderCurrentJson(
     val temp: Int,
     val condition: String,
     val isDay: Boolean,
+    val feelsLike: Int? = null,
+    val humidity: Int? = null,
+    val windSpeed: Double? = null,
+    val windDir: Int? = null,
+    val pressure: Double? = null,
+    val uv: Double? = null,
 )
 
 @Serializable
@@ -105,7 +118,23 @@ object WeatherDataJson {
                 temp = unit.fromCelsius(snapshot.current.tempC),
                 condition = snapshot.current.condition.name,
                 isDay = snapshot.current.isDay,
+                feelsLike = snapshot.current.feelsLikeC?.let { unit.fromCelsius(it) },
+                humidity = snapshot.current.humidity?.roundToInt(),
+                windSpeed = snapshot.current.windSpeedKmh?.let(::round1),
+                windDir = snapshot.current.windDirDeg?.let(::normalizeDirection),
+                pressure = snapshot.current.pressureHpa?.let(::round1),
+                uv = snapshot.current.uv?.let(::round1),
             ),
+            precip = snapshot.precip?.let { precip ->
+                buildJsonObject {
+                    precip.probMax?.let { probMax ->
+                        put("probMax", JsonPrimitive(probMax))
+                    }
+                    put("startsAt", precip.startsAt?.let(::JsonPrimitive) ?: JsonNull)
+                    put("endsAt", precip.endsAt?.let(::JsonPrimitive) ?: JsonNull)
+                    put("ongoing", JsonPrimitive(precip.ongoing))
+                }
+            },
             daily = snapshot.daily.map { daily ->
                 ProviderDailyJson(
                     date = daily.date,
@@ -117,5 +146,14 @@ object WeatherDataJson {
             font = ProviderFontJson(WeatherDataContract.FONT_NATIVE_PX),
         )
         return json.encodeToString(dto)
+    }
+
+    private fun round1(value: Double): Double {
+        val rounded = round(value * 10.0) / 10.0
+        return if (rounded == 0.0) 0.0 else rounded
+    }
+
+    private fun normalizeDirection(value: Double): Int {
+        return ((value.roundToInt() % 360) + 360) % 360
     }
 }

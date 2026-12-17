@@ -4,6 +4,7 @@ package org.upbox.weatherwidget.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -82,6 +83,107 @@ class BreezyParserTest {
         assertEquals(11.0, snapshot.daily[1].maxC, 0.0001)
         assertEquals(5.0, snapshot.daily[1].minC, 0.0001)
         assertEquals(Condition.CLOUDY, snapshot.daily[1].condition)
+        assertNull(snapshot.current.feelsLikeC)
+        assertNull(snapshot.current.humidity)
+        assertNull(snapshot.current.windSpeedKmh)
+        assertNull(snapshot.current.windDirDeg)
+        assertNull(snapshot.current.pressureHpa)
+        assertNull(snapshot.current.uv)
+        assertNull(snapshot.precip)
+    }
+
+    private fun richJson(
+        feelsLikeField: String = "\"sourceFeelsLike\":{\"value\":10.0,\"unit\":\"c\"},\"computedApparent\":{\"value\":11.0,\"unit\":\"c\"}",
+        windDegree: Double = 270.0,
+        windSpeed: Double = 18.0,
+        windUnit: String = "kph",
+    ): String {
+        val daily = (0 until 5).joinToString(",") { index ->
+            val date = LocalDate.of(2026, 12, 15).plusDays(index.toLong())
+                .atStartOfDay(zone).toInstant().toEpochMilli()
+            """{"date": $date, "day": {"weatherCode": "rain", "temperature": {"temperature": {"value": 10.0, "unit": "c"}}}}"""
+        }
+        val baseHour = Instant.parse("2026-12-15T10:00:00Z").toEpochMilli()
+        val hourly = (0 until 24).joinToString(",") { offset ->
+            val precipitation = when (offset) {
+                4 -> 0.4
+                5 -> 0.2
+                else -> 0.0
+            }
+            val probability = when (offset) {
+                4 -> 30
+                5 -> 60
+                else -> 5
+            }
+            """{
+              "date": ${baseHour + offset * 3_600_000L},
+              "isDaylight": true,
+              "weatherCode": "rain",
+              "precipitation": {"total": {"value": $precipitation, "unit": "mm"}},
+              "precipitationProbability": {"total": {"value": $probability, "unit": "percent"}}
+            }""".trimIndent()
+        }
+        return """
+            {
+              "refreshTime": $refreshMillis,
+              "current": {
+                "weatherCode": "rain",
+                "temperature": {
+                  "temperature": {"value": 12.5, "unit": "c"},
+                  $feelsLikeField
+                },
+                "wind": {
+                  "degree": $windDegree,
+                  "speed": {"value": $windSpeed, "unit": "$windUnit"}
+                },
+                "uV": {"value": 2.5, "unit": "uvi"},
+                "relativeHumidity": {"value": 78.0, "unit": "percent"},
+                "pressure": {"value": 1005.5, "unit": "hpa"}
+              },
+              "daily": [$daily],
+              "hourly": [$hourly]
+            }
+        """.trimIndent()
+    }
+
+    @Test
+    fun `maps extra current values and precipitation window`() {
+        val snapshot = BreezyParser.parse(
+            richJson(),
+            Place("Berlin", 52.52, 13.41),
+            "Europe/Berlin",
+            nowMillis,
+        )
+        assertEquals(10.0, snapshot.current.feelsLikeC!!, 0.0001)
+        assertEquals(78.0, snapshot.current.humidity!!, 0.0001)
+        assertEquals(18.0, snapshot.current.windSpeedKmh!!, 0.0001)
+        assertEquals(270.0, snapshot.current.windDirDeg!!, 0.0001)
+        assertEquals(1005.5, snapshot.current.pressureHpa!!, 0.0001)
+        assertEquals(2.5, snapshot.current.uv!!, 0.0001)
+
+        val precip = snapshot.precip!!
+        assertFalse(precip.ongoing)
+        assertEquals("2026-12-15T15:00:00+01:00", precip.startsAt)
+        assertEquals("2026-12-15T17:00:00+01:00", precip.endsAt)
+        assertEquals(60, precip.probMax)
+    }
+
+    @Test
+    fun `falls back to computed apparent and omits variable wind direction`() {
+        val snapshot = BreezyParser.parse(
+            richJson(
+                feelsLikeField = "\"computedApparent\":{\"value\":11.0,\"unit\":\"c\"}",
+                windDegree = -1.0,
+                windSpeed = 5.0,
+                windUnit = "mps",
+            ),
+            Place("Berlin", 52.52, 13.41),
+            "Europe/Berlin",
+            nowMillis,
+        )
+        assertEquals(11.0, snapshot.current.feelsLikeC!!, 0.0001)
+        assertNull(snapshot.current.windDirDeg)
+        assertEquals(18.0, snapshot.current.windSpeedKmh!!, 0.0001)
     }
 
     @Test

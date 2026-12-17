@@ -6,7 +6,7 @@
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">weather data and pixel-asset provider</string>
-    <string name="main_status">0.4.0 — launcher weather provider</string>
+    <string name="main_status">0.5.0 — launcher weather provider</string>
     <string name="main_explanation">bitweather serves the cached weather snapshot (contract v1), pixel-grid placeholder font and weather icons to launcher-native weather views.</string>
     <string name="main_open_config_button">Weather settings &amp; debug</string>
 
@@ -59,6 +59,7 @@
     <string name="config_updated_at_label">updatedAt</string>
     <string name="config_updated_at_none">No cached snapshot yet</string>
     <string name="config_updated_at_value">%1$s (%2$d ms) — %3$s</string>
+    <string name="config_current_details_label">Current extra values and precipitation window (cached units)</string>
     <string name="config_last_error_label">Last error</string>
     <string name="config_raw_values_label">Raw values (cached WeatherSnapshot JSON)</string>
     <string name="config_no_cached_data">No cached weather data (null JSON).</string>

@@ -60,6 +60,7 @@ class ConfigActivity : Activity() {
     private lateinit var accessStatus: TextView
     private lateinit var activeSource: TextView
     private lateinit var updatedAtView: TextView
+    private lateinit var currentDetailsView: TextView
     private lateinit var lastErrorView: TextView
     private lateinit var rawValuesView: TextView
     private lateinit var refreshButton: Button
@@ -87,6 +88,7 @@ class ConfigActivity : Activity() {
         accessStatus = findViewById(R.id.breezy_access_status)
         activeSource = findViewById(R.id.active_source)
         updatedAtView = findViewById(R.id.updated_at)
+        currentDetailsView = findViewById(R.id.current_details)
         lastErrorView = findViewById(R.id.last_error)
         rawValuesView = findViewById(R.id.raw_values)
         refreshButton = findViewById(R.id.refresh_now_button)
@@ -355,6 +357,12 @@ class ConfigActivity : Activity() {
             )
         }
 
+        currentDetailsView.text = if (snapshot == null) {
+            getString(R.string.config_no_cached_data)
+        } else {
+            formatCurrentDetails(snapshot)
+        }
+
         lastErrorView.text = settings.lastError?.takeIf { it.isNotBlank() }
             ?: getString(R.string.config_none)
 
@@ -379,6 +387,26 @@ class ConfigActivity : Activity() {
         } else {
             getString(R.string.config_grant_breezy)
         }
+    }
+
+    private fun formatCurrentDetails(snapshot: org.upbox.weatherwidget.data.WeatherSnapshot): String {
+        val current = snapshot.current
+        val precip = snapshot.precip
+        val precipText = if (precip == null) {
+            "omitted"
+        } else {
+            "probMax=${precip.probMax ?: "omitted"} " +
+                "startsAt=${precip.startsAt ?: "null"} " +
+                "endsAt=${precip.endsAt ?: "null"} " +
+                "ongoing=${precip.ongoing}"
+        }
+        return "feelsLike=${current.feelsLikeC ?: "omitted"} " +
+            "humidity=${current.humidity ?: "omitted"} " +
+            "windSpeed=${current.windSpeedKmh ?: "omitted"} " +
+            "windDir=${current.windDirDeg ?: "omitted"} " +
+            "pressure=${current.pressureHpa ?: "omitted"} " +
+            "uv=${current.uv ?: "omitted"}\n" +
+            "precip: $precipText"
     }
 
     private fun currentPlaceText(): String {

@@ -326,6 +326,22 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:text="@string/config_current_details_label"
+            android:textColor="@color/app_muted"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/current_details"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:textColor="@color/app_text"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
             android:text="@string/config_last_error_label"
             android:textColor="@color/app_muted"
             android:textSize="12sp" />

@@ -128,7 +128,7 @@ both package names.
   - returns one row of the same location columns; the `weather` column is a
     **BLOB containing UTF-8 JSON compressed with GZIP**
   - bitweather requests
-    `withDaily=true&withHourly=true&withMinutely=false&withAlerts=false&withNormals=false&temperatureUnit=c`
+    `withDaily=true&withHourly=true&withMinutely=false&withAlerts=false&withNormals=false&temperatureUnit=c&speedUnit=kph&precipitationUnit=mm&pressureUnit=hpa`
     and uses the hourly `isDaylight` flag to derive current day/night state
 
 ### JSON payload (`weather` BLOB after GZIP decompression)
@@ -141,6 +141,14 @@ used by bitweather:
   - `weatherCode`: Breezy weather-code id string (nullable)
   - `temperature.temperature.value`: temperature value in the requested unit
     (`c` in bitweather's query); `BreezyUnit.unit` should be `c`
+  - `temperature.sourceFeelsLike` (preferred) or `temperature.computedApparent`:
+    feels-like temperature in the requested unit (mapped to `current.feelsLike`)
+  - `wind.degree` (`-1` means variable, omitted) and `wind.speed` (requested
+    `speedUnit=kph`, converted to km/h; mapped to `current.windDir`/`windSpeed`)
+  - `relativeHumidity` (`unit = "percent"`, mapped to `current.humidity`)
+  - `pressure` (sea-level pressure, requested `pressureUnit=hpa`, mapped to
+    `current.pressure`)
+  - `uV` (`unit = "uvi"`, mapped to `current.uv`)
 - `daily[]`:
   - `date`: epoch milliseconds at 00:00 local time in the location's timezone
   - `day`, `night`: each has `weatherCode` and
@@ -148,6 +156,9 @@ used by bitweather:
 - `hourly[]`:
   - `date`: epoch milliseconds
   - `isDaylight`: boolean (defaults to `true` in the schema)
+  - `precipitation.total` (requested `precipitationUnit=mm`) and
+    `precipitationProbability.total` (`unit = "percent"`): mapped to the
+    provider `precip` window (values missing from the payload are omitted)
 
 ### Breezy weather codes
 

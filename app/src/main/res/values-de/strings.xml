@@ -6,7 +6,7 @@
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">Wetterdaten- und Pixel-Asset-Provider</string>
-    <string name="main_status">0.4.0 — Wetter-Provider für Launcher</string>
+    <string name="main_status">0.5.0 — Wetter-Provider für Launcher</string>
     <string name="main_explanation">bitweather liefert den zwischengespeicherten Wetter-Snapshot (Vertrag v1), die Pixelraster-Platzhalterschrift und Wettersymbole an launcher-eigene Wetteransichten.</string>
     <string name="main_open_config_button">Wetter-Einstellungen &amp; Debug</string>
 
@@ -59,6 +59,7 @@
     <string name="config_updated_at_label">updatedAt</string>
     <string name="config_updated_at_none">Noch kein zwischengespeicherter Snapshot</string>
     <string name="config_updated_at_value">%1$s (%2$d ms) — %3$s</string>
+    <string name="config_current_details_label">Aktuelle Zusatzwerte und Niederschlagsfenster (zwischengespeicherte Einheiten)</string>
     <string name="config_last_error_label">Letzter Fehler</string>
     <string name="config_raw_values_label">Rohwerte (zwischengespeichertes WeatherSnapshot-JSON)</string>
     <string name="config_no_cached_data">Keine zwischengespeicherten Wetterdaten (null JSON).</string>

@@ -88,6 +88,76 @@ Example:
 {"version":1,"place":"Berlin","updatedAt":"2026-12-15T11:00:00Z","stale":false,"source":"open-meteo","unit":"C","current":{"temp":4,"condition":"CLOUDY","isDay":false},"daily":[{"date":"2026-12-15","max":6,"min":-1,"condition":"CLEAR"}],"font":{"nativePx":8}}
 ```
 
+## Additive changes (0.5.0)
+
+Contract v1 is unchanged: authority, permission, URIs, existing JSON names,
+`version: 1` and existing value semantics stay exactly the same. 0.5.0 only adds
+optional keys. Consumers that ignore unknown keys keep working; a consumer must
+not require the new keys to be present. Any value the source does not provide
+is omitted (or `null` where the key is explicitly nullable), never `0` or a
+guess.
+
+### `current` additive keys
+
+| Key | Unit / type | Meaning | Omitted when |
+|---|---|---|---|
+| `current.feelsLike` | integer in `unit` (`C` or `F`) | Apparent temperature ("feels like"), converted and rounded like `current.temp` | source gives no apparent/feels-like temperature |
+| `current.humidity` | integer percent (0–100) | Relative humidity | source gives no humidity |
+| `current.windSpeed` | number, always km/h (rounded to 1 decimal) | Wind speed | source gives no wind speed or an unsupported unit |
+| `current.windDir` | integer degrees (0–359) | Direction the wind comes **FROM** (meteorological direction); normalized modulo 360 | source gives no direction or reports a variable wind (`-1` in Breezy) |
+| `current.pressure` | number, hPa at sea level (rounded to 1 decimal) | Mean sea-level pressure | source gives no pressure or an unsupported unit |
+| `current.uv` | number, UV index (rounded to 1 decimal) | Current UV index | source gives no UV index |
+
+All temperatures are converted on read using the same temperature-unit setting
+as `current.temp` (`feelsLike` follows `unit`). The other new `current` values
+are unit-fixed as listed and do not depend on user settings.
+
+### `precip` additive object
+
+`snapshot.precip` is present when the source supplied hourly precipitation data
+for the snapshot; it is omitted entirely when the source has no hourly
+precipitation values.
+
+```json
+{"probMax":60,"startsAt":"2026-12-17T15:00:00+01:00","endsAt":"2026-12-17T17:00:00+01:00","ongoing":false}
+```
+
+| Key | Value | Meaning |
+|---|---|---|
+| `precip.probMax` | integer percent 0–100, **omitted** when the source gives no precipitation probability | Highest hourly precipitation probability among the 12 hourly buckets of the window |
+| `precip.startsAt` | ISO-8601 date-time with the place's UTC offset (e.g. `2026-12-17T15:00:00+01:00`) or `null` | Start of the first wet run in the window when not ongoing; always `null` when `ongoing` is `true` or when there is no wet run |
+| `precip.endsAt` | ISO-8601 date-time with the place's UTC offset or `null` | End (exclusive) of the wet run: when ongoing, end of the wet run starting with the current hour; when not ongoing, end of the first wet run; `null` when there is no wet run or the wet run reaches beyond the 12-hour window |
+| `precip.ongoing` | boolean | `true` when the current hour is wet |
+
+Rules:
+
+- The window is the 12 hourly buckets starting with the hour containing "now"
+  in the place's time zone (current hour + next 11 hours). Time-zone offsets and
+  DST transitions follow the place's IANA zone (e.g. `Europe/Berlin` on
+  2026-03-29 switches from `+01:00` to `+02:00` inside the window).
+- An hour is wet when its precipitation is at least `0.1 mm`. Wet runs are
+  consecutive hourly buckets; an hour boundary is inclusive at the start and
+  exclusive at the end (`startsAt` 15:00 and `endsAt` 17:00 means the 15:00 and
+  16:00 buckets are wet).
+- If `ongoing` is `true`, `startsAt` is `null` and `endsAt` is the end of the
+  wet run that starts with the current hour, or `null` if that run continues
+  beyond the 12-hour window.
+- If `ongoing` is `false`, `startsAt`/`endsAt` delimit the first wet run in the
+  window; both are `null` if the window is dry. If that first run still
+  continues at the end of the window, `endsAt` is `null` (end unknown).
+- `precip.probMax` is computed over the same 12 buckets and only from hours
+  where the source supplied a probability; if none do, the key is omitted
+  while `startsAt`, `endsAt` and `ongoing` are still present.
+
+Example of a 0.5.0 snapshot with additive keys:
+
+```json
+{"version":1,"place":"Berlin","updatedAt":"2026-12-17T02:30:00Z","stale":false,"source":"open-meteo","unit":"C","current":{"temp":4,"condition":"CLOUDY","isDay":false,"feelsLike":1,"humidity":89,"windSpeed":10.8,"windDir":195,"pressure":1015.4,"uv":0.0},"precip":{"probMax":60,"startsAt":"2026-12-17T15:00:00+01:00","endsAt":"2026-12-17T17:00:00+01:00","ongoing":false},"daily":[{"date":"2026-12-17","max":6,"min":-1,"condition":"CLEAR"}],"font":{"nativePx":8}}
+```
+
+An older snapshot (0.4.0 or a source without a value) still contains only the
+original keys; the new keys are omitted rather than emitted as `0` or guesses.
+
 ## Font (content://org.upbox.weatherwidget.data/v1/font)
 
 `ContentResolver.openFileDescriptor(uri, "r")` / `openInputStream(uri)` (the

@@ -20,7 +20,23 @@ SDKs.
 
 ## Status
 
-`0.4.0` (versionCode `4`) is the first release-prepared cleanup:
+`0.5.0` (versionCode `5`) is an additive contract v1 update:
+
+- **Extra weather values:** `snapshot.current` may include `feelsLike`
+  (follows `unit`), `humidity` (%), `windSpeed` (km/h), `windDir` (degrees the
+  wind comes FROM), `pressure` (hPa at sea level) and `uv` (index). Values the
+  source does not give are omitted, never `0` or a guess.
+- **Precipitation window:** `snapshot.precip` describes the next 12 hours
+  (`probMax` omitted if unknown, `startsAt`, `endsAt`, `ongoing`) in the
+  place's time zone; wet means `>= 0.1 mm` per hour. One pure function with
+  table tests, including the 2026-03-29 `Europe/Berlin` DST day.
+- **Open-Meteo and Breezy mapping:** Open-Meteo requests the extra current
+  variables plus hourly precipitation/probability; Breezy maps the extra fields
+  its provider exposes and omits the rest. The debug screen shows the new
+  values. Details: [`docs/PROVIDER.md`](docs/PROVIDER.md) section "Additive
+  changes".
+
+The previous `0.4.0` (versionCode `4`) cleanup remains:
 
 - **Place search:** settings search cities through the Open-Meteo Geocoding API
   (`geocoding-api.open-meteo.com/v1/search`, device locale as `language`, no API
@@ -160,7 +176,7 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Java / Kotlin bytecode target | 17 |
-| App version | 0.4.0 (versionCode 4) |
+| App version | 0.5.0 (versionCode 5) |
 
 ### Continuous integration
 
@@ -217,7 +233,7 @@ docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup d
 docs/ICONS.md                Placeholder icon names, format, palette, Aseprite replacement
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
 docs/screenshots/            Placeholder icon contact sheet
-CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.4.0
+CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.5.0
 gradle/libs.versions.toml    Version catalog
 licenses/                    Third-party licence texts (Press Start 2P OFL, Robolectric)
 scripts/env.sh               Toolchain discovery environment

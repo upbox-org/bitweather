@@ -121,6 +121,9 @@ class BreezySource(
             .appendQueryParameter("withAlerts", "false")
             .appendQueryParameter("withNormals", "false")
             .appendQueryParameter("temperatureUnit", "c")
+            .appendQueryParameter("speedUnit", "kph")
+            .appendQueryParameter("precipitationUnit", "mm")
+            .appendQueryParameter("pressureUnit", "hpa")
             .build()
         val cursor = try {
             context.contentResolver.query(
