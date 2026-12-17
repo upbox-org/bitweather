@@ -112,6 +112,9 @@ both package names.
     `admin3`, `admin3_code`, `admin4`, `admin4_code`,
     `city`, `district`, `weather`
   - `weather` is always null for this URI
+  - bitweather reads `id`, `latitude`, `longitude`, `is_current_position`,
+    `timezone` and all name columns when present: `custom_name`, `city`,
+    `district`, `admin4`, `admin3`, `admin2`, `admin1`, `country`
 - **Weather URI:** `content://<authority>/weather`
   - uses the `query()` **selection** argument, not a path segment:
     `id=<LOCATION_ID>` where `<LOCATION_ID>` is the `id` column returned by the
@@ -159,6 +162,33 @@ used by bitweather:
   - `precipitation.total` (requested `precipitationUnit=mm`) and
     `precipitationProbability.total` (`unit = "percent"`): mapped to the
     provider `precip` window (values missing from the payload are omitted)
+
+The `BreezyWeather` JSON schema has no location or place-name fields: it only
+carries `refreshTime`, `bulletin`, `current`, `daily`, `hourly`, `minutely`,
+`alerts`, `normals`, `sources` and `pollenLevels`. Location names therefore
+come from the `locations` cursor row.
+
+### Place name resolution
+
+bitweather resolves `place.name` deterministically and never emits
+`"Breezy Weather"` or `"Manual"` as the place name. The resolution chain is:
+
+1. Breezy `custom_name` when non-blank and not a placeholder.
+2. Breezy `city`.
+3. Breezy `district`, then `admin4`, `admin3`, `admin2`, `admin1`, `country`
+   (first non-blank valid name).
+4. Previous cached snapshot's place name when it is a real name (not
+   `"Breezy Weather"`, `"Manual"`, blank or raw `lat, lon` coordinates) and
+   its coordinates are within 10 km by Haversine distance.
+5. Configured bitweather place display name when its coordinates are within
+   10 km and it is not `"Manual"`, blank or raw coordinates.
+6. Coordinates formatted with two decimals in `Locale.US` as `"lat, lon"`.
+
+`place.adminArea` is populated from the first non-blank Breezy `admin1`,
+`admin2`, `admin3` or `admin4`, and `place.country` from Breezy `country`.
+Cache loading and the snapshot provider sanitize any already-cached legacy
+`"Breezy Weather"` name to formatted coordinates immediately, so existing
+users are not stuck with the placeholder until the next refresh.
 
 ### Breezy weather codes
 

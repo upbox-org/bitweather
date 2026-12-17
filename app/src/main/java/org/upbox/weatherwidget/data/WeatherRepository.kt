@@ -55,7 +55,7 @@ class WeatherRepository(
             }
 
             try {
-                val snapshot = dataSource.fetch(requestedPlace)
+                val snapshot = PlaceResolver.sanitizeSnapshot(dataSource.fetch(requestedPlace))
                 if (dataSource.source == WeatherSource.BREEZY) {
                     settings.lastBreezyPlace = snapshot.place
                 }

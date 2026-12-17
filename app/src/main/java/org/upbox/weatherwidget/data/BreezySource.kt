@@ -12,11 +12,15 @@ import android.net.Uri
  * Contract details and source references: docs/BREEZY_PROVIDER.md.
  */
 class BreezySource(
-    private val context: Context,
+    context: Context,
     private val clock: () -> Long = System::currentTimeMillis,
     private val variants: List<BreezyVariant> = BreezyContract.VARIANTS,
     private val json: kotlinx.serialization.json.Json = BreezyParser.defaultJson,
+    private val cache: WeatherCache = FileWeatherCache.forContext(context.applicationContext),
+    private val settings: WeatherSettings = SharedPrefsWeatherSettings(context.applicationContext),
 ) : WeatherDataSource {
+
+    private val context: Context = context.applicationContext
 
     override val source: WeatherSource = WeatherSource.BREEZY
 
@@ -87,8 +91,6 @@ class BreezySource(
             val lonIdx = c.getColumnIndexOrThrow(BreezyContract.COLUMN_LONGITUDE)
             val currentIdx = c.getColumnIndexOrThrow(BreezyContract.COLUMN_IS_CURRENT_POSITION)
             val tzIdx = c.getColumnIndexOrThrow(BreezyContract.COLUMN_TIMEZONE)
-            val customNameIdx = c.getColumnIndexOrThrow(BreezyContract.COLUMN_CUSTOM_NAME)
-            val cityIdx = c.getColumnIndexOrThrow(BreezyContract.COLUMN_CITY)
             val result = mutableListOf<BreezyLocationRow>()
             while (c.moveToNext()) {
                 result += BreezyLocationRow(
@@ -97,8 +99,16 @@ class BreezySource(
                     lon = c.getDouble(lonIdx),
                     isCurrentPosition = c.getInt(currentIdx) > 0,
                     timeZone = c.getStringOrNull(tzIdx) ?: "UTC",
-                    customName = c.getStringOrNull(customNameIdx),
-                    city = c.getStringOrNull(cityIdx),
+                    names = BreezyPlaceNames(
+                        customName = c.getStringOrNull(BreezyContract.COLUMN_CUSTOM_NAME),
+                        city = c.getStringOrNull(BreezyContract.COLUMN_CITY),
+                        district = c.getStringOrNull(BreezyContract.COLUMN_DISTRICT),
+                        admin4 = c.getStringOrNull(BreezyContract.COLUMN_ADMIN4),
+                        admin3 = c.getStringOrNull(BreezyContract.COLUMN_ADMIN3),
+                        admin2 = c.getStringOrNull(BreezyContract.COLUMN_ADMIN2),
+                        admin1 = c.getStringOrNull(BreezyContract.COLUMN_ADMIN1),
+                        country = c.getStringOrNull(BreezyContract.COLUMN_COUNTRY),
+                    ),
                 )
             }
             result
@@ -155,12 +165,12 @@ class BreezySource(
             throw ParseException("Could not decompress Breezy weather blob: ${e.message}", e)
         }
 
-        val place = Place(
-            name = location.customName?.takeIf { it.isNotBlank() }
-                ?: location.city?.takeIf { it.isNotBlank() }
-                ?: "Breezy Weather",
+        val place = PlaceResolver.resolve(
             lat = location.lat,
             lon = location.lon,
+            names = location.names,
+            cachedPlace = cache.read()?.place,
+            configuredPlace = settings.manualPlace(),
         )
         return BreezyParser.parse(
             jsonText = uncompressed,
@@ -189,13 +199,17 @@ class BreezySource(
         return if (isNull(index)) null else getString(index)
     }
 
+    private fun Cursor.getStringOrNull(column: String): String? {
+        val index = getColumnIndex(column)
+        return if (index < 0) null else getStringOrNull(index)
+    }
+
     private data class BreezyLocationRow(
         val id: String,
         val lat: Double,
         val lon: Double,
         val isCurrentPosition: Boolean,
         val timeZone: String,
-        val customName: String?,
-        val city: String?,
+        val names: BreezyPlaceNames,
     )
 }

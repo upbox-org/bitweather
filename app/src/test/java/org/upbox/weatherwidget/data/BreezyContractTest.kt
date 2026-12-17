@@ -42,4 +42,30 @@ class BreezyContractTest {
         assertEquals(12, BreezyContract.WEATHER_CODES.size)
         assertEquals(0, BreezyContract.SUPPORTED_MAJOR_VERSION)
     }
+
+    @Test
+    fun `location cursor column names match the provider schema`() {
+        assertEquals(
+            listOf(
+                "custom_name",
+                "city",
+                "district",
+                "admin4",
+                "admin3",
+                "admin2",
+                "admin1",
+                "country",
+            ),
+            listOf(
+                BreezyContract.COLUMN_CUSTOM_NAME,
+                BreezyContract.COLUMN_CITY,
+                BreezyContract.COLUMN_DISTRICT,
+                BreezyContract.COLUMN_ADMIN4,
+                BreezyContract.COLUMN_ADMIN3,
+                BreezyContract.COLUMN_ADMIN2,
+                BreezyContract.COLUMN_ADMIN1,
+                BreezyContract.COLUMN_COUNTRY,
+            ),
+        )
+    }
 }

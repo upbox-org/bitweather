@@ -123,10 +123,17 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
     override var lastBreezyPlace: Place?
         get() = prefs.getString(KEY_LAST_BREEZY_PLACE, null)
             ?.let { runCatching { json.decodeFromString<Place>(it) }.getOrNull() }
+            ?.let(PlaceResolver::sanitizePlace)
         set(value) {
             val editor = prefs.edit()
-            if (value == null) editor.remove(KEY_LAST_BREEZY_PLACE)
-            else editor.putString(KEY_LAST_BREEZY_PLACE, json.encodeToString(value))
+            if (value == null) {
+                editor.remove(KEY_LAST_BREEZY_PLACE)
+            } else {
+                editor.putString(
+                    KEY_LAST_BREEZY_PLACE,
+                    json.encodeToString(PlaceResolver.sanitizePlace(value)),
+                )
+            }
             editor.apply()
             notifyChanged()
         }

@@ -40,6 +40,7 @@ class WeatherDataProvider : ContentProvider() {
         val ctx = appContextOrThrow()
         val cursor = MatrixCursor(arrayOf(WeatherDataContract.COLUMN_JSON))
         val snapshot = FileWeatherCache.forContext(ctx).read()
+            ?.let(PlaceResolver::sanitizeSnapshot)
         if (snapshot != null) {
             val settings = SharedPrefsWeatherSettings(ctx)
             val font = FontCatalog.load(ctx).resolve(settings.fontId)

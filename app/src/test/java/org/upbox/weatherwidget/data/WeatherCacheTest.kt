@@ -56,6 +56,20 @@ class WeatherCacheTest {
     }
 
     @Test
+    fun `legacy Breezy Weather cache name is sanitized on load`() {
+        val dir = Files.createTempDirectory("bitweather-cache-test").toFile()
+        val file = File(dir, "weather_cache.json")
+        file.writeText(
+            """
+            {"place":{"name":"Breezy Weather","lat":52.46438980102539,"lon":13.591229438781738,"adminArea":null,"country":null},"current":{"tempC":2.9,"condition":"RAIN","isDay":false},"daily":[{"date":"2026-12-15","maxC":10.0,"minC":1.0,"condition":"CLOUDY"},{"date":"2026-12-16","maxC":9.0,"minC":2.0,"condition":"CLOUDY"},{"date":"2026-12-17","maxC":8.0,"minC":3.0,"condition":"CLOUDY"},{"date":"2026-12-18","maxC":7.0,"minC":4.0,"condition":"CLOUDY"},{"date":"2026-12-19","maxC":6.0,"minC":5.0,"condition":"CLOUDY"}],"updatedAt":1800000000000,"source":"BREEZY"}
+            """.trimIndent(),
+        )
+        val loaded = FileWeatherCache(file).read()!!
+        assertEquals("52.46, 13.59", loaded.place.name)
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun `corrupt cache file is ignored`() {
         val dir = Files.createTempDirectory("bitweather-cache-test").toFile()
         val file = File(dir, "weather_cache.json")

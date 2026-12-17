@@ -32,15 +32,24 @@ data class Place(
     val country: String? = null,
 )
 
-/** Human-readable place naming with a coordinate fallback (never "Manual"). */
+/** Human-readable place naming with a coordinate fallback (never placeholders or "Manual"). */
 object PlaceDisplay {
     const val LEGACY_MANUAL_NAME = "Manual"
+    const val LEGACY_BREEZY_NAME = "Breezy Weather"
+    private val RAW_COORDINATES = Regex("""^-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?$""")
+
+    fun isValidName(name: String?): Boolean {
+        val trimmed = name?.trim().orEmpty()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.equals(LEGACY_MANUAL_NAME, ignoreCase = true)) return false
+        if (trimmed.equals(LEGACY_BREEZY_NAME, ignoreCase = true)) return false
+        if (RAW_COORDINATES.matches(trimmed)) return false
+        return true
+    }
 
     fun displayName(name: String?, lat: Double, lon: Double): String {
         val trimmed = name?.trim().orEmpty()
-        if (trimmed.isNotEmpty() && !trimmed.equals(LEGACY_MANUAL_NAME, ignoreCase = true)) {
-            return trimmed
-        }
+        if (isValidName(trimmed)) return trimmed
         return coordinates(lat, lon)
     }
 
