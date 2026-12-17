@@ -5,6 +5,57 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-17
+
+### Added
+
+- Standalone resizable pixel-art AppWidget (`BitweatherWidgetProvider`)
+  with `res/xml/bitweather_widget_info.xml` (default 4x2, resizable to 5x2 and
+  5x3) that renders one exact-size ARGB bitmap into `RemoteViews` and works in
+  Wobblechair and any other launcher. The contract v1 ContentProvider is
+  untouched.
+- Widget rows: locale/12-24h clock with current 16x16 weather icon and
+  `stale`/`veraltet` marker; localized date with place and current temperature;
+  optional configurable detail row; five forecast columns (Today/Heute plus
+  localized weekdays, 16x16 icons, high/low, skipping past dates).
+- Strict pixel grid: text uses whole multiples of `font.nativePx`
+  (`Press Start 2P`, native 8 px) with zero antialiasing; 16x16 weather icons
+  and 8x8 metric icons use nearest-neighbour integer scaling.
+- Larger readable text scales, especially the detail row at 3x nativePx
+  (24 px) with 16 or 24 px metric icons when width allows, stepping down to 2x
+  only on very narrow widgets.
+- Widget display settings in `ConfigActivity` (English and German): Detail row
+  switch, Slots 1 to 5 pickers (Feels like, Humidity, Wind, Precipitation,
+  Pressure, UV index, None), Wind unit (km/h or Beaufort) and Text size
+  (Compact, Standard, Large). Defaults are Feels like, Humidity, Wind,
+  Precipitation and optional Pressure.
+- Transparent tap zones over the widget bitmap: clock opens the alarm clock,
+  date opens the calendar, place/temperature opens bitweather settings and each
+  forecast column opens Breezy Weather `ACTION_SHOW_DAILY_FORECAST` with the
+  date-mapped `DAILY_INDEX` (preferring `org.breezyweather`, falling back to
+  `org.breezyweather.debug`; without Breezy a toast opens bitweather settings).
+- Clock freshness updates on time/date/timezone/locale changes, screen on,
+  widget resize and every settings, icon pack, font or refresh change; minute
+  redraws while the screen is interactive use ACTION_TIME_TICK and a one-shot
+  non-wakeup RTC fallback alarm that never redraws or wakes the device with the
+  screen off. A configuration-change hook also redraws widgets on app-specific
+  locale changes.
+- Invisible `WidgetConfigActivity` trampoline so Launcher3 reports real widget
+  size options on the first placement, including the Android 12 widget-bind
+  permission flow.
+- Tests for integer nearest-neighbour scaling, exact-size bitmap rendering with
+  zero antialiasing, zero clipping at 4x2/5x2/5x3 in Compact/Standard/Large and
+  English/German, widget display settings, Breezy `DAILY_INDEX` mapping and tap
+  intents, clock ticking and the unchanged v1 provider contract.
+
+### Changed
+
+- App version `0.6.0` (`versionCode = 6`).
+- Settings screen and main screen texts mention the standalone widget and its
+  display options.
+- README and `docs/DECISIONS.md` document the widget architecture, scales, tap
+  intents and clock battery behaviour.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added

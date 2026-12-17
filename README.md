@@ -12,15 +12,61 @@ weather views. `bitweather` is the working title.
 bitweather fetches and caches weather data (Breezy Weather if available, else
 Open-Meteo), exposes it to other apps through a fixed read-only `ContentProvider`
 contract v1, and serves a placeholder pixel-grid font and 16x16 weather icons.
-The launcher Wobblechair renders its native weather view from that provider; no
-RemoteViews widget is shipped anymore.
+The launcher Wobblechair renders its native weather view from that provider.
+Since 0.6.0 bitweather also ships a standalone, resizable pixel-art home-screen
+widget that works in Wobblechair and in any other launcher.
 
 The app stays dependency-light: no Glance, Compose, Play Services or proprietary
 SDKs.
 
 ## Status
 
-`0.5.0` (versionCode `5`) is an additive contract v1 update:
+`0.6.0` (versionCode `6`) adds the standalone widget without changing contract
+v1 in any way:
+
+- **Standalone AppWidget:** `BitweatherWidgetProvider` with
+  `res/xml/bitweather_widget_info.xml` (resizable, default 4x2, resizable to
+  5x2/5x3) renders one exact-size, pixel-crisp ARGB bitmap per update inside
+  `RemoteViews`. Row 1 has the locale/12-24h clock, the current 16x16 icon and
+  a `stale`/`veraltet` marker when data is stale; row 2 has the localized date
+  and place plus current temperature; row 3 is the optional detail row; row 4
+  has five forecast columns (today + localized weekdays, 16x16 icons, high/low,
+  skipping past dates).
+- **Strict pixel grid:** all text uses whole multiples of the active font's
+  `nativePx` (`Press Start 2P`, `nativePx = 8`) with antialiasing off, and
+  weather/metric icons are scaled by nearest-neighbour integer factors.
+- **Readable text scales:** **Text size** setting (`Compact` / `Standard` /
+  `Large`) in bitweather settings. Standard uses larger defaults than the old
+  launcher view, especially the detail row at 3x `nativePx` (24 px) with 16 or
+  24 px metric icons whenever width allows, stepping down to 2x only on very
+  narrow widgets. Compact prefers 5x/3x/2x/2x text (clock/row 2/detail/forecast)
+  and Large prefers 8x/5x/4x/4x; the layout planner steps down by whole
+  multiples when a widget is narrower or shorter.
+- **Configurable detail row:** switch plus five slot pickers (Feels like,
+  Humidity, Wind, Precipitation, Pressure, UV index, None), Wind unit
+  (`km/h` / `Beaufort`) and Text size, all localized in English and German. The
+  first four slots are fixed; the fifth is shown when active and all five fit.
+  Defaults are Feels like, Humidity, Wind, Precipitation, Pressure (optional).
+- **Tap zones:** transparent overlays over the bitmap: clock opens the alarm
+  clock, date opens the calendar, place/temperature opens bitweather settings,
+  each forecast column opens Breezy Weather's
+  `ACTION_SHOW_DAILY_FORECAST` with a date-mapped `DAILY_INDEX` (preferring
+  `org.breezyweather`, falling back to `org.breezyweather.debug`); without
+  Breezy a toast explains it and bitweather settings opens.
+- **Clock freshness and battery:** immediate updates on `TIME_SET`,
+  `TIMEZONE_CHANGED`, `DATE_CHANGED`, `LOCALE_CHANGED`, `SCREEN_ON`, resize and
+  every settings/pack/font/refresh change. While the app process is alive,
+  exact `ACTION_TIME_TICK` updates (only when the screen is interactive) and
+  screen-on/off events come from a dynamic receiver; a one-shot non-wakeup
+  `AlarmManager` RTC alarm at the next minute boundary is kept as a fallback
+  after process death. The alarm never wakes a sleeping device; a screen-off
+  tick performs no redraw or I/O and only reschedules the next check, so there
+  are no minute wakeups and no widget work while the screen is off. A
+  configuration-change hook also redraws on app-specific locale changes.
+- **Contract v1 untouched:** the provider authority, permission, URIs, JSON
+  shape/semantics and notification behaviour are unchanged.
+
+The `0.5.0` (versionCode `5`) additive contract update remains:
 
 - **Extra weather values:** `snapshot.current` may include `feelsLike`
   (follows `unit`), `humidity` (%), `windSpeed` (km/h), `windDir` (degrees the
@@ -69,10 +115,9 @@ The previous `0.4.0` (versionCode `4`) cleanup remains:
 - **Legacy RemoteViews widgets removed:** the 4x2 clock/weather widget and the
   4x1 Font test spike were removed in 0.4.0 because the launcher-native view
   reads the provider directly and `RemoteViews` could not reliably use the
-  bundled pixel font in `TextClock`. **Placed widgets from older versions
-  disappear after the update** (the launcher drops widgets whose provider no
-  longer exists). See [`CHANGELOG.md`](CHANGELOG.md) and
-  [`docs/DECISIONS.md`](docs/DECISIONS.md).
+  bundled pixel font in `TextClock`. 0.6.0 adds a new standalone widget that
+  draws the pixel font itself into a bitmap instead of relying on `TextClock`.
+  See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/DECISIONS.md`](docs/DECISIONS.md).
 - **Release preparation:** [`docs/RELEASE.md`](docs/RELEASE.md) explains
   keystore creation, KeePassXC, the four GitHub Actions secrets, tagging,
   Obtainium and the draft-release workflow in
@@ -93,12 +138,12 @@ The validated example pack lives in `docs/examples/iconpack-example/`.
 A pack is only data (PNG and JSON), never code. Icon packs are supported now;
 fonts are a fixed checked list and user fonts are not supported yet.
 
-- [`docs/PACKS.md`](docs/PACKS.md) — overview: what a pack is, why data only,
+- [`docs/PACKS.md`](docs/PACKS.md) - overview: what a pack is, why data only,
   what is supported now and what is not.
-- [`docs/ICONPACK_FORMAT.md`](docs/ICONPACK_FORMAT.md) — exact format v1
+- [`docs/ICONPACK_FORMAT.md`](docs/ICONPACK_FORMAT.md) - exact format v1
   specification for AI agents and authors (file names, sizes, colour rules,
   checklist and validator loop).
-- [`docs/ICONPACK_HOWTO.md`](docs/ICONPACK_HOWTO.md) — plain-language guide:
+- [`docs/ICONPACK_HOWTO.md`](docs/ICONPACK_HOWTO.md) - plain-language guide:
   what you need, a copy-and-paste AI prompt, moving files to the phone,
   installing through Settings > Icon pack, error messages and sharing/licence.
 
@@ -199,7 +244,7 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Java / Kotlin bytecode target | 17 |
-| App version | 0.5.0 (versionCode 5) |
+| App version | 0.6.0 (versionCode 6) |
 
 ### Continuous integration
 
@@ -234,23 +279,33 @@ snapshot schema/units/place fallback, font snapshot keys and active font URI,
 8-day forecast pass-through, icon URIs including metric icons, notifications),
 font catalog/check-script consistency tests, icon pack validator/store tests,
 geocoding fixture parsing, settings migration, the default/example pack
-validation and the doc-to-example-pack check in `scripts/check.sh`, and the
-icon contact sheet. Real-device provider permission, geocoding search network
-calls, provider font/icon rendering in Wobblechair and release signing with the
-real keystore are not verified in this repository run.
+validation and the doc-to-example-pack check in `scripts/check.sh`, plus widget
+tests for integer nearest-neighbour scaling, exact-size bitmap rendering with
+zero antialiasing, zero clipping at 4x2/5x2/5x3 in Compact/Standard/Large and
+English/German, widget display settings, Breezy `DAILY_INDEX` mapping and tap
+intents, clock ticker scheduling and the unchanged v1 provider contract. The
+emulator verification screenshots and rendered bitmaps live only in the ignored
+`out/` folder. Real-device provider permission, geocoding search network calls,
+provider font/icon rendering in Wobblechair and release signing with the real
+keystore are not verified in this repository run.
 
 ## Repository layout
 
 ```text
 app/                         Android application module
   src/main/java/.../data/    Weather models, Breezy/Open-Meteo/geocoding clients,
-                              cache, repository, settings, provider contract
-  src/main/java/...          MainActivity, ConfigActivity, WeatherIcons
+                              cache, repository, settings, provider contract,
+                              widget display settings
+  src/main/java/...          MainActivity, ConfigActivity, WeatherIcons, standalone
+                              widget provider, bitmap renderer, layout planner,
+                              labels, Breezy forecast intents and clock ticker
   src/main/assets/iconpack/  Built-in default icon pack (pack.json, 16x16 weather, 8x8 metric PNGs)
   src/main/assets/fonts.json Fixed list of checked pixel fonts (default: press-start-2p)
   src/main/assets/fonts/     Checked Press Start 2P TTF and OFL text next to it
-  src/main/res/layout/       Config/debug and main screens
-  src/test/java/...          JVM + Robolectric tests (data, provider, icon packs, settings, geocoding)
+  src/main/res/layout/       Config/debug, main and standalone widget layout
+  src/main/res/xml/          AppWidget provider info (resizable 4x2 default)
+  src/test/java/...          JVM + Robolectric tests (data, provider, icon packs,
+                              settings, geocoding, widget rendering/layout/taps)
   src/test/resources/        Recorded Open-Meteo Berlin forecast and geocoding fixtures
 docs/examples/iconpack-example/  Valid example icon pack (mint/pink placeholder palette)
 docs/BREEZY_PROVIDER.md      Breezy ContentProvider contract with source references
@@ -264,7 +319,7 @@ docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup d
 docs/ICONS.md                Icon pack format v1, validation, placeholders and replacement guide
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
 docs/screenshots/            Placeholder icon contact sheet
-CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.5.0
+CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.6.0
 gradle/libs.versions.toml    Version catalog
 licenses/                    Third-party licence texts (Press Start 2P OFL, Robolectric)
 scripts/env.sh               Toolchain discovery environment

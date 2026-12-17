@@ -5,9 +5,9 @@
     <string name="permission_read_weather_description">Erlaubt einer App, den neuesten bitweather-Wetter-Snapshot, die Pixelschrift und die Wettersymbole zu lesen.</string>
 
     <string name="main_title">bitweather</string>
-    <string name="main_subtitle">Wetterdaten- und Pixel-Asset-Provider</string>
-    <string name="main_status">0.5.0 — Wetter-Provider für Launcher</string>
-    <string name="main_explanation">bitweather liefert den zwischengespeicherten Wetter-Snapshot (Vertrag v1), die Pixelraster-Platzhalterschrift und Wettersymbole an launcher-eigene Wetteransichten.</string>
+    <string name="main_subtitle">Wetterdaten, Pixel-Assets und eigenständiges Widget</string>
+    <string name="main_status">0.6.0 — eigenständiges Pixel-Widget + Wetter-Provider für Launcher</string>
+    <string name="main_explanation">bitweather liefert den zwischengespeicherten Wetter-Snapshot (Vertrag v1), die Pixelraster-Platzhalterschrift und Wettersymbole an launcher-eigene Wetteransichten und enthält ein eigenständiges Pixel-Art-Uhr- und Wetter-Widget für jeden Launcher.</string>
     <string name="main_open_config_button">Wetter-Einstellungen &amp; Debug</string>
 
     <string name="config_title">Wetter-Einstellungen &amp; Debug</string>
@@ -76,5 +76,45 @@
     <string name="config_last_error_label">Letzter Fehler</string>
     <string name="config_raw_values_label">Rohwerte (zwischengespeichertes WeatherSnapshot-JSON)</string>
     <string name="config_no_cached_data">Keine zwischengespeicherten Wetterdaten (null JSON).</string>
+
+    <string name="widget_weather_name">bitweather</string>
+    <string name="widget_weather_description">Pixel-Art-Uhr und Wetter mit 5-Tage-Vorhersage.</string>
+    <string name="widget_today">Heute</string>
+    <string name="widget_stale">veraltet</string>
+    <string name="widget_no_data">Keine Daten</string>
+    <string name="widget_no_weather_data">Keine Wetterdaten</string>
+    <string name="widget_content_description_placeholder">Wetter</string>
+    <string name="widget_breezy_missing">Breezy Weather ist nicht installiert</string>
+    <string name="widget_dir_n">N</string>
+    <string name="widget_dir_ne">NO</string>
+    <string name="widget_dir_e">O</string>
+    <string name="widget_dir_se">SO</string>
+    <string name="widget_dir_s">S</string>
+    <string name="widget_dir_sw">SW</string>
+    <string name="widget_dir_w">W</string>
+    <string name="widget_dir_nw">NW</string>
+    <string name="tap_clock_description">Wecker öffnen</string>
+    <string name="tap_date_description">Kalender öffnen</string>
+    <string name="tap_weather_description">bitweather-Einstellungen öffnen</string>
+    <string name="tap_forecast_description">Breezy-Weather-Tagesvorhersage öffnen</string>
+
+    <string name="config_widget_section_label">Widget-Anzeige</string>
+    <string name="config_widget_detail_label">Detailzeile</string>
+    <string name="config_widget_detail_hint">Konfigurierbare Wetterwerte zwischen Datum und Vorhersage.</string>
+    <string name="config_widget_slot">Platz %1$d</string>
+    <string name="config_widget_metric_feels">Gefühlt</string>
+    <string name="config_widget_metric_humidity">Luftfeuchtigkeit</string>
+    <string name="config_widget_metric_wind">Wind</string>
+    <string name="config_widget_metric_precip">Niederschlag</string>
+    <string name="config_widget_metric_pressure">Luftdruck</string>
+    <string name="config_widget_metric_uv">UV-Index</string>
+    <string name="config_widget_metric_none">Keine</string>
+    <string name="config_widget_wind_unit_label">Wind-Einheit</string>
+    <string name="config_widget_wind_unit_kmh">km/h</string>
+    <string name="config_widget_wind_unit_beaufort">Beaufort</string>
+    <string name="config_widget_text_size_label">Textgröße</string>
+    <string name="config_widget_text_size_compact">Kompakt</string>
+    <string name="config_widget_text_size_standard">Standard</string>
+    <string name="config_widget_text_size_large">Groß</string>
 
 </resources>

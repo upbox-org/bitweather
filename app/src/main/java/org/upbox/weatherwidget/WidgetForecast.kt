@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.upbox.weatherwidget
+
+import org.upbox.weatherwidget.data.Daily
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** One visible forecast column with its original index in the full daily list. */
+data class WidgetForecastSlot(
+    val column: Int,
+    val daily: Daily,
+    val dailyIndex: Int,
+    val date: LocalDate,
+)
+
+/** Pure filtering and date mapping for the five forecast columns. */
+object WidgetForecast {
+    const val COLUMNS = 5
+
+    fun localDate(nowMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): LocalDate =
+        Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+
+    /**
+     * Drops every daily entry before [today] and keeps the first five remaining entries.
+     * Each slot remembers its original index in the full [daily] list.
+     */
+    fun slots(daily: List<Daily>, today: LocalDate): List<WidgetForecastSlot?> {
+        val visible = ArrayList<WidgetForecastSlot>(COLUMNS)
+        for ((index, entry) in daily.withIndex()) {
+            val date = WidgetLabels.parseDate(entry.date) ?: continue
+            if (date.isBefore(today)) continue
+            visible.add(WidgetForecastSlot(visible.size, entry, index, date))
+            if (visible.size == COLUMNS) break
+        }
+        return List(COLUMNS) { index -> visible.getOrNull(index) }
+    }
+}
+
+/** A visible forecast column resolved to a Breezy Weather daily forecast index by date. */
+data class BreezyForecastTarget(
+    val column: Int,
+    val date: String,
+    val dailyIndex: Int,
+)
+
+/** Mapping of visible forecast columns to Breezy Weather daily forecast intents. */
+object BreezyForecastIntents {
+    const val PACKAGE = "org.breezyweather"
+    const val DEBUG_PACKAGE = "org.breezyweather.debug"
+    val PACKAGES: List<String> = listOf(PACKAGE, DEBUG_PACKAGE)
+
+    const val ACTION_SUFFIX = ".ACTION_SHOW_DAILY_FORECAST"
+    const val KEY_DAILY_INDEX = "DAILY_INDEX"
+
+    /** Request codes are distinct per forecast column so PendingIntents are never reused. */
+    const val REQUEST_CODE_BASE = 0x4257
+
+    fun actionFor(packageName: String): String = packageName + ACTION_SUFFIX
+
+    /** Prefers org.breezyweather and falls back to org.breezyweather.debug when installed. */
+    fun resolvePackage(isInstalled: (String) -> Boolean): String? =
+        PACKAGES.firstOrNull(isInstalled)
+
+    fun requestCodeForColumn(column: Int): Int {
+        require(column in 0 until WidgetForecast.COLUMNS) { "invalid column $column" }
+        return REQUEST_CODE_BASE + column
+    }
+
+    /**
+     * Maps every visible column to its date and original index in [daily].
+     * Past days stay part of the index; placeholder columns map to null.
+     */
+    fun targets(daily: List<Daily>, today: LocalDate): List<BreezyForecastTarget?> =
+        WidgetForecast.slots(daily, today).map { slot ->
+            if (slot == null) {
+                null
+            } else {
+                BreezyForecastTarget(
+                    column = slot.column,
+                    date = slot.date.toString(),
+                    dailyIndex = slot.dailyIndex,
+                )
+            }
+        }
+
+    fun targetForColumn(
+        daily: List<Daily>,
+        today: LocalDate,
+        column: Int,
+    ): BreezyForecastTarget? = targets(daily, today).getOrNull(column)
+}

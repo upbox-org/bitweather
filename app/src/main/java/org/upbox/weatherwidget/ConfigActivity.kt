@@ -9,17 +9,22 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.upbox.weatherwidget.data.BreezyAccess
+import org.upbox.weatherwidget.data.DetailMetric
 import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.GeocodingClient
 import org.upbox.weatherwidget.data.GeocodingResult
@@ -33,6 +38,8 @@ import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.Staleness
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherRepository
+import org.upbox.weatherwidget.data.WidgetTextSize
+import org.upbox.weatherwidget.data.WindUnit
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,6 +79,10 @@ class ConfigActivity : Activity() {
     private lateinit var refreshButton: Button
     private lateinit var grantButton: Button
     private lateinit var fontGroup: RadioGroup
+    private lateinit var widgetDetailSwitch: Switch
+    private lateinit var widgetSlotSpinners: List<Spinner>
+    private lateinit var widgetWindUnitGroup: RadioGroup
+    private lateinit var widgetTextSizeGroup: RadioGroup
     private lateinit var iconPackStatus: TextView
     private lateinit var iconPackErrors: TextView
     private lateinit var chooseIconPackButton: Button
@@ -106,6 +117,29 @@ class ConfigActivity : Activity() {
         refreshButton = findViewById(R.id.refresh_now_button)
         grantButton = findViewById(R.id.grant_breezy_button)
         fontGroup = findViewById(R.id.font_group)
+        widgetDetailSwitch = findViewById(R.id.widget_detail_switch)
+        widgetWindUnitGroup = findViewById(R.id.widget_wind_unit_group)
+        widgetTextSizeGroup = findViewById(R.id.widget_text_size_group)
+        val slotIds = intArrayOf(
+            R.id.widget_slot_1,
+            R.id.widget_slot_2,
+            R.id.widget_slot_3,
+            R.id.widget_slot_4,
+            R.id.widget_slot_5,
+        )
+        val slotLabelIds = intArrayOf(
+            R.id.widget_slot_label_1,
+            R.id.widget_slot_label_2,
+            R.id.widget_slot_label_3,
+            R.id.widget_slot_label_4,
+            R.id.widget_slot_label_5,
+        )
+        widgetSlotSpinners = slotIds.map { findViewById(it) }
+        slotLabelIds.forEachIndexed { index, id ->
+            findViewById<TextView>(id).text =
+                getString(R.string.config_widget_slot, index + 1)
+        }
+        renderWidgetSettings()
         iconPackStatus = findViewById(R.id.icon_pack_status)
         iconPackErrors = findViewById(R.id.icon_pack_errors)
         chooseIconPackButton = findViewById(R.id.choose_icon_pack_button)
@@ -188,6 +222,32 @@ class ConfigActivity : Activity() {
             iconPackErrors.text = getString(R.string.config_icon_pack_default_restored)
             renderIconPack()
             Toast.makeText(this, R.string.config_icon_pack_default_restored, Toast.LENGTH_SHORT).show()
+        }
+
+        widgetDetailSwitch.setOnCheckedChangeListener { _, checked ->
+            if (settings.widgetDetailEnabled != checked) {
+                settings.widgetDetailEnabled = checked
+            }
+        }
+        widgetWindUnitGroup.setOnCheckedChangeListener { _, checkedId ->
+            val unit = if (checkedId == R.id.widget_wind_beaufort) {
+                WindUnit.BEAUFORT
+            } else {
+                WindUnit.KMH
+            }
+            if (settings.widgetWindUnit != unit) {
+                settings.widgetWindUnit = unit
+            }
+        }
+        widgetTextSizeGroup.setOnCheckedChangeListener { _, checkedId ->
+            val size = when (checkedId) {
+                R.id.widget_text_size_compact -> WidgetTextSize.COMPACT
+                R.id.widget_text_size_large -> WidgetTextSize.LARGE
+                else -> WidgetTextSize.STANDARD
+            }
+            if (settings.widgetTextSize != size) {
+                settings.widgetTextSize = size
+            }
         }
 
         RefreshScheduler.schedulePeriodic(this)
@@ -302,6 +362,7 @@ class ConfigActivity : Activity() {
                 refreshButton.isEnabled = true
                 render()
                 org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(this)
+                BitweatherWidgetProvider.updateAllWidgets(this)
                 val message = when (result) {
                     is RefreshResult.Success -> getString(
                         R.string.config_refresh_success,
@@ -420,6 +481,63 @@ class ConfigActivity : Activity() {
         chooseIconPackButton.isEnabled = !busy
         resetIconPackButton.isEnabled = !busy && iconPackStore.isCustomActive()
     }
+
+    private fun renderWidgetSettings() {
+        val metricEntries = DetailMetric.entries
+        val metricLabels = metricEntries.map { metricLabel(it) }
+        widgetDetailSwitch.isChecked = settings.widgetDetailEnabled
+        widgetSlotSpinners.forEachIndexed { index, spinner ->
+            val adapter = ArrayAdapter(
+                this,
+                android.R.layout.simple_spinner_item,
+                metricLabels,
+            ).apply {
+                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            spinner.adapter = adapter
+            spinner.setSelection(metricEntries.indexOf(settings.widgetSlot(index)).coerceAtLeast(0))
+            spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long,
+                ) {
+                    val metric = metricEntries.getOrNull(position) ?: return
+                    if (settings.widgetSlot(index) != metric) {
+                        settings.setWidgetSlot(index, metric)
+                    }
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+        }
+        widgetWindUnitGroup.check(
+            when (settings.widgetWindUnit) {
+                WindUnit.KMH -> R.id.widget_wind_kmh
+                WindUnit.BEAUFORT -> R.id.widget_wind_beaufort
+            },
+        )
+        widgetTextSizeGroup.check(
+            when (settings.widgetTextSize) {
+                WidgetTextSize.COMPACT -> R.id.widget_text_size_compact
+                WidgetTextSize.STANDARD -> R.id.widget_text_size_standard
+                WidgetTextSize.LARGE -> R.id.widget_text_size_large
+            },
+        )
+    }
+
+    private fun metricLabel(metric: DetailMetric): String = getString(
+        when (metric) {
+            DetailMetric.FEELS_LIKE -> R.string.config_widget_metric_feels
+            DetailMetric.HUMIDITY -> R.string.config_widget_metric_humidity
+            DetailMetric.WIND -> R.string.config_widget_metric_wind
+            DetailMetric.PRECIPITATION -> R.string.config_widget_metric_precip
+            DetailMetric.PRESSURE -> R.string.config_widget_metric_pressure
+            DetailMetric.UV -> R.string.config_widget_metric_uv
+            DetailMetric.NONE -> R.string.config_widget_metric_none
+        },
+    )
 
     private fun renderFonts() {
         val catalog = FontCatalog.load(this)

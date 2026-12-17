@@ -2,7 +2,7 @@
 
 Decision log for the bitweather bootstrap. Dates are UTC.
 
-## 2026-12-15 — Toolchain and build
+## 2026-12-15 - Toolchain and build
 
 **Environment.** The shared build host already had a user-local JDK and Android
 SDK, so nothing needed `sudo` and no duplicate SDK was installed:
@@ -65,7 +65,7 @@ proper update strategy.
 fixed 24-hour pattern `HH:mm` (`format12Hour` and `format24Hour` are both set to
 `HH:mm`) so the two halves are directly comparable.
 
-## 2026-12-15 — Pixel font choice
+## 2026-12-15 - Pixel font choice
 
 > **Superseded in 0.3.0.** Pixelify Sans failed the pixel-grid check and was
 > replaced by Press Start 2P; see "Placeholder pixel font replacement" below.
@@ -84,7 +84,7 @@ Required set = 10 digits + 26 uppercase + 26 lowercase + 7 umlauts/ß + `°` =
 | **Pixelify Sans** | 1.000, variable `wght` 400–700 | 576 | 574 | **70/70, none missing** | 95/95 | 94/96 | 126/128 |
 | Silkscreen Regular | 1.001, static Regular/Bold | 228 | 226 | 70/70, none missing | 95/95 | 96/96 | 7/128 |
 
-All required characters — `0-9 A-Z a-z ä ö ü Ä Ö Ü ß °` — are present in both
+All required characters - `0-9 A-Z a-z ä ö ü Ä Ö Ü ß °` - are present in both
 fonts (including `°` U+00B0). The two Latin-1 gaps in Pixelify Sans are
 non-required symbols; Silkscreen covers all of Latin-1 but only 7 Latin
 Extended-A code points.
@@ -117,7 +117,7 @@ keeps `android:fontFamily="@font/pixelify_sans"` through the launcher/RemoteView
 inflation path. The bitmap control proves the font resource and renderer work;
 the left half answers the question. See `docs/SPIKE.md`.
 
-## 2026-12-15 — Font spike observation on the bootstrap emulator
+## 2026-12-15 - Font spike observation on the bootstrap emulator
 
 Before Dennis's phone test, the debug APK was installed on a local headless
 emulator (Pixel 7 profile, AOSP Android 16 / API 36 default x86_64 image,
@@ -143,7 +143,7 @@ for the expected likely outcome but does not replace Dennis's phone test in
 phone, the final widget must draw the clock with the pixel font via bitmap (or
 another mechanism that does not rely on `TextClock`'s `fontFamily`).
 
-## 2026-12-15 — Weather data layer
+## 2026-12-15 - Weather data layer
 
 **Breezy contract.** Read-only clones outside the project:
 `breezy-weather@cf26da4c6b396a6afda796552e999686a59d99cd` and its pinned
@@ -213,7 +213,7 @@ JSON cache round-trip. Not verified on a real device or against a real
 installed Breezy Weather provider in this run; the Breezy path is verified by
 source contract and parser tests only.
 
-## 2026-12-15 — Real clock + weather widget (0.2.0)
+## 2026-12-15 - Real clock + weather widget (0.2.0)
 
 **Version.** App version `0.2.0` (`versionCode = 2`); no tag/release.
 
@@ -332,7 +332,7 @@ queries, Binder bitmap memory safety on OEM launchers, real Breezy provider
 and Open-Meteo network refresh, TalkBack output, opacity/shadow on real
 wallpapers, and inexact alarm/Doze timing for the stale marker.
 
-## 2026-12-15 — Launcher weather provider, placeholder font and legacy widget freeze (0.3.0)
+## 2026-12-15 - Launcher weather provider, placeholder font and legacy widget freeze (0.3.0)
 
 **Version.** App version `0.3.0` (`versionCode = 3`); no tag/release.
 
@@ -377,9 +377,9 @@ Breezy place, last error, temperature unit, opacity).
 4.69.1) checks all required glyphs (`0-9`, `A-Z`, `a-z`, `äöüÄÖÜß`, `°`,
 `: . / -`), decomposes composites, instances variable fonts first
 (`wght=400`) and computes the GCD grid of all outline points. Candidates
-evaluated: Pixelify Sans (instanced, grid 1, nativePx 1000 — FAIL),
-Silkscreen (grid 1 — FAIL), VT323 (grid 1 — FAIL), Press Start 2P (grid 125,
-unitsPerEm 1000, nativePx 8, 1388/1388 points and 74/74 advances on grid —
+evaluated: Pixelify Sans (instanced, grid 1, nativePx 1000 - FAIL),
+Silkscreen (grid 1 - FAIL), VT323 (grid 1 - FAIL), Press Start 2P (grid 125,
+unitsPerEm 1000, nativePx 8, 1388/1388 points and 74/74 advances on grid -
 PASS). Decision: replace Pixelify Sans with **Press Start 2P Regular**
 (`app/src/main/res/font/press_start_2p.ttf`, OFL 1.1,
 `licenses/PressStart2P-OFL.txt`), and set
@@ -394,7 +394,7 @@ replacement; replacement instructions for Dennis's own grid font are in
 
 **Legacy RemoteViews widget freeze.** The 4x2 clock + weather widget and the
 4x1 Font test spike remain working and are marked **legacy/frozen** in README
-and here. Reason: `RemoteViews` cannot use custom fonts reliably — the
+and here. Reason: `RemoteViews` cannot use custom fonts reliably - the
 bootstrap emulator (AOSP Launcher3, Android 16) showed the `TextClock` falling
 back to the system default font while the bitmap half rendered the bundled
 font (screenshot `docs/emulator-font-test.png` and `docs/SPIKE.md`). The only
@@ -418,7 +418,7 @@ permission enforcement and `adb shell pm grant`, real launcher
 real device, and the provider's appearance in the launcher are unverified;
 Robolectric tests and the APK manifest are the evidence in this run.
 
-## 2026-12-17 — Extra weather values and precipitation window (0.5.0)
+## 2026-12-17 - Extra weather values and precipitation window (0.5.0)
 
 **Version.** App version `0.5.0` (`versionCode = 5`); additive to provider
 contract v1. Names, URIs, permission and existing JSON keys are unchanged; all
@@ -458,7 +458,7 @@ the new keys plus legacy cache loading.
 No new dependencies or assets. Real-device verification and release tagging
 remain manual (debug emulator query evidence is recorded in the final report).
 
-## 2026-12-17 — User-installable icon packs (0.5.0, part 2)
+## 2026-12-17 - User-installable icon packs (0.5.0, part 2)
 
 **Format v1.** An icon pack is pure data (PNG and JSON only, never code):
 `pack.json` (`format: "bitweather-iconpack"`, integer `version: 1`, non-empty
@@ -500,7 +500,7 @@ through the picker on the emulator, one icon queried through the provider, and
 the settings screen screenshotted (`docs/screenshots/iconpack-settings.png`);
 real-device verification remains manual.
 
-## 2026-12-17 — Fixed checked font list and pack documentation (0.5.0, part 3)
+## 2026-12-17 - Fixed checked font list and pack documentation (0.5.0, part 3)
 
 **Fonts stay a fixed checked list.** `app/src/main/assets/fonts.json` lists
 only fonts that passed both `scripts/check_font_grid.py` and
@@ -545,7 +545,7 @@ settings font list, and doc/example pack file consistency. Emulator font-list
 screenshot is `docs/screenshots/font-list.png`; real-device rendering with the
 selected font remains unverified.
 
-## 2026-12-17 — Place search, forecast length, legacy widget removal and first release prep (0.4.0)
+## 2026-12-17 - Place search, forecast length, legacy widget removal and first release prep (0.4.0)
 
 **Version.** App version `0.4.0` (`versionCode = 4`); no tag/release yet.
 
@@ -593,3 +593,122 @@ them fails with a clear Gradle error and never falls back to the debug key.
 KeePassXC storage, `gh secret set` for the four secrets, tagging and Obtainium.
 No keystore, secrets, tags or releases were created and the workflow was not
 run; it was checked locally with `actionlint`.
+
+## 2026-12-17 - Standalone pixel-art widget (0.6.0)
+
+**Version.** App version `0.6.0` (`versionCode = 6`); no tag or release. The
+contract v1 ContentProvider (authority, permission, snapshot JSON, font/icon
+URIs, notifications) is unchanged; its source file is untouched and the
+existing compatibility tests still pass.
+
+**Why a standalone widget.** Wobblechair's native view reads the provider
+directly, but bitweather must also work independently in any launcher. The
+widget therefore renders its own complete scene in one `RemoteViews` bitmap
+instead of relying on `TextClock` (whose bundled font was lost on the legacy
+test launcher) or standard `TextView`s.
+
+**Rendering architecture.** `BitweatherWidgetProvider` renders one exact-size
+ARGB_8888 bitmap with `WidgetBitmapRenderer` and sets it on the single
+`ImageView` in `res/layout/widget_bitweather.xml`; transparent overlay views
+provide tap zones. Text uses the active checked font asset (`Press Start 2P`,
+`nativePx = 8`) at integer multiples of `nativePx`, with `isAntiAlias = false`,
+filter/subpixel/linear/dither flags off and a fixed 1 px shadow drawn as a
+second pass with the same non-antialiased paint. Weather icons (16x16) and
+metric icons (8x8) are upscaled by an explicit nearest-neighbour pixel loop
+(`PixelScaling.scaleNearestPixels`) using whole factors only. The layout
+planner assumes the verified monospace 1em advance of Press Start 2P and
+reserves the shadow pixel in every fit check, so tests can prove zero clipping.
+
+**Exact widget size.** `WidgetSizing` converts launcher options to pixels with
+the device density. Launcher3 unions portrait and landscape profile sizes into
+min/max bounds, so portrait uses (minWidth, maxHeight) and landscape uses
+(maxWidth, minHeight). Zero options fall back to 250x110 dp. Because Launcher3's
+first-add permission flow otherwise drops the bind size options, an invisible,
+immediately finishing `WidgetConfigActivity` trampoline is declared as the
+widget configure activity; after its result Launcher3 calls
+`updateWidgetSizeRanges`, so the very first placement also receives its real
+cell size. On the API 36 `upbox-nogms` emulator a 4x2 widget reported
+382x187 dp at 420 dpi (1003x491 px, about 1.97 MB ARGB); the RemoteViews update
+succeeded and the bitmap is crisp at 1:1 without IPC errors. The emulator
+also confirmed a fresh add through the permission dialog immediately produced
+the full 1003x491 bitmap.
+
+**Layout and text scales.** Rows are fractions of the content height with outer
+padding 4 dp, row gap 2 dp and inner gaps 1-2 dp: with detail row 31/21/15/33
+percent (row 1, row 2, detail, forecast), without detail 34/24/42 percent.
+Preferred text multiples of `nativePx` (8 px) are:
+
+| Text size | Clock | Row 2 (date/place) | Detail | Forecast | Stale |
+|---|---:|---:|---:|---:|---:|
+| Compact | 5x (40 px) | 3x (24 px) | 2x (16 px) | 2x (16 px) | 2x (16 px) |
+| Standard (default) | 6x (48 px) | 4x (32 px) | 3x (24 px) | 3x (24 px) | 3x (24 px) |
+| Large | 8x (64 px) | 5x (40 px) | 4x (32 px) | 4x (32 px) | 3x (24 px) |
+
+Every role steps down by whole `nativePx` multiples until it fits the
+available width and height; ellipsis is only a last-resort fallback. Standard
+bumps the detail row from the old 2x (16 px) launcher value to 3x (24 px) and
+keeps 24 px metric icons (scale 3 of 8x8) on 4x2, 5x2 and 5x3; it steps to 2x
+(16 px) only on very narrow widgets (for example 180 dp width). Detail row
+icons use scale 3 (24 px) for Standard/Large and scale 2 (16 px) for Compact,
+falling back to smaller integer scales if height or width requires. Current
+weather icon scale is at most 6 (96 px) and forecast icon scale at most 4
+(64 px), always bound by row height/width. The first four detail slots are
+fixed; the optional fifth slot is shown only when active and all five fit at
+the chosen plan. Defaults are Feels like, Humidity, Wind, Precipitation and
+Pressure. Feels-like includes the degree sign; wind shows localized compass
+labels plus km/h or Beaufort; precipitation follows the 12-hour window rules
+and UV/pressure are rounded integers.
+
+**Settings.** `SharedPrefsWeatherSettings` stores the detail switch, five slot
+keys, wind unit and text size, falling back per slot to defaults. The
+`ConfigActivity` has a localized **Widget display** section (Detail row,
+Slot 1-5 Spinners, Wind unit, Text size). Every setting setter still notifies
+the v1 provider and now also calls `BitweatherWidgetProvider.updateAllWidgets`
+immediately; icon pack install/reset, font changes, refreshes and settings
+changes all redraw placed widgets. German and English resources are tested.
+
+**Tap zones.** Transparent views over the bitmap map to immutable
+PendingIntents: clock -> `AlarmClock.ACTION_SHOW_ALARMS` (requires
+`com.android.alarm.permission.SET_ALARM`), date -> calendar time URI (tries
+the AOSP `time/epoch` MIME type first, then plain URI), place/temperature ->
+bitweather `ConfigActivity`, forecast columns -> explicit Breezy package
+`<package>.ACTION_SHOW_DAILY_FORECAST` with `DAILY_INDEX` mapped from the
+column's date to its original index in the full daily list (past days still
+occupy indexes). Package resolution prefers `org.breezyweather`, then
+`org.breezyweather.debug`; when neither is installed a broadcast fallback
+shows a toast and opens bitweather settings. On the emulator with Breezy
+Weather installed, tapping the Thursday column opened Breezy on 17 Dec and
+tapping Friday opened it on 18 Dec, confirming date-mapped indexes end to end.
+
+**Clock freshness and battery.** The manifest provider handles `TIME_SET`,
+`TIMEZONE_CHANGED`, `DATE_CHANGED`, `LOCALE_CHANGED`, `SCREEN_ON`, resize and
+a custom minute tick. Because `ACTION_SCREEN_ON`/`ACTION_TIME_TICK` are not
+delivered to manifest receivers, `WidgetClockTicker` also registers a dynamic
+receiver while the app process is alive for exact `ACTION_TIME_TICK` updates
+only when `PowerManager.isInteractive()` is true, plus screen on/off. A single
+one-shot, non-wakeup `AlarmManager.RTC` alarm at the next minute boundary is
+kept as a fallback if the process was killed: it never wakes a sleeping device
+and fires on the next wake (for example screen on). A minute tick while the
+screen is off performs no widget redraw or I/O and only reschedules the next
+non-wakeup check. Battery impact is therefore zero minute wakeups and no work
+while the screen is off; with the screen on, the widget renders one local
+cached-snapshot bitmap per minute and no network requests.
+`BitweatherApplication` also redraws widgets when the app process starts or
+its configuration changes (for example an app-specific locale), closing the
+gap for configuration-only changes.
+
+**Verification.** Unit and Robolectric tests cover nearest-neighbour scaling,
+exact-size bitmap pixels with no antialiasing and exact icon block copying,
+zero clipping and no overlaps at 4x2/5x2/5x3 across all text sizes and both
+locales, Compact/Standard/Large scales, German/English strings and labels,
+Breezy index mapping and intents, clock ticker scheduling, widget settings UI
+and the unchanged provider contract. Emulator verification used the
+`upbox-nogms` AVD (Android 16 / API 36, 1080x2400, 420 dpi, Wobblechair debug
+launcher, installed Breezy Weather) with screenshots and rendered bitmap crops
+saved only under the ignored `out/` directory: full-size placement, crisp
+textures, 24 px Standard detail row, Large scaling, detail row off, stale
+`veraltet` marker, German and English UI/widget, clock/date/place/forecast
+taps, Breezy date-mapped forecast opening, minute updates, time/timezone
+broadcasts, screen-off catch-up and live resizing (4x2 1003x491 and 4x3
+1003x753, about 3.0 MB ARGB, both updating without RemoteViews IPC errors)
+were checked. Real-device Fairphone 6 verification remains manual.
