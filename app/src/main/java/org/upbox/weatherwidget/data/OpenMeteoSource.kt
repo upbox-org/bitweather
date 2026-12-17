@@ -22,7 +22,7 @@ class OpenMeteoSource(
 
         val request = Request.Builder()
             .url(buildUrl(target.lat, target.lon))
-            .header("User-Agent", "bitweather/0.4 (Android)")
+            .header("User-Agent", "bitweather/0.5 (Android)")
             .build()
 
         try {
@@ -58,12 +58,20 @@ class OpenMeteoSource(
             return BASE_URL.toHttpUrl().newBuilder()
                 .addQueryParameter("latitude", latitude.toString())
                 .addQueryParameter("longitude", longitude.toString())
-                .addQueryParameter("current", "temperature_2m,weather_code,is_day")
+                .addQueryParameter(
+                    "current",
+                    "temperature_2m,weather_code,is_day,apparent_temperature," +
+                        "relative_humidity_2m,wind_speed_10m,wind_direction_10m," +
+                        "pressure_msl,uv_index",
+                )
                 .addQueryParameter(
                     "daily",
                     "temperature_2m_max,temperature_2m_min,weather_code",
                 )
+                .addQueryParameter("hourly", "precipitation,precipitation_probability")
+                .addQueryParameter("wind_speed_unit", "kmh")
                 .addQueryParameter("timezone", "auto")
+                .addQueryParameter("timeformat", "unixtime")
                 .addQueryParameter("forecast_days", FORECAST_DAYS.toString())
                 .build()
         }

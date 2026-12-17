@@ -23,17 +23,40 @@ data class BreezyWeatherDto(
 data class BreezyCurrentDto(
     val weatherCode: String? = null,
     val temperature: BreezyTemperatureDto? = null,
+    val wind: BreezyWindDto? = null,
+    val uV: BreezyUnitDto? = null,
+    val relativeHumidity: BreezyUnitDto? = null,
+    val pressure: BreezyUnitDto? = null,
 )
 
 @Serializable
 data class BreezyTemperatureDto(
     val temperature: BreezyUnitDto? = null,
+    val sourceFeelsLike: BreezyUnitDto? = null,
+    val computedApparent: BreezyUnitDto? = null,
 )
 
 @Serializable
 data class BreezyUnitDto(
     val value: Double? = null,
     val unit: String? = null,
+)
+
+@Serializable
+data class BreezyWindDto(
+    val degree: Double? = null,
+    val speed: BreezyUnitDto? = null,
+    val gusts: BreezyUnitDto? = null,
+)
+
+@Serializable
+data class BreezyPrecipitationDto(
+    val total: BreezyUnitDto? = null,
+)
+
+@Serializable
+data class BreezyPrecipitationProbabilityDto(
+    val total: BreezyUnitDto? = null,
 )
 
 @Serializable
@@ -54,6 +77,8 @@ data class BreezyHourlyDto(
     val date: Long,
     val isDaylight: Boolean = true,
     val weatherCode: String? = null,
+    val precipitation: BreezyPrecipitationDto? = null,
+    val precipitationProbability: BreezyPrecipitationProbabilityDto? = null,
 )
 
 object BreezyParser {
@@ -121,17 +146,98 @@ object BreezyParser {
 
         val updatedAt = dto.refreshTime?.takeIf { it > 0 } ?: nowMillis
 
+        val feelsLikeUnit = currentDto.temperature?.sourceFeelsLike
+            ?.takeIf { it.value != null }
+            ?: currentDto.temperature?.computedApparent?.takeIf { it.value != null }
+        val feelsLikeC = feelsLikeUnit?.let { toCelsius(it.value!!, it.unit) }
+        val humidity = percentValue(currentDto.relativeHumidity)
+        val windSpeedKmh = speedToKmh(currentDto.wind?.speed)
+        val windDirDeg = currentDto.wind?.degree
+            ?.takeIf { it in 0.0..360.0 }
+            ?.let { ((it % 360.0) + 360.0) % 360.0 }
+        val pressureHpa = pressureToHpa(currentDto.pressure)
+        val uv = currentDto.uV?.let { unit ->
+            val value = unit.value ?: return@let null
+            val id = unit.unit?.trim()?.lowercase()
+            if (id == null || id == "uvi") value else null
+        }
+
+        val hourly = dto.hourly.orEmpty()
+        val slots = hourly.map { hour ->
+            HourlyPrecipitation(
+                timeMillis = hour.date,
+                precipitationMm = precipitationToMm(hour.precipitation?.total),
+                probabilityPercent = percentValue(hour.precipitationProbability?.total),
+            )
+        }
+        val precip = if (slots.any { it.precipitationMm != null }) {
+            precipitationWindow(slots, nowMillis, zone)
+        } else {
+            null
+        }
+
         return WeatherSnapshot(
             place = place,
             current = Current(
                 tempC = currentTempC,
                 condition = BreezyMapping.condition(currentDto.weatherCode),
                 isDay = isDay,
+                feelsLikeC = feelsLikeC,
+                humidity = humidity,
+                windSpeedKmh = windSpeedKmh,
+                windDirDeg = windDirDeg,
+                pressureHpa = pressureHpa,
+                uv = uv,
             ),
             daily = daily,
             updatedAt = updatedAt,
             source = WeatherSource.BREEZY,
+            precip = precip,
         )
+    }
+
+    private fun percentValue(unit: BreezyUnitDto?): Double? {
+        val value = unit?.value ?: return null
+        val id = unit.unit?.trim()?.lowercase()
+        return if (id == null || id == "percent" || id == "%") value else null
+    }
+
+    private fun speedToKmh(unit: BreezyUnitDto?): Double? {
+        val value = unit?.value ?: return null
+        return when (unit.unit?.trim()?.lowercase()) {
+            "kph", "kmh", "km/h" -> value
+            "mps" -> value * 3.6
+            "mph" -> value * 1.609344
+            "kn" -> value * 1.852
+            "ftps" -> value * 1.09728
+            "cmps" -> value * 0.036
+            else -> null
+        }
+    }
+
+    private fun pressureToHpa(unit: BreezyUnitDto?): Double? {
+        val value = unit?.value ?: return null
+        return when (unit.unit?.trim()?.lowercase()) {
+            "hpa", "mb" -> value
+            "pa" -> value / 100.0
+            "kpa" -> value * 10.0
+            "mmhg" -> value * 1.333223684
+            "inhg" -> value * 33.8638866667
+            "atm" -> value * 1013.25
+            "kgfpsqcm" -> value * 980.665
+            else -> null
+        }
+    }
+
+    private fun precipitationToMm(unit: BreezyUnitDto?): Double? {
+        val value = unit?.value ?: return null
+        return when (unit.unit?.trim()?.lowercase()) {
+            "mm", "lpsqm" -> value
+            "cm" -> value * 10.0
+            "in" -> value * 25.4
+            "microm" -> value / 1000.0
+            else -> null
+        }
     }
 
     private fun toCelsius(value: Double, unit: String?): Double {

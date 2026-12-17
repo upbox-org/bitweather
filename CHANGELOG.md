@@ -5,6 +5,35 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-17
+
+### Added
+
+- Additive contract v1 snapshot keys in `snapshot.current`: `feelsLike`
+  (converted to the selected temperature unit), `humidity` (percent),
+  `windSpeed` (always km/h), `windDir` (degrees the wind comes FROM),
+  `pressure` (hPa at sea level) and `uv` (index). Values missing from the
+  source are omitted, never `0`.
+- Additive `snapshot.precip` object with `probMax` (omitted if unknown),
+  `startsAt`, `endsAt` and `ongoing` for the next 12 hours in the place's time
+  zone; an hour is wet at `>= 0.1 mm` precipitation. Implemented as one pure
+  function (`PrecipitationWindow.kt`) with table tests including hour
+  boundaries, missing probability, ongoing runs and the 2026-03-29
+  `Europe/Berlin` DST transition.
+- Open-Meteo now requests `apparent_temperature`, `relative_humidity_2m`,
+  `wind_speed_10m`, `wind_direction_10m`, `pressure_msl`, `uv_index`
+  (`wind_speed_unit=kmh`), hourly `precipitation` and
+  `precipitation_probability`; Breezy maps the fields its provider exposes
+  (`sourceFeelsLike`/`computedApparent`, humidity, wind, pressure, UV and
+  hourly precipitation/probability) and omits the rest.
+- Settings/debug screen shows the new current values and precipitation window.
+- `docs/PROVIDER.md` section "Additive changes" with every new key, unit,
+  meaning and omission rule.
+
+### Changed
+
+- App version `0.5.0` (`versionCode = 5`).
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

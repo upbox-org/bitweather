@@ -20,9 +20,17 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.upbox.weatherwidget.data.Condition
+import org.upbox.weatherwidget.data.Current
+import org.upbox.weatherwidget.data.Daily
+import org.upbox.weatherwidget.data.FileWeatherCache
+import org.upbox.weatherwidget.data.Place
+import org.upbox.weatherwidget.data.PrecipWindow
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.TemperatureUnit
+import org.upbox.weatherwidget.data.WeatherSnapshot
+import org.upbox.weatherwidget.data.WeatherSource
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -55,6 +63,7 @@ class ConfigActivityTest {
         val activity = controller.get()
         assertNotNull(activity.findViewById<TextView>(R.id.active_source))
         assertNotNull(activity.findViewById<TextView>(R.id.updated_at))
+        assertNotNull(activity.findViewById<TextView>(R.id.current_details))
         assertNotNull(activity.findViewById<TextView>(R.id.last_error))
         assertNotNull(activity.findViewById<TextView>(R.id.raw_values))
         assertNotNull(activity.findViewById<Button>(R.id.refresh_now_button))
@@ -85,6 +94,54 @@ class ConfigActivityTest {
         assertEquals(11.5756, settings.manualLon, 0.0001)
         assertEquals(null, settings.manualAdminArea)
         assertEquals(null, settings.manualCountry)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `debug screen shows extra current values and precipitation window`() {
+        val daily = (15..19).map { day ->
+            Daily("2026-12-$day", 6.0, -1.0, Condition.CLOUDY)
+        }
+        FileWeatherCache.forContext(context).write(
+            WeatherSnapshot(
+                place = Place("Berlin", 52.52, 13.41),
+                current = Current(
+                    tempC = 4.2,
+                    condition = Condition.RAIN,
+                    isDay = false,
+                    feelsLikeC = 0.9,
+                    humidity = 89.0,
+                    windSpeedKmh = 10.8,
+                    windDirDeg = 195.0,
+                    pressureHpa = 1015.4,
+                    uv = 0.0,
+                ),
+                daily = daily,
+                updatedAt = 1_800_000_000_000L,
+                source = WeatherSource.OPEN_METEO,
+                precip = PrecipWindow(
+                    probMax = 60,
+                    startsAt = "2026-12-17T15:00:00+01:00",
+                    endsAt = "2026-12-17T17:00:00+01:00",
+                    ongoing = false,
+                ),
+            ),
+        )
+
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val details = activity.findViewById<TextView>(R.id.current_details).text.toString()
+        assertTrue(details.contains("feelsLike=0.9"))
+        assertTrue(details.contains("humidity=89.0"))
+        assertTrue(details.contains("windSpeed=10.8"))
+        assertTrue(details.contains("windDir=195.0"))
+        assertTrue(details.contains("pressure=1015.4"))
+        assertTrue(details.contains("uv=0.0"))
+        assertTrue(details.contains("probMax=60"))
+        assertTrue(details.contains("ongoing=false"))
+        val raw = activity.findViewById<TextView>(R.id.raw_values).text.toString()
+        assertTrue(raw.contains("feelsLikeC"))
+        assertTrue(raw.contains("precip"))
         controller.pause().stop().destroy()
     }
 

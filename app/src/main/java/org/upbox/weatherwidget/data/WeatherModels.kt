@@ -56,6 +56,18 @@ data class Current(
     val tempC: Double,
     val condition: Condition,
     val isDay: Boolean,
+    /** Apparent temperature ("feels like") in Celsius; omitted when unknown. */
+    val feelsLikeC: Double? = null,
+    /** Relative humidity in percent (0..100). */
+    val humidity: Double? = null,
+    /** Wind speed in km/h. */
+    val windSpeedKmh: Double? = null,
+    /** Direction the wind comes FROM, in degrees (0..360). */
+    val windDirDeg: Double? = null,
+    /** Sea-level pressure in hPa. */
+    val pressureHpa: Double? = null,
+    /** UV index. */
+    val uv: Double? = null,
 )
 
 @Serializable
@@ -79,4 +91,6 @@ data class WeatherSnapshot(
     val daily: List<Daily>,
     val updatedAt: Long,
     val source: WeatherSource,
+    /** Next-12-hour precipitation window; omitted/absent when the source has no hourly precipitation. */
+    val precip: PrecipWindow? = null,
 )

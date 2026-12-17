@@ -8,7 +8,9 @@ import androidx.work.Data
 import androidx.work.WorkerParameters
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -169,6 +171,133 @@ class WeatherDataProviderTest {
             val font = root.getValue("font").jsonObject
             assertEquals(setOf("nativePx"), font.keys)
             assertEquals(8, font.getValue("nativePx").jsonPrimitive.int)
+        }
+    }
+
+    @Test
+    fun `snapshot JSON serializes additive current keys and precipitation window`() {
+        grantPermission()
+        val base = snapshot(updatedAt = 1_800_000_000_000L)
+        val rich = base.copy(
+            current = Current(
+                tempC = 4.2,
+                condition = Condition.RAIN,
+                isDay = true,
+                feelsLikeC = 1.0,
+                humidity = 78.4,
+                windSpeedKmh = 18.04,
+                windDirDeg = 270.0,
+                pressureHpa = 1005.56,
+                uv = 2.54,
+            ),
+            precip = PrecipWindow(
+                probMax = 60,
+                startsAt = "2026-12-17T15:00:00+01:00",
+                endsAt = "2026-12-17T17:00:00+01:00",
+                ongoing = false,
+            ),
+        )
+        FileWeatherCache.forContext(context).write(rich)
+        SharedPrefsWeatherSettings(context).temperatureUnit = TemperatureUnit.FAHRENHEIT
+
+        val cursor = context.contentResolver.query(
+            WeatherDataContract.SNAPSHOT_URI,
+            null,
+            null,
+            null,
+            null,
+        )!!
+        cursor.use {
+            assertTrue(it.moveToFirst())
+            val root = Json.parseToJsonElement(
+                it.getString(it.getColumnIndexOrThrow("json")),
+            ).jsonObject
+            assertEquals(
+                setOf(
+                    "version",
+                    "place",
+                    "updatedAt",
+                    "stale",
+                    "source",
+                    "unit",
+                    "current",
+                    "precip",
+                    "daily",
+                    "font",
+                ),
+                root.keys,
+            )
+            val current = root.getValue("current").jsonObject
+            assertEquals(
+                setOf(
+                    "temp",
+                    "condition",
+                    "isDay",
+                    "feelsLike",
+                    "humidity",
+                    "windSpeed",
+                    "windDir",
+                    "pressure",
+                    "uv",
+                ),
+                current.keys,
+            )
+            assertEquals("F", root.getValue("unit").jsonPrimitive.content)
+            assertEquals(34, current.getValue("feelsLike").jsonPrimitive.int)
+            assertEquals(78, current.getValue("humidity").jsonPrimitive.int)
+            assertEquals(18.0, current.getValue("windSpeed").jsonPrimitive.double, 0.0001)
+            assertEquals(270, current.getValue("windDir").jsonPrimitive.int)
+            assertEquals(1005.6, current.getValue("pressure").jsonPrimitive.double, 0.0001)
+            assertEquals(2.5, current.getValue("uv").jsonPrimitive.double, 0.0001)
+
+            val precip = root.getValue("precip").jsonObject
+            assertEquals(setOf("probMax", "startsAt", "endsAt", "ongoing"), precip.keys)
+            assertEquals(60, precip.getValue("probMax").jsonPrimitive.int)
+            assertEquals(
+                "2026-12-17T15:00:00+01:00",
+                precip.getValue("startsAt").jsonPrimitive.content,
+            )
+            assertEquals(
+                "2026-12-17T17:00:00+01:00",
+                precip.getValue("endsAt").jsonPrimitive.content,
+            )
+            assertFalse(precip.getValue("ongoing").jsonPrimitive.boolean)
+        }
+    }
+
+    @Test
+    fun `precip omits probMax when unknown and keeps null startsAt endsAt`() {
+        grantPermission()
+        val base = snapshot(updatedAt = 1_800_000_000_000L)
+        FileWeatherCache.forContext(context).write(
+            base.copy(
+                precip = PrecipWindow(
+                    probMax = null,
+                    startsAt = null,
+                    endsAt = null,
+                    ongoing = false,
+                ),
+            ),
+        )
+        SharedPrefsWeatherSettings(context).temperatureUnit = TemperatureUnit.CELSIUS
+
+        val cursor = context.contentResolver.query(
+            WeatherDataContract.SNAPSHOT_URI,
+            null,
+            null,
+            null,
+            null,
+        )!!
+        cursor.use {
+            assertTrue(it.moveToFirst())
+            val root = Json.parseToJsonElement(
+                it.getString(it.getColumnIndexOrThrow("json")),
+            ).jsonObject
+            val precip = root.getValue("precip").jsonObject
+            assertEquals(setOf("startsAt", "endsAt", "ongoing"), precip.keys)
+            assertTrue(precip.getValue("startsAt") is JsonNull)
+            assertTrue(precip.getValue("endsAt") is JsonNull)
+            assertFalse(precip.getValue("ongoing").jsonPrimitive.boolean)
         }
     }
 

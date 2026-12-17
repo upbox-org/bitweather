@@ -34,6 +34,28 @@ class WeatherCacheTest {
     }
 
     @Test
+    fun `legacy cached snapshot without additive fields still loads`() {
+        val dir = Files.createTempDirectory("bitweather-cache-test").toFile()
+        val file = File(dir, "weather_cache.json")
+        file.writeText(
+            """
+            {"place":{"name":"Berlin","lat":52.52,"lon":13.41},"current":{"tempC":2.9,"condition":"RAIN","isDay":false},"daily":[{"date":"2026-12-15","maxC":10.0,"minC":1.0,"condition":"CLOUDY"},{"date":"2026-12-16","maxC":9.0,"minC":2.0,"condition":"CLOUDY"},{"date":"2026-12-17","maxC":8.0,"minC":3.0,"condition":"CLOUDY"},{"date":"2026-12-18","maxC":7.0,"minC":4.0,"condition":"CLOUDY"},{"date":"2026-12-19","maxC":6.0,"minC":5.0,"condition":"CLOUDY"}],"updatedAt":1800000000000,"source":"OPEN_METEO"}
+            """.trimIndent(),
+        )
+        val cache = FileWeatherCache(file)
+        val loaded = cache.read()!!
+        assertEquals(2.9, loaded.current.tempC, 0.0001)
+        assertNull(loaded.current.feelsLikeC)
+        assertNull(loaded.current.humidity)
+        assertNull(loaded.current.windSpeedKmh)
+        assertNull(loaded.current.windDirDeg)
+        assertNull(loaded.current.pressureHpa)
+        assertNull(loaded.current.uv)
+        assertNull(loaded.precip)
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun `corrupt cache file is ignored`() {
         val dir = Files.createTempDirectory("bitweather-cache-test").toFile()
         val file = File(dir, "weather_cache.json")
