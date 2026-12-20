@@ -235,6 +235,94 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             notifyChanged()
         }
 
+    var widgetClockRowEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WIDGET_CLOCK_ROW_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_WIDGET_CLOCK_ROW_ENABLED, value).apply()
+            notifyChanged()
+        }
+
+    var widgetDateRowEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WIDGET_DATE_ROW_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_WIDGET_DATE_ROW_ENABLED, value).apply()
+            notifyChanged()
+        }
+
+    var widgetForecastRowEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WIDGET_FORECAST_ROW_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_WIDGET_FORECAST_ROW_ENABLED, value).apply()
+            notifyChanged()
+        }
+
+    var widgetForecastDays: Int
+        get() = WidgetForecastLength.normalize(
+            prefs.getInt(KEY_WIDGET_FORECAST_DAYS, WidgetForecastLength.DEFAULT),
+        )
+        set(value) {
+            prefs.edit()
+                .putInt(KEY_WIDGET_FORECAST_DAYS, WidgetForecastLength.normalize(value))
+                .apply()
+            notifyChanged()
+        }
+
+    var widgetDateFormat: WidgetDateFormat
+        get() = WidgetDateFormat.fromKey(prefs.getString(KEY_WIDGET_DATE_FORMAT, null))
+            ?: WidgetDateFormat.WEEKDAY_DAY_MONTH
+        set(value) {
+            prefs.edit().putString(KEY_WIDGET_DATE_FORMAT, value.key).apply()
+            notifyChanged()
+        }
+
+    var widgetTimeFormat: WidgetTimeFormat
+        get() = WidgetTimeFormat.fromKey(prefs.getString(KEY_WIDGET_TIME_FORMAT, null))
+            ?: WidgetTimeFormat.SYSTEM
+        set(value) {
+            prefs.edit().putString(KEY_WIDGET_TIME_FORMAT, value.key).apply()
+            notifyChanged()
+        }
+
+    var widgetPressureUnit: PressureUnit
+        get() = PressureUnit.fromKey(prefs.getString(KEY_WIDGET_PRESSURE_UNIT, null))
+            ?: PressureUnit.HPA
+        set(value) {
+            prefs.edit().putString(KEY_WIDGET_PRESSURE_UNIT, value.key).apply()
+            notifyChanged()
+        }
+
+    /** Flattened ComponentName of the chosen clock tap app, or null for the system default. */
+    var widgetClockTapTarget: String?
+        get() = prefs.getString(KEY_WIDGET_CLOCK_TAP_TARGET, null)
+            ?.trim()?.takeIf { it.isNotEmpty() }
+        set(value) {
+            val editor = prefs.edit()
+            val normalized = value?.trim()?.takeIf { it.isNotEmpty() }
+            if (normalized == null) {
+                editor.remove(KEY_WIDGET_CLOCK_TAP_TARGET)
+            } else {
+                editor.putString(KEY_WIDGET_CLOCK_TAP_TARGET, normalized)
+            }
+            editor.apply()
+            notifyChanged()
+        }
+
+    /** Flattened ComponentName of the chosen date tap app, or null for the system default. */
+    var widgetDateTapTarget: String?
+        get() = prefs.getString(KEY_WIDGET_DATE_TAP_TARGET, null)
+            ?.trim()?.takeIf { it.isNotEmpty() }
+        set(value) {
+            val editor = prefs.edit()
+            val normalized = value?.trim()?.takeIf { it.isNotEmpty() }
+            if (normalized == null) {
+                editor.remove(KEY_WIDGET_DATE_TAP_TARGET)
+            } else {
+                editor.putString(KEY_WIDGET_DATE_TAP_TARGET, normalized)
+            }
+            editor.apply()
+            notifyChanged()
+        }
+
     fun widgetDisplaySettings(): WidgetDisplaySettings = WidgetDisplaySettings.fromStored(
         detailEnabled = widgetDetailEnabled,
         slotKeys = List(WidgetDisplaySettings.SLOT_COUNT) { index ->
@@ -245,7 +333,27 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         textColor = widgetTextColor,
         iconColorKey = prefs.getString(KEY_WIDGET_ICON_COLOR, null),
         outlineModeKey = prefs.getString(KEY_WIDGET_OUTLINE, null),
+        clockRowEnabled = widgetClockRowEnabled,
+        dateRowEnabled = widgetDateRowEnabled,
+        forecastRowEnabled = widgetForecastRowEnabled,
+        forecastDays = widgetForecastDays,
+        dateFormatKey = prefs.getString(KEY_WIDGET_DATE_FORMAT, null),
+        timeFormatKey = prefs.getString(KEY_WIDGET_TIME_FORMAT, null),
+        pressureUnitKey = prefs.getString(KEY_WIDGET_PRESSURE_UNIT, null),
+        clockTapTarget = widgetClockTapTarget,
+        dateTapTarget = widgetDateTapTarget,
     )
+
+    /** Restores every widget display preference to its default without touching data settings. */
+    fun resetWidgetDisplaySettings() {
+        val editor = prefs.edit()
+        WIDGET_DISPLAY_KEYS.forEach(editor::remove)
+        repeat(WidgetDisplaySettings.SLOT_COUNT) { index ->
+            editor.remove(widgetSlotKey(index))
+        }
+        editor.apply()
+        notifyChanged()
+    }
 
     private fun widgetSlotKey(index: Int): String = "${KEY_WIDGET_SLOT_PREFIX}${index + 1}"
 
@@ -283,5 +391,32 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         private const val KEY_WIDGET_TEXT_COLOR = "widget_text_color"
         private const val KEY_WIDGET_ICON_COLOR = "widget_icon_color"
         private const val KEY_WIDGET_OUTLINE = "widget_outline"
+        private const val KEY_WIDGET_CLOCK_ROW_ENABLED = "widget_clock_row_enabled"
+        private const val KEY_WIDGET_DATE_ROW_ENABLED = "widget_date_row_enabled"
+        private const val KEY_WIDGET_FORECAST_ROW_ENABLED = "widget_forecast_row_enabled"
+        private const val KEY_WIDGET_FORECAST_DAYS = "widget_forecast_days"
+        private const val KEY_WIDGET_DATE_FORMAT = "widget_date_format"
+        private const val KEY_WIDGET_TIME_FORMAT = "widget_time_format"
+        private const val KEY_WIDGET_PRESSURE_UNIT = "widget_pressure_unit"
+        private const val KEY_WIDGET_CLOCK_TAP_TARGET = "widget_clock_tap_target"
+        private const val KEY_WIDGET_DATE_TAP_TARGET = "widget_date_tap_target"
+
+        private val WIDGET_DISPLAY_KEYS = listOf(
+            KEY_WIDGET_DETAIL_ENABLED,
+            KEY_WIDGET_WIND_UNIT,
+            KEY_WIDGET_TEXT_SIZE,
+            KEY_WIDGET_TEXT_COLOR,
+            KEY_WIDGET_ICON_COLOR,
+            KEY_WIDGET_OUTLINE,
+            KEY_WIDGET_CLOCK_ROW_ENABLED,
+            KEY_WIDGET_DATE_ROW_ENABLED,
+            KEY_WIDGET_FORECAST_ROW_ENABLED,
+            KEY_WIDGET_FORECAST_DAYS,
+            KEY_WIDGET_DATE_FORMAT,
+            KEY_WIDGET_TIME_FORMAT,
+            KEY_WIDGET_PRESSURE_UNIT,
+            KEY_WIDGET_CLOCK_TAP_TARGET,
+            KEY_WIDGET_DATE_TAP_TARGET,
+        )
     }
 }

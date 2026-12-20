@@ -104,6 +104,10 @@ data class WidgetLayoutInput(
     val forecastColumns: List<WidgetForecastColumnInput>,
     val outlineMode: OutlineMode = OutlineMode.SHADOW,
     val metrics: WidgetTextMetrics = MonospaceTextMetrics,
+    val clockRowEnabled: Boolean = true,
+    val dateRowEnabled: Boolean = true,
+    val forecastRowEnabled: Boolean = true,
+    val brandText: String = "bitweather",
 )
 
 data class WidgetDetailSlotPlacement(
@@ -138,13 +142,18 @@ data class WidgetLayoutPlan(
     val forecastColumns: List<WidgetForecastColumnPlacement>,
     val textSize: WidgetTextSize,
     val nativePx: Int,
+    val clockRowVisible: Boolean = true,
+    val dateRowVisible: Boolean = true,
+    val forecastRowVisible: Boolean = true,
+    val brand: WidgetTextPlacement? = null,
 ) {
     val allTextPlacements: List<WidgetTextPlacement>
         get() = buildList {
-            add(clock)
+            if (clock.text.isNotEmpty()) add(clock)
             stale?.let(::add)
-            add(date)
-            add(placeTemp)
+            brand?.let { if (it.text.isNotEmpty()) add(it) }
+            if (date.text.isNotEmpty()) add(date)
+            if (placeTemp.text.isNotEmpty()) add(placeTemp)
             detailSlots.forEach { slot -> slot.text?.let(::add) }
             forecastColumns.forEach { column ->
                 add(column.label)
@@ -217,8 +226,91 @@ object WidgetLayoutPlanner {
         val truncated: Boolean,
     )
 
+    private enum class RowSlot { CLOCK, DATE, DETAIL, FORECAST }
+
     /** One scaled font cell (one font pixel at the current text multiple). */
     fun cellPx(multiple: Int): Int = multiple.coerceAtLeast(1)
+
+    /**
+     * Distributes the usable height over enabled rows. The full four-row layout
+     * keeps the established 31/21/15/33 percentages; whenever any row switch
+     * removes a row (including the detail row), the freed height is
+     * redistributed in whole nativePx font-cell steps.
+     */
+    private fun allocateRowHeights(
+        rows: List<RowSlot>,
+        usableHeight: Int,
+        nativePx: Int,
+        detailEnabled: Boolean,
+    ): Map<RowSlot, Int> {
+        if (rows.isEmpty()) return emptyMap()
+        if (rows == listOf(RowSlot.CLOCK, RowSlot.DATE, RowSlot.DETAIL, RowSlot.FORECAST)) {
+            val row1 = (usableHeight * 31 / 100).coerceAtLeast(1)
+            val row2 = (usableHeight * 21 / 100).coerceAtLeast(1)
+            val detail = (usableHeight * 15 / 100).coerceAtLeast(1)
+            val forecast = (usableHeight - row1 - row2 - detail).coerceAtLeast(1)
+            return mapOf(
+                RowSlot.CLOCK to row1,
+                RowSlot.DATE to row2,
+                RowSlot.DETAIL to detail,
+                RowSlot.FORECAST to forecast,
+            )
+        }
+        val weights = if (detailEnabled) {
+            mapOf(
+                RowSlot.CLOCK to 31,
+                RowSlot.DATE to 21,
+                RowSlot.DETAIL to 15,
+                RowSlot.FORECAST to 33,
+            )
+        } else {
+            mapOf(
+                RowSlot.CLOCK to 34,
+                RowSlot.DATE to 24,
+                RowSlot.FORECAST to 42,
+            )
+        }
+        val totalWeight = rows.sumOf { weights[it] ?: 1 }
+        val totalCells = usableHeight / nativePx
+        val result = LinkedHashMap<RowSlot, Int>()
+        if (totalCells >= rows.size) {
+            val remaining = totalCells - rows.size
+            val extra = IntArray(rows.size)
+            val remainder = IntArray(rows.size)
+            for (index in rows.indices) {
+                val weight = weights[rows[index]] ?: 1
+                val numerator = weight * remaining
+                extra[index] = numerator / totalWeight
+                remainder[index] = numerator % totalWeight
+            }
+            var leftover = totalCells - rows.size - extra.sum()
+            val order = rows.indices.sortedWith(
+                compareByDescending<Int> { remainder[it] }.thenBy { it },
+            )
+            var next = 0
+            while (leftover > 0) {
+                extra[order[next % order.size]]++
+                leftover--
+                next++
+            }
+            rows.forEachIndexed { index, slot ->
+                result[slot] = (1 + extra[index]) * nativePx
+            }
+        } else {
+            var used = 0
+            rows.forEachIndexed { index, slot ->
+                val weight = weights[slot] ?: 1
+                val height = if (index == rows.lastIndex) {
+                    (usableHeight - used).coerceAtLeast(1)
+                } else {
+                    max(1, usableHeight * weight / totalWeight)
+                }
+                result[slot] = height
+                used += height
+            }
+        }
+        return result
+    }
 
     private fun decoration(outlineMode: OutlineMode, cell: Int): Decoration = when (outlineMode) {
         OutlineMode.OFF -> Decoration(0, 0, 0, 0)
@@ -269,6 +361,19 @@ object WidgetLayoutPlanner {
         originOffsetX = 0,
         baselineOffset = 0,
         truncated = false,
+    )
+
+    private fun emptyPlacement(nativePx: Int): WidgetTextPlacement = WidgetTextPlacement(
+        text = "",
+        x = 0,
+        top = 0,
+        width = 0,
+        height = 0,
+        textPx = nativePx,
+        multiple = 1,
+        baseline = 0,
+        truncated = false,
+        originX = 0,
     )
 
     private fun ellipsize(text: String, maxChars: Int): String {
@@ -359,106 +464,217 @@ object WidgetLayoutPlanner {
         val contentBottom = height - padY
         val contentHeight = (contentBottom - contentTop).coerceAtLeast(1)
 
-        val rowCount = if (input.detailEnabled) 4 else 3
-        val usableHeight = (contentHeight - rowGap * (rowCount - 1)).coerceAtLeast(rowCount)
-        val row1H: Int
-        val row2H: Int
-        val detailH: Int
-        val forecastH: Int
-        if (input.detailEnabled) {
-            row1H = (usableHeight * 31 / 100).coerceAtLeast(1)
-            row2H = (usableHeight * 21 / 100).coerceAtLeast(1)
-            detailH = (usableHeight * 15 / 100).coerceAtLeast(1)
-            forecastH = (usableHeight - row1H - row2H - detailH).coerceAtLeast(1)
-        } else {
-            row1H = (usableHeight * 34 / 100).coerceAtLeast(1)
-            row2H = (usableHeight * 24 / 100).coerceAtLeast(1)
-            detailH = 0
-            forecastH = (usableHeight - row1H - row2H).coerceAtLeast(1)
+        val clockRow = input.clockRowEnabled
+        val dateRow = input.dateRowEnabled
+        val detailRowEnabled = input.detailEnabled
+        val forecastRowEnabled = input.forecastRowEnabled
+        val enabledRowCount = listOf(clockRow, dateRow, detailRowEnabled, forecastRowEnabled)
+            .count { it }
+
+        if (enabledRowCount == 0) {
+            val contentRect = RectI(contentLeft, contentTop, contentRight, contentBottom)
+            var stalePlacement: WidgetTextPlacement? = null
+            val staleRaw = input.staleText.orEmpty()
+            if (staleRaw.isNotEmpty()) {
+                val fittedStale = fitText(
+                    rawText = staleRaw,
+                    preferredMultiple = preferences.stale,
+                    maxWidth = max(1, contentWidth * 35 / 100),
+                    maxHeight = contentHeight,
+                    nativePx = nativePx,
+                    outlineMode = outlineMode,
+                    metrics = metrics,
+                )
+                if (fittedStale != null) {
+                    stalePlacement = placeFitted(
+                        fittedStale,
+                        contentRight - fittedStale.width,
+                        contentTop,
+                        contentHeight,
+                    )
+                }
+            }
+            val brandMaxWidth = if (stalePlacement != null) {
+                (stalePlacement.bounds.left - cellGap - contentLeft).coerceAtLeast(1)
+            } else {
+                contentWidth
+            }
+            val fittedBrand = fitText(
+                rawText = input.brandText,
+                preferredMultiple = preferences.row2,
+                maxWidth = brandMaxWidth,
+                maxHeight = contentHeight,
+                nativePx = nativePx,
+                outlineMode = outlineMode,
+                metrics = metrics,
+            ) ?: emptyFitted(nativePx)
+            val brand = placeFitted(fittedBrand, contentLeft, contentTop, contentHeight)
+            val empty = emptyPlacement(nativePx)
+            return WidgetLayoutPlan(
+                widthPx = width,
+                heightPx = height,
+                row1 = contentRect,
+                row2 = RectI(0, 0, 0, 0),
+                detailRow = null,
+                forecastRow = RectI(0, 0, 0, 0),
+                clock = empty,
+                stale = stalePlacement,
+                currentIcon = null,
+                date = empty,
+                placeTemp = empty,
+                detailSlots = emptyList(),
+                detailVisibleSlots = 0,
+                forecastColumns = emptyList(),
+                textSize = input.textSize,
+                nativePx = nativePx,
+                clockRowVisible = false,
+                dateRowVisible = false,
+                forecastRowVisible = false,
+                brand = brand,
+            )
         }
 
-        val row1Top = contentTop
-        val row2Top = row1Top + row1H + rowGap
-        val detailTop = row2Top + row2H + rowGap
-        val forecastTop = if (input.detailEnabled) detailTop + detailH + rowGap else detailTop
-        val row1 = RectI(contentLeft, row1Top, contentRight, row1Top + row1H)
-        val row2 = RectI(contentLeft, row2Top, contentRight, row2Top + row2H)
-        val detailRow = if (input.detailEnabled) {
-            RectI(contentLeft, detailTop, contentRight, detailTop + detailH)
-        } else {
-            null
+        val enabledRows = buildList {
+            if (clockRow) add(RowSlot.CLOCK)
+            if (dateRow) add(RowSlot.DATE)
+            if (detailRowEnabled) add(RowSlot.DETAIL)
+            if (forecastRowEnabled) add(RowSlot.FORECAST)
         }
-        val forecastRow = RectI(contentLeft, forecastTop, contentRight, forecastTop + forecastH)
+        val usableHeight = (contentHeight - rowGap * (enabledRows.size - 1))
+            .coerceAtLeast(enabledRows.size)
+        val rowHeights = allocateRowHeights(
+            rows = enabledRows,
+            usableHeight = usableHeight,
+            nativePx = nativePx,
+            detailEnabled = detailRowEnabled,
+        )
+        val rowRects = HashMap<RowSlot, RectI>()
+        var nextTop = contentTop
+        for (slot in enabledRows) {
+            val height = rowHeights.getValue(slot)
+            rowRects[slot] = RectI(contentLeft, nextTop, contentRight, nextTop + height)
+            nextTop += height + rowGap
+        }
+        val row1Top = rowRects[RowSlot.CLOCK]?.top ?: 0
+        val row1H = rowRects[RowSlot.CLOCK]?.height ?: 0
+        val row2Top = rowRects[RowSlot.DATE]?.top ?: 0
+        val row2H = rowRects[RowSlot.DATE]?.height ?: 0
+        val detailTop = rowRects[RowSlot.DETAIL]?.top ?: 0
+        val detailH = rowRects[RowSlot.DETAIL]?.height ?: 0
+        val forecastTop = rowRects[RowSlot.FORECAST]?.top ?: 0
+        val forecastH = rowRects[RowSlot.FORECAST]?.height ?: 0
+        val row1 = rowRects[RowSlot.CLOCK] ?: RectI(0, 0, 0, 0)
+        val row2 = rowRects[RowSlot.DATE] ?: RectI(0, 0, 0, 0)
+        val detailRow = rowRects[RowSlot.DETAIL]
+        val forecastRow = rowRects[RowSlot.FORECAST] ?: RectI(0, 0, 0, 0)
 
         // Row 1: clock left, optional stale marker, current icon right.
-        val currentIconScale = minOf(
-            MAX_CURRENT_ICON_SCALE,
-            (row1H / CURRENT_ICON_SIZE),
-            (contentWidth / 5 / CURRENT_ICON_SIZE),
-        ).let { if (it < 1) 1 else it }
-        val currentIconSize = CURRENT_ICON_SIZE * currentIconScale
-        val currentIconX = (contentRight - currentIconSize).coerceAtLeast(contentLeft)
-        val currentIconY = row1Top + (row1H - currentIconSize) / 2
-        val currentIcon = WidgetIconPlacement(
-            key = null,
-            x = currentIconX,
-            y = currentIconY,
-            size = currentIconSize,
-            scale = currentIconScale,
-        )
-        val leftOfIcon = currentIconX - cellGap
-        val row1AvailableWidth = (leftOfIcon - contentLeft).coerceAtLeast(1)
-
+        var currentIconPlacement: WidgetIconPlacement? = null
         var stalePlacement: WidgetTextPlacement? = null
-        val staleRaw = input.staleText.orEmpty()
-        val staleMaxWidth = if (staleRaw.isEmpty()) {
-            0
-        } else {
-            max(1, row1AvailableWidth * 35 / 100)
-        }
-        if (staleRaw.isNotEmpty()) {
-            val fittedStale = fitText(
-                rawText = staleRaw,
-                preferredMultiple = preferences.stale,
-                maxWidth = staleMaxWidth,
+        var clockPlacement: WidgetTextPlacement = emptyPlacement(nativePx)
+        if (clockRow) {
+            val currentIconScale = minOf(
+                MAX_CURRENT_ICON_SCALE,
+                (row1H / CURRENT_ICON_SIZE),
+                (contentWidth / 5 / CURRENT_ICON_SIZE),
+            ).let { if (it < 1) 1 else it }
+            val currentIconSize = CURRENT_ICON_SIZE * currentIconScale
+            val currentIconX = (contentRight - currentIconSize).coerceAtLeast(contentLeft)
+            val currentIconY = row1Top + (row1H - currentIconSize) / 2
+            currentIconPlacement = WidgetIconPlacement(
+                key = null,
+                x = currentIconX,
+                y = currentIconY,
+                size = currentIconSize,
+                scale = currentIconScale,
+            )
+            val leftOfIcon = currentIconX - cellGap
+            val row1AvailableWidth = (leftOfIcon - contentLeft).coerceAtLeast(1)
+
+            val staleRaw = input.staleText.orEmpty()
+            val staleMaxWidth = if (staleRaw.isEmpty()) {
+                0
+            } else {
+                max(1, row1AvailableWidth * 35 / 100)
+            }
+            if (staleRaw.isNotEmpty()) {
+                val fittedStale = fitText(
+                    rawText = staleRaw,
+                    preferredMultiple = preferences.stale,
+                    maxWidth = staleMaxWidth,
+                    maxHeight = row1H,
+                    nativePx = nativePx,
+                    outlineMode = outlineMode,
+                    metrics = metrics,
+                )
+                if (fittedStale != null) {
+                    val staleX = leftOfIcon - fittedStale.width
+                    stalePlacement = placeFitted(fittedStale, staleX, row1Top, row1H)
+                }
+            }
+            val clockMaxWidth = if (stalePlacement != null) {
+                (stalePlacement.bounds.left - cellGap - contentLeft).coerceAtLeast(1)
+            } else {
+                row1AvailableWidth
+            }
+            val fittedClock = fitText(
+                rawText = input.clockText,
+                preferredMultiple = preferences.clock,
+                maxWidth = clockMaxWidth,
                 maxHeight = row1H,
                 nativePx = nativePx,
                 outlineMode = outlineMode,
                 metrics = metrics,
-            )
-            if (fittedStale != null) {
-                val staleX = leftOfIcon - fittedStale.width
-                stalePlacement = placeFitted(fittedStale, staleX, row1Top, row1H)
-            }
+            ) ?: emptyFitted(nativePx)
+            clockPlacement = placeFitted(fittedClock, contentLeft, row1Top, row1H)
         }
-        val clockMaxWidth = if (stalePlacement != null) {
-            (stalePlacement.bounds.left - cellGap - contentLeft).coerceAtLeast(1)
-        } else {
-            row1AvailableWidth
-        }
-        val fittedClock = fitText(
-            rawText = input.clockText,
-            preferredMultiple = preferences.clock,
-            maxWidth = clockMaxWidth,
-            maxHeight = row1H,
-            nativePx = nativePx,
-            outlineMode = outlineMode,
-            metrics = metrics,
-        ) ?: emptyFitted(nativePx)
-        val clock = placeFitted(fittedClock, contentLeft, row1Top, row1H)
+        val currentIcon = currentIconPlacement
+        val clock = clockPlacement
 
         // Row 2: localized date left, place and current temperature right.
         var datePlacement: WidgetTextPlacement? = null
         var placePlacement: WidgetTextPlacement? = null
-        for (multiple in preferences.row2 downTo 1) {
-            val px = nativePx * multiple
-            val dateBox = measureBox(input.dateText, px, multiple, outlineMode, metrics)
-            val placeBox = measureBox(input.placeTempText, px, multiple, outlineMode, metrics)
-            if (dateBox.width + placeBox.width + cellGap <= contentWidth &&
-                max(dateBox.height, placeBox.height) <= row2H
-            ) {
-                val fittedDate = fitted(input.dateText, px, multiple, dateBox, false)
-                val fittedPlace = fitted(input.placeTempText, px, multiple, placeBox, false)
+        if (dateRow) {
+            for (multiple in preferences.row2 downTo 1) {
+                val px = nativePx * multiple
+                val dateBox = measureBox(input.dateText, px, multiple, outlineMode, metrics)
+                val placeBox = measureBox(input.placeTempText, px, multiple, outlineMode, metrics)
+                if (dateBox.width + placeBox.width + cellGap <= contentWidth &&
+                    max(dateBox.height, placeBox.height) <= row2H
+                ) {
+                    val fittedDate = fitted(input.dateText, px, multiple, dateBox, false)
+                    val fittedPlace = fitted(input.placeTempText, px, multiple, placeBox, false)
+                    datePlacement = placeFitted(fittedDate, contentLeft, row2Top, row2H)
+                    placePlacement = placeFitted(
+                        fittedPlace,
+                        contentRight - fittedPlace.width,
+                        row2Top,
+                        row2H,
+                    )
+                    break
+                }
+            }
+            if (datePlacement == null || placePlacement == null) {
+                val leftShare = ((contentWidth - cellGap) * 55 / 100).coerceAtLeast(1)
+                val rightShare = (contentWidth - cellGap - leftShare).coerceAtLeast(1)
+                val fittedDate = fitText(
+                    input.dateText,
+                    preferredMultiple = 1,
+                    maxWidth = leftShare,
+                    maxHeight = row2H,
+                    nativePx = nativePx,
+                    outlineMode = outlineMode,
+                    metrics = metrics,
+                ) ?: emptyFitted(nativePx)
+                val fittedPlace = fitText(
+                    input.placeTempText,
+                    preferredMultiple = 1,
+                    maxWidth = rightShare,
+                    maxHeight = row2H,
+                    nativePx = nativePx,
+                    outlineMode = outlineMode,
+                    metrics = metrics,
+                ) ?: emptyFitted(nativePx)
                 datePlacement = placeFitted(fittedDate, contentLeft, row2Top, row2H)
                 placePlacement = placeFitted(
                     fittedPlace,
@@ -466,40 +682,10 @@ object WidgetLayoutPlanner {
                     row2Top,
                     row2H,
                 )
-                break
             }
         }
-        if (datePlacement == null || placePlacement == null) {
-            val leftShare = ((contentWidth - cellGap) * 55 / 100).coerceAtLeast(1)
-            val rightShare = (contentWidth - cellGap - leftShare).coerceAtLeast(1)
-            val fittedDate = fitText(
-                input.dateText,
-                preferredMultiple = 1,
-                maxWidth = leftShare,
-                maxHeight = row2H,
-                nativePx = nativePx,
-                outlineMode = outlineMode,
-                metrics = metrics,
-            ) ?: emptyFitted(nativePx)
-            val fittedPlace = fitText(
-                input.placeTempText,
-                preferredMultiple = 1,
-                maxWidth = rightShare,
-                maxHeight = row2H,
-                nativePx = nativePx,
-                outlineMode = outlineMode,
-                metrics = metrics,
-            ) ?: emptyFitted(nativePx)
-            datePlacement = placeFitted(fittedDate, contentLeft, row2Top, row2H)
-            placePlacement = placeFitted(
-                fittedPlace,
-                contentRight - fittedPlace.width,
-                row2Top,
-                row2H,
-            )
-        }
-        val date = datePlacement
-        val placeTemp = placePlacement
+        val date = datePlacement ?: emptyPlacement(nativePx)
+        val placeTemp = placePlacement ?: emptyPlacement(nativePx)
 
         // Detail row: four fixed slots plus an optional fifth when all five fit.
         val detailSlots = ArrayList<WidgetDetailSlotPlacement>(5)
@@ -645,178 +831,185 @@ object WidgetLayoutPlanner {
             }
         }
 
-        // Forecast row: five equal columns with label, integer-scaled icon and high/low.
-        val columns = List(WidgetForecast.COLUMNS) { index ->
-            input.forecastColumns.getOrNull(index)
-                ?: WidgetForecastColumnInput("--", "--", null)
+        // Forecast row: equal columns with label, integer-scaled icon and high/low.
+        val columnCount = if (forecastRowEnabled) {
+            input.forecastColumns.size.coerceIn(1, WidgetForecast.COLUMNS)
+        } else {
+            0
         }
-        val columnBounds = List(WidgetForecast.COLUMNS) { index ->
-            val left = contentLeft + contentWidth * index / WidgetForecast.COLUMNS
-            val right = contentLeft + contentWidth * (index + 1) / WidgetForecast.COLUMNS
-            RectI(left, forecastTop, right, forecastTop + forecastH)
-        }
-        val anyIcon = columns.any { it.iconKey != null }
+        val forecastColumns = ArrayList<WidgetForecastColumnPlacement>(columnCount)
+        if (columnCount > 0) {
+            val columns = List(columnCount) { index ->
+                input.forecastColumns.getOrNull(index)
+                    ?: WidgetForecastColumnInput("--", "--", null)
+            }
+            val columnBounds = List(columnCount) { index ->
+                val left = contentLeft + contentWidth * index / columnCount
+                val right = contentLeft + contentWidth * (index + 1) / columnCount
+                RectI(left, forecastTop, right, forecastTop + forecastH)
+            }
+            val anyIcon = columns.any { it.iconKey != null }
 
-        fun forecastFits(multiple: Int, includeIcon: Boolean): Boolean {
-            val px = nativePx * multiple
-            var maxLineHeight = 0
-            for (index in columns.indices) {
+            fun forecastFits(multiple: Int, includeIcon: Boolean): Boolean {
+                val px = nativePx * multiple
+                var maxLineHeight = 0
+                for (index in columns.indices) {
+                    val bounds = columnBounds[index]
+                    val avail = bounds.width - cellGap
+                    if (avail <= 0) return false
+                    val labelBox = measureBox(columns[index].label, px, multiple, outlineMode, metrics)
+                    val tempBox = measureBox(columns[index].temperature, px, multiple, outlineMode, metrics)
+                    if (labelBox.width > avail || tempBox.width > avail) return false
+                    maxLineHeight = max(maxLineHeight, max(labelBox.height, tempBox.height))
+                }
+                val iconSize = if (anyIcon && includeIcon) FORECAST_ICON_SIZE else 0
+                val totalHeight = if (iconSize > 0) {
+                    maxLineHeight * 2 + innerGap * 2 + iconSize
+                } else {
+                    maxLineHeight * 2 + innerGap
+                }
+                return totalHeight <= forecastH
+            }
+
+            var forecastMultiple = 1
+            var forecastIncludeIcon = false
+            var forecastFound = false
+            if (anyIcon) {
+                for (multiple in preferences.forecast downTo 1) {
+                    if (forecastFits(multiple, includeIcon = true)) {
+                        forecastMultiple = multiple
+                        forecastIncludeIcon = true
+                        forecastFound = true
+                        break
+                    }
+                }
+            }
+            if (!forecastFound) {
+                for (multiple in preferences.forecast downTo 1) {
+                    if (forecastFits(multiple, includeIcon = false)) {
+                        forecastMultiple = multiple
+                        forecastIncludeIcon = false
+                        forecastFound = true
+                        break
+                    }
+                }
+            }
+            if (!forecastFound) {
+                forecastMultiple = 1
+                forecastIncludeIcon = false
+            }
+            val forecastPx = nativePx * forecastMultiple
+            val minColumnContentWidth = columnBounds.minOfOrNull { it.width - cellGap }?.coerceAtLeast(1) ?: 1
+            var forecastIconScale = 0
+            if (anyIcon && forecastIncludeIcon) {
+                val maxLineHeight = columns.maxOf { column ->
+                    max(
+                        measureBox(column.label, forecastPx, forecastMultiple, outlineMode, metrics).height,
+                        measureBox(column.temperature, forecastPx, forecastMultiple, outlineMode, metrics).height,
+                    )
+                }
+                val availableForIcon = forecastH - maxLineHeight * 2 - innerGap * 2
+                val scale = minOf(
+                    MAX_FORECAST_ICON_SCALE,
+                    availableForIcon / FORECAST_ICON_SIZE,
+                    minColumnContentWidth / FORECAST_ICON_SIZE,
+                )
+                if (scale >= 1) forecastIconScale = scale
+            }
+            val forecastIconSize = FORECAST_ICON_SIZE * forecastIconScale
+            for (index in 0 until columnCount) {
                 val bounds = columnBounds[index]
-                val avail = bounds.width - cellGap
-                if (avail <= 0) return false
-                val labelBox = measureBox(columns[index].label, px, multiple, outlineMode, metrics)
-                val tempBox = measureBox(columns[index].temperature, px, multiple, outlineMode, metrics)
-                if (labelBox.width > avail || tempBox.width > avail) return false
-                maxLineHeight = max(maxLineHeight, max(labelBox.height, tempBox.height))
-            }
-            val iconSize = if (anyIcon && includeIcon) FORECAST_ICON_SIZE else 0
-            val totalHeight = if (iconSize > 0) {
-                maxLineHeight * 2 + innerGap * 2 + iconSize
-            } else {
-                maxLineHeight * 2 + innerGap
-            }
-            return totalHeight <= forecastH
-        }
-
-        var forecastMultiple = 1
-        var forecastIncludeIcon = false
-        var forecastFound = false
-        if (anyIcon) {
-            for (multiple in preferences.forecast downTo 1) {
-                if (forecastFits(multiple, includeIcon = true)) {
-                    forecastMultiple = multiple
-                    forecastIncludeIcon = true
-                    forecastFound = true
-                    break
+                val column = columns[index]
+                val availWidth = (bounds.width - cellGap).coerceAtLeast(1)
+                var fittedLabel = fitText(
+                    rawText = column.label,
+                    preferredMultiple = forecastMultiple,
+                    maxWidth = availWidth,
+                    maxHeight = forecastH,
+                    nativePx = nativePx,
+                    outlineMode = outlineMode,
+                    metrics = metrics,
+                ) ?: emptyFitted(nativePx)
+                var fittedTemp = fitText(
+                    rawText = column.temperature,
+                    preferredMultiple = forecastMultiple,
+                    maxWidth = availWidth,
+                    maxHeight = forecastH,
+                    nativePx = nativePx,
+                    outlineMode = outlineMode,
+                    metrics = metrics,
+                ) ?: emptyFitted(nativePx)
+                var columnIconSize = forecastIconSize
+                var totalHeight = if (columnIconSize > 0) {
+                    fittedLabel.height + innerGap + columnIconSize + innerGap + fittedTemp.height
+                } else {
+                    fittedLabel.height + innerGap + fittedTemp.height
                 }
-            }
-        }
-        if (!forecastFound) {
-            for (multiple in preferences.forecast downTo 1) {
-                if (forecastFits(multiple, includeIcon = false)) {
-                    forecastMultiple = multiple
-                    forecastIncludeIcon = false
-                    forecastFound = true
-                    break
+                if (totalHeight > forecastH) {
+                    columnIconSize = 0
+                    totalHeight = fittedLabel.height + innerGap + fittedTemp.height
                 }
-            }
-        }
-        if (!forecastFound) {
-            forecastMultiple = 1
-            forecastIncludeIcon = false
-        }
-        val forecastPx = nativePx * forecastMultiple
-        val minColumnContentWidth = columnBounds.minOfOrNull { it.width - cellGap }?.coerceAtLeast(1) ?: 1
-        var forecastIconScale = 0
-        if (anyIcon && forecastIncludeIcon) {
-            val maxLineHeight = columns.maxOf { column ->
-                max(
-                    measureBox(column.label, forecastPx, forecastMultiple, outlineMode, metrics).height,
-                    measureBox(column.temperature, forecastPx, forecastMultiple, outlineMode, metrics).height,
+                if (totalHeight > forecastH) {
+                    fittedLabel = emptyFitted(nativePx)
+                    fittedTemp = emptyFitted(nativePx)
+                    columnIconSize = 0
+                    totalHeight = 0
+                }
+                val forecastStartY = forecastTop + ((forecastH - totalHeight) / 2).coerceAtLeast(0)
+                val labelX = (bounds.left + (bounds.width - fittedLabel.width) / 2).coerceAtLeast(bounds.left)
+                val labelTop = forecastStartY
+                val label = WidgetTextPlacement(
+                    text = fittedLabel.text,
+                    x = labelX,
+                    top = labelTop,
+                    width = fittedLabel.width,
+                    height = fittedLabel.height,
+                    textPx = fittedLabel.px,
+                    multiple = fittedLabel.multiple,
+                    baseline = labelTop + fittedLabel.baselineOffset,
+                    truncated = fittedLabel.truncated,
+                    originX = labelX + fittedLabel.originOffsetX,
+                )
+                val iconTop = forecastStartY + fittedLabel.height + if (columnIconSize > 0) innerGap else 0
+                val icon = if (column.iconKey != null && columnIconSize > 0) {
+                    WidgetIconPlacement(
+                        key = column.iconKey,
+                        x = bounds.left + (bounds.width - columnIconSize) / 2,
+                        y = iconTop,
+                        size = columnIconSize,
+                        scale = forecastIconScale,
+                    )
+                } else {
+                    null
+                }
+                val tempTop = if (columnIconSize > 0) {
+                    iconTop + columnIconSize + innerGap
+                } else {
+                    forecastStartY + fittedLabel.height + innerGap
+                }
+                val tempX = (bounds.left + (bounds.width - fittedTemp.width) / 2).coerceAtLeast(bounds.left)
+                val temperature = WidgetTextPlacement(
+                    text = fittedTemp.text,
+                    x = tempX,
+                    top = tempTop,
+                    width = fittedTemp.width,
+                    height = fittedTemp.height,
+                    textPx = fittedTemp.px,
+                    multiple = fittedTemp.multiple,
+                    baseline = tempTop + fittedTemp.baselineOffset,
+                    truncated = fittedTemp.truncated,
+                    originX = tempX + fittedTemp.originOffsetX,
+                )
+                forecastColumns.add(
+                    WidgetForecastColumnPlacement(
+                        column = index,
+                        bounds = bounds,
+                        label = label,
+                        icon = icon,
+                        temperature = temperature,
+                    ),
                 )
             }
-            val availableForIcon = forecastH - maxLineHeight * 2 - innerGap * 2
-            val scale = minOf(
-                MAX_FORECAST_ICON_SCALE,
-                availableForIcon / FORECAST_ICON_SIZE,
-                minColumnContentWidth / FORECAST_ICON_SIZE,
-            )
-            if (scale >= 1) forecastIconScale = scale
-        }
-        val forecastIconSize = FORECAST_ICON_SIZE * forecastIconScale
-        val forecastColumns = ArrayList<WidgetForecastColumnPlacement>(WidgetForecast.COLUMNS)
-        for (index in 0 until WidgetForecast.COLUMNS) {
-            val bounds = columnBounds[index]
-            val column = columns[index]
-            val availWidth = (bounds.width - cellGap).coerceAtLeast(1)
-            var fittedLabel = fitText(
-                rawText = column.label,
-                preferredMultiple = forecastMultiple,
-                maxWidth = availWidth,
-                maxHeight = forecastH,
-                nativePx = nativePx,
-                outlineMode = outlineMode,
-                metrics = metrics,
-            ) ?: emptyFitted(nativePx)
-            var fittedTemp = fitText(
-                rawText = column.temperature,
-                preferredMultiple = forecastMultiple,
-                maxWidth = availWidth,
-                maxHeight = forecastH,
-                nativePx = nativePx,
-                outlineMode = outlineMode,
-                metrics = metrics,
-            ) ?: emptyFitted(nativePx)
-            var columnIconSize = forecastIconSize
-            var totalHeight = if (columnIconSize > 0) {
-                fittedLabel.height + innerGap + columnIconSize + innerGap + fittedTemp.height
-            } else {
-                fittedLabel.height + innerGap + fittedTemp.height
-            }
-            if (totalHeight > forecastH) {
-                columnIconSize = 0
-                totalHeight = fittedLabel.height + innerGap + fittedTemp.height
-            }
-            if (totalHeight > forecastH) {
-                fittedLabel = emptyFitted(nativePx)
-                fittedTemp = emptyFitted(nativePx)
-                columnIconSize = 0
-                totalHeight = 0
-            }
-            val forecastStartY = forecastTop + ((forecastH - totalHeight) / 2).coerceAtLeast(0)
-            val labelX = (bounds.left + (bounds.width - fittedLabel.width) / 2).coerceAtLeast(bounds.left)
-            val labelTop = forecastStartY
-            val label = WidgetTextPlacement(
-                text = fittedLabel.text,
-                x = labelX,
-                top = labelTop,
-                width = fittedLabel.width,
-                height = fittedLabel.height,
-                textPx = fittedLabel.px,
-                multiple = fittedLabel.multiple,
-                baseline = labelTop + fittedLabel.baselineOffset,
-                truncated = fittedLabel.truncated,
-                originX = labelX + fittedLabel.originOffsetX,
-            )
-            val iconTop = forecastStartY + fittedLabel.height + if (columnIconSize > 0) innerGap else 0
-            val icon = if (column.iconKey != null && columnIconSize > 0) {
-                WidgetIconPlacement(
-                    key = column.iconKey,
-                    x = bounds.left + (bounds.width - columnIconSize) / 2,
-                    y = iconTop,
-                    size = columnIconSize,
-                    scale = forecastIconScale,
-                )
-            } else {
-                null
-            }
-            val tempTop = if (columnIconSize > 0) {
-                iconTop + columnIconSize + innerGap
-            } else {
-                forecastStartY + fittedLabel.height + innerGap
-            }
-            val tempX = (bounds.left + (bounds.width - fittedTemp.width) / 2).coerceAtLeast(bounds.left)
-            val temperature = WidgetTextPlacement(
-                text = fittedTemp.text,
-                x = tempX,
-                top = tempTop,
-                width = fittedTemp.width,
-                height = fittedTemp.height,
-                textPx = fittedTemp.px,
-                multiple = fittedTemp.multiple,
-                baseline = tempTop + fittedTemp.baselineOffset,
-                truncated = fittedTemp.truncated,
-                originX = tempX + fittedTemp.originOffsetX,
-            )
-            forecastColumns.add(
-                WidgetForecastColumnPlacement(
-                    column = index,
-                    bounds = bounds,
-                    label = label,
-                    icon = icon,
-                    temperature = temperature,
-                ),
-            )
         }
 
         return WidgetLayoutPlan(
@@ -836,6 +1029,9 @@ object WidgetLayoutPlanner {
             forecastColumns = forecastColumns,
             textSize = input.textSize,
             nativePx = nativePx,
+            clockRowVisible = clockRow,
+            dateRowVisible = dateRow,
+            forecastRowVisible = forecastRowEnabled,
         )
     }
 }

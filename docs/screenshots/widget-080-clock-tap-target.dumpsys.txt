@@ -1,0 +1,9 @@
+# adb shell dumpsys activity activities (relevant excerpt)
+# after tapping the widget clock zone at (300,550) with clock tap target = Settings
+# stored preference: com.android.settings/com.android.settings.Settings
+6:    topResumedActivity=ActivityRecord{40357906 u0 com.android.settings/.Settings t231}
+9:      launchedFromUid=10156 launchedFromPackage=org.upbox.weatherwidget launchedFromFeature=null userId=0
+11:      Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 xflg=0x4 cmp=com.android.settings/.Settings }
+14:      mActivityComponent=com.android.settings/.homepage.SettingsHomepageActivity
+112:      launchedFromUid=10156 launchedFromPackage=org.upbox.weatherwidget launchedFromFeature=null userId=0
+219:  ResumedActivity: ActivityRecord{40357906 u0 com.android.settings/.Settings t231}

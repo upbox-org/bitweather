@@ -4,6 +4,94 @@ This directory contains the placeholder icon contact sheet and settings
 screenshots, the emulator screenshots of the standalone bitweather widget, and
 the icon-pack and font settings screenshots.
 
+## Widget settings screenshots (0.8.0)
+
+These emulator screenshots were captured on the `upbox-nogms` AVD (Android 16 /
+API 36, 1080×2400, 420 dpi) with the Wobblechair debug launcher and bitweather
+0.8.0 installed over the existing data. The launcher stayed German while the
+widget and ConfigActivity were English; the widget used the real cached Breezy
+Weather snapshot for Berlin (`updatedAt` 2026-12-20 22:26:10 +01:00, current
+4°, cloudy; the fresh detail row shows `1°`, `96%`, `SW 11`, `12%`, `1000` hPa;
+forecast Today 7°/4° cloudy, Mon 6°/1° fog, Tue 3°/2° fog, Wed 4°/4° fog,
+Thu 8°/6° rain). Every widget screenshot below is a **1003×754 px** 5x3 widget
+crop taken exactly from the full-screen `adb exec-out screencap -p` capture
+(no scaling or retouching; full captures remain in ignored `out/`). Each is
+the widget's default Press Start 2P Standard layout except for the single
+named setting. Icon pixels are image assets, not text. The settings crop
+`widget-080-clock-target-settings.png` is an exact **1080×530 px** crop of the
+emulator settings screen. `uiautomator dump` was also read after each capture;
+the widget root description matches the visible texts listed below.
+
+### `widget-080-forecast-row-off.png`
+
+- **Setting / size / language:** Forecast row **off** (clock, date/place and
+  detail rows on; all other defaults), 5x3 cells, 1003×754 px, English widget
+  text.
+- **Visible text:** `10:32 PM`; `Sun, Dec 20`; `Berlin 4°`; detail row `1°`,
+  `96%`, `SW 11`, `12%`, `1000`. No forecast labels or temperatures are drawn.
+- **Clipped/overlapping/stretched text or icons:** none; the freed forecast
+  height is shared between the remaining three rows by whole font-cell steps,
+  text and icons keep their integer scales, and all text fits its row.
+- **Mixed-language text:** none (`Berlin` is the place name).
+
+### `widget-080-forecast-3-days.png`
+
+- **Setting / size / language:** Forecast days **3**, 5x3 cells, 1003×754 px,
+  English widget text.
+- **Visible text:** `10:31 PM`; `Sun, Dec 20`; `Berlin 4°`; detail row `1°`,
+  `96%`, `SW 11`, `12%`, `1000`; forecast columns `Today 7°/4°`,
+  `Mon 6°/1°`, `Tue 3°/2°` only. The three columns fill the row evenly; no
+  Wednesday/Thursday column or `4°`/`8°`/`6°` forecast values are drawn.
+- **Clipped/overlapping/stretched text or icons:** none; all labels,
+  temperatures and icons sit inside their columns and the row.
+- **Mixed-language text:** none (`Berlin` is the place name).
+
+### `widget-080-clock-12h.png`
+
+- **Setting / size / language:** Time format **12-hour**, 5x3 cells,
+  1003×754 px, English widget text.
+- **Visible text:** `10:31 PM` (12-hour clock with PM marker); `Sun, Dec 20`;
+  `Berlin 4°`; detail row `1°`, `96%`, `SW 11`, `12%`, `1000`; forecast
+  `Today 7°/4°`, `Mon 6°/1°`, `Tue 3°/2°`, `Wed 4°/4°`, `Thu 8°/6°`.
+- **Clipped/overlapping/stretched text or icons:** none.
+- **Mixed-language text:** none (`Berlin` is the place name).
+
+### `widget-080-pressure-mmhg.png`
+
+- **Setting / size / language:** Pressure unit **mmHg**, 5x3 cells,
+  1003×754 px, English widget text.
+- **Visible text:** `10:31 PM`; `Sun, Dec 20`; `Berlin 4°`; detail row `1°`,
+  `96%`, `SW 11`, `12%`, `750` (the 1000 hPa cached pressure converted to
+  mmHg); forecast `Today 7°/4°`, `Mon 6°/1°`, `Tue 3°/2°`, `Wed 4°/4°`,
+  `Thu 8°/6°`.
+- **Clipped/overlapping/stretched text or icons:** none; `750` fits the fifth
+  detail slot.
+- **Mixed-language text:** none (`Berlin` is the place name).
+
+### `widget-080-clock-tap-target.png` and `widget-080-clock-target-settings.png`
+
+- **Setting / size / language:** Clock tap target set to the installed
+  **Settings** app (`com.android.settings/com.android.settings.Settings`)
+  through the settings screen's installed-app list; date target remains
+  `System default`. Widget screenshot is 5x3 cells, 1003×754 px, English; the
+  settings screenshot is English, 1080×530 px.
+- **Visible text (widget):** `10:37 PM`; `Sun, Dec 20`; `Berlin 4°`; detail
+  row `1°`, `96%`, `SW 11`, `12%`, `1000`; forecast `Today 7°/4°`,
+  `Mon 6°/1°`, `Tue 3°/2°`, `Wed 4°/4°`, `Thu 8°/6°`.
+- **Visible text (settings crop):** `Tap targets`; `Clock tap target`;
+  `Settings`; `Date tap target`; `System default`; `RESET DISPLAY SETTINGS`.
+- **Clipped/overlapping/stretched text or icons:** none in either crop; the
+  selected app label and reset button fit their controls.
+- **Mixed-language text:** none in the widget crop; the settings crop is
+  entirely English.
+- **Clock tap result on the emulator:** tapping the widget clock zone at
+  `(300,550)` launched the chosen app. `adb shell dumpsys activity activities`
+  recorded `topResumedActivity=ActivityRecord{... com.android.settings/.Settings}`,
+  `launchedFromPackage=org.upbox.weatherwidget`, and the launcher intent
+  `act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER]
+  cmp=com.android.settings/.Settings`; the relevant excerpt is committed as
+  `widget-080-clock-tap-target.dumpsys.txt`.
+
 ## Font and widget-style screenshots (0.7.0)
 
 These emulator screenshots were captured on the `upbox-nogms` AVD (Android 16 /

@@ -141,6 +141,7 @@ object WidgetStringsFactory {
 object WidgetBitmapRenderer {
     const val TEXT_COLOR = 0xFFFFFFFF.toInt()
     const val STALE_COLOR = 0xFFFFD166.toInt()
+    const val BRAND_TEXT = "bitweather"
 
     private const val CURRENT_ICON_PLACEHOLDER = "weather/UNKNOWN_day.png"
 
@@ -158,15 +159,16 @@ object WidgetBitmapRenderer {
         val nativePx = state.font.nativePx.coerceAtLeast(1)
 
         val now = Instant.ofEpochMilli(state.nowMillis).atZone(state.zoneId)
+        val is24Hour = state.display.timeFormat.resolveIs24Hour(state.is24Hour)
         val clockText = WidgetLabels.formatClock(
             hour = now.hour,
             minute = now.minute,
             locale = state.locale,
-            is24Hour = state.is24Hour,
+            is24Hour = is24Hour,
         )
         val datePattern = DateFormat.getBestDateTimePattern(
             state.locale,
-            WidgetLabels.DATE_SKELETON,
+            state.display.dateFormat.skeleton,
         )
         val dateText = WidgetLabels.formatDate(
             nowMillis = state.nowMillis,
@@ -192,8 +194,9 @@ object WidgetBitmapRenderer {
             settings = state.display,
             temperatureUnit = state.temperatureUnit,
             directionLabels = state.strings.directions,
-            is24Hour = state.is24Hour,
+            is24Hour = is24Hour,
             locale = state.locale,
+            pressureUnit = state.display.pressureUnit,
         )
         val detailInputs = detailContents.map { content ->
             WidgetDetailSlotInput(
@@ -204,7 +207,8 @@ object WidgetBitmapRenderer {
         }
 
         val today = WidgetForecast.localDate(state.nowMillis, state.zoneId)
-        val forecastSlots = WidgetForecast.slots(snapshot?.daily.orEmpty(), today)
+        val forecastDays = state.display.normalizedForecastDays
+        val forecastSlots = WidgetForecast.slots(snapshot?.daily.orEmpty(), today, forecastDays)
         val forecastInputs = forecastSlots.map { slot ->
             if (slot == null) {
                 WidgetForecastColumnInput(
@@ -249,6 +253,10 @@ object WidgetBitmapRenderer {
             forecastColumns = forecastInputs,
             outlineMode = state.display.outlineMode,
             metrics = textMetrics,
+            clockRowEnabled = state.display.clockRowEnabled,
+            dateRowEnabled = state.display.dateRowEnabled,
+            forecastRowEnabled = state.display.forecastRowEnabled,
+            brandText = BRAND_TEXT,
         )
         val basePlan = WidgetLayoutPlanner.plan(layoutInput)
         val currentKey = if (snapshot != null) {
@@ -395,6 +403,7 @@ object WidgetBitmapRenderer {
         }
         drawText(plan.clock)
         plan.stale?.let(::drawText)
+        plan.brand?.let(::drawText)
         drawText(plan.date)
         drawText(plan.placeTemp)
 
@@ -493,15 +502,19 @@ object WidgetBitmapRenderer {
         } else {
             String.format(locale, strings.a11yDetails, strings.noData)
         }
-        val forecastBases = List(WidgetForecast.COLUMNS) { index -> forecastDescription(index) }
+        val forecastBases = if (plan.forecastRowVisible) {
+            List(forecastSlots.size) { index -> forecastDescription(index) }
+        } else {
+            emptyList()
+        }
         val rootParts = ArrayList<String>()
         rootParts.add(timeText)
         rootParts.add(dateDescription)
         rootParts.add(weatherBase)
         if (state.stale) rootParts.add(strings.a11yStale)
         if (detailItems.isNotEmpty()) rootParts.add(detailsBase)
-        forecastSlots.forEachIndexed { index, slot ->
-            if (slot != null) rootParts.add(forecastBases[index])
+        if (plan.forecastRowVisible) {
+            forecastBases.forEach(rootParts::add)
         }
         val root = String.format(locale, strings.a11yRoot, rootParts.joinToString(". "))
         val weatherWithStale = if (state.stale) {

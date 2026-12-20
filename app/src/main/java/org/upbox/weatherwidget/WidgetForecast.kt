@@ -23,18 +23,24 @@ object WidgetForecast {
         Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
 
     /**
-     * Drops every daily entry before [today] and keeps the first five remaining entries.
-     * Each slot remembers its original index in the full [daily] list.
+     * Drops every daily entry before [today] and keeps the first [count] remaining entries
+     * (3, 4 or 5; defaults to all five columns). Each slot remembers its original index
+     * in the full [daily] list.
      */
-    fun slots(daily: List<Daily>, today: LocalDate): List<WidgetForecastSlot?> {
-        val visible = ArrayList<WidgetForecastSlot>(COLUMNS)
+    fun slots(
+        daily: List<Daily>,
+        today: LocalDate,
+        count: Int = COLUMNS,
+    ): List<WidgetForecastSlot?> {
+        val columns = count.coerceIn(1, COLUMNS)
+        val visible = ArrayList<WidgetForecastSlot>(columns)
         for ((index, entry) in daily.withIndex()) {
             val date = WidgetLabels.parseDate(entry.date) ?: continue
             if (date.isBefore(today)) continue
             visible.add(WidgetForecastSlot(visible.size, entry, index, date))
-            if (visible.size == COLUMNS) break
+            if (visible.size == columns) break
         }
-        return List(COLUMNS) { index -> visible.getOrNull(index) }
+        return List(columns) { index -> visible.getOrNull(index) }
     }
 }
 
@@ -72,8 +78,12 @@ object BreezyForecastIntents {
      * Maps every visible column to its date and original index in [daily].
      * Past days stay part of the index; placeholder columns map to null.
      */
-    fun targets(daily: List<Daily>, today: LocalDate): List<BreezyForecastTarget?> =
-        WidgetForecast.slots(daily, today).map { slot ->
+    fun targets(
+        daily: List<Daily>,
+        today: LocalDate,
+        count: Int = WidgetForecast.COLUMNS,
+    ): List<BreezyForecastTarget?> =
+        WidgetForecast.slots(daily, today, count).map { slot ->
             if (slot == null) {
                 null
             } else {
@@ -89,5 +99,6 @@ object BreezyForecastIntents {
         daily: List<Daily>,
         today: LocalDate,
         column: Int,
-    ): BreezyForecastTarget? = targets(daily, today).getOrNull(column)
+        count: Int = WidgetForecast.COLUMNS,
+    ): BreezyForecastTarget? = targets(daily, today, count).getOrNull(column)
 }

@@ -32,10 +32,21 @@ object WidgetTapIntents {
     fun configIntent(context: Context): Intent =
         Intent(context.applicationContext, ConfigActivity::class.java)
 
-    fun clockIntent(context: Context): Intent =
-        resolveOrFallback(context, Intent(AlarmClock.ACTION_SHOW_ALARMS))
+    fun clockIntent(context: Context, selectedComponent: String? = null): Intent {
+        TapTargetApps.resolveInstalled(context, selectedComponent)?.let { component ->
+            return TapTargetApps.launchIntent(component)
+        }
+        return resolveOrFallback(context, Intent(AlarmClock.ACTION_SHOW_ALARMS))
+    }
 
-    fun calendarIntent(context: Context, nowMillis: Long): Intent {
+    fun calendarIntent(
+        context: Context,
+        nowMillis: Long,
+        selectedComponent: String? = null,
+    ): Intent {
+        TapTargetApps.resolveInstalled(context, selectedComponent)?.let { component ->
+            return TapTargetApps.launchIntent(component)
+        }
         val uri = Uri.parse("$CALENDAR_TIME_URI_PREFIX$nowMillis")
         val pm = context.packageManager
         val typed = Intent(Intent.ACTION_VIEW, uri).setType("time/epoch")
@@ -45,11 +56,28 @@ object WidgetTapIntents {
         return configIntent(context)
     }
 
-    fun clockPendingIntent(context: Context): PendingIntent =
-        PendingIntent.getActivity(context, REQUEST_CLOCK, clockIntent(context), FLAGS)
+    fun clockPendingIntent(
+        context: Context,
+        selectedComponent: String? = null,
+    ): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            REQUEST_CLOCK,
+            clockIntent(context, selectedComponent),
+            FLAGS,
+        )
 
-    fun datePendingIntent(context: Context, nowMillis: Long): PendingIntent =
-        PendingIntent.getActivity(context, REQUEST_DATE, calendarIntent(context, nowMillis), FLAGS)
+    fun datePendingIntent(
+        context: Context,
+        nowMillis: Long,
+        selectedComponent: String? = null,
+    ): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            REQUEST_DATE,
+            calendarIntent(context, nowMillis, selectedComponent),
+            FLAGS,
+        )
 
     fun configPendingIntent(context: Context): PendingIntent =
         PendingIntent.getActivity(context, REQUEST_CONFIG, configIntent(context), FLAGS)

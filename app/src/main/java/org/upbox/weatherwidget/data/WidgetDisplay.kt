@@ -2,6 +2,9 @@
 
 package org.upbox.weatherwidget.data
 
+import java.util.Locale
+import kotlin.math.roundToInt
+
 /** Metrics that can be placed in one of the detail-row slots of the standalone widget. */
 enum class DetailMetric(val key: String) {
     FEELS_LIKE("feels"),
@@ -62,6 +65,73 @@ enum class IconColorMode(val key: String) {
     companion object {
         fun fromKey(key: String?): IconColorMode? = entries.firstOrNull { it.key == key }
     }
+}
+
+/** Selectable date-format skeletons, resolved with DateFormat.getBestDateTimePattern. */
+enum class WidgetDateFormat(val key: String, val skeleton: String) {
+    /** Weekday and day-month, e.g. "Thu, 17 Dec" / "Do., 17. Dez." (today's default). */
+    WEEKDAY_DAY_MONTH("weekday", "EEE d MMM"),
+    /** Day and month only, e.g. "17 Dec" / "17. Dez.". */
+    DAY_MONTH("dayMonth", "d MMM"),
+    /** Numeric day and month only, e.g. "12/17" / "17.12.". */
+    NUMERIC("numeric", "Md"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): WidgetDateFormat? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/** Clock format preference; SYSTEM keeps the device 12/24-hour setting. */
+enum class WidgetTimeFormat(val key: String) {
+    SYSTEM("system"),
+    HOUR_12("12h"),
+    HOUR_24("24h"),
+    ;
+
+    fun resolveIs24Hour(systemIs24Hour: Boolean): Boolean = when (this) {
+        SYSTEM -> systemIs24Hour
+        HOUR_12 -> false
+        HOUR_24 -> true
+    }
+
+    companion object {
+        fun fromKey(key: String?): WidgetTimeFormat? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/** Pressure display unit for the detail row. The cache always stores hPa. */
+enum class PressureUnit(val key: String) {
+    HPA("hpa"),
+    INHG("inhg"),
+    MMHG("mmhg"),
+    ;
+
+    /** One pure conversion from cached hectopascals to this display unit. */
+    fun convertFromHpa(hpa: Double): Double = when (this) {
+        HPA -> hpa
+        INHG -> hpa * 0.029529983071445
+        MMHG -> hpa * 0.750061683
+    }
+
+    /** Formats a cached hPa value in this unit: whole numbers for hPa/mmHg, 2 decimals for inHg. */
+    fun formatFromHpa(hpa: Double, locale: Locale = Locale.US): String = when (this) {
+        HPA, MMHG -> convertFromHpa(hpa).roundToInt().toString()
+        INHG -> String.format(locale, "%.2f", convertFromHpa(hpa))
+    }
+
+    companion object {
+        fun fromKey(key: String?): PressureUnit? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/** Forecast column count setting: 3, 4 or 5 days (default 5). */
+object WidgetForecastLength {
+    const val MIN = 3
+    const val MAX = 5
+    const val DEFAULT = 5
+
+    fun normalize(days: Int): Int = if (days in MIN..MAX) days else DEFAULT
 }
 
 /** Colour presets offered for widget text, plus parsing and contrast helpers. */
@@ -132,6 +202,15 @@ data class WidgetDisplaySettings(
     val textColor: Int = WidgetColor.WHITE,
     val iconColorMode: IconColorMode = IconColorMode.ORIGINAL,
     val outlineMode: OutlineMode = OutlineMode.SHADOW,
+    val clockRowEnabled: Boolean = true,
+    val dateRowEnabled: Boolean = true,
+    val forecastRowEnabled: Boolean = true,
+    val forecastDays: Int = WidgetForecastLength.DEFAULT,
+    val dateFormat: WidgetDateFormat = WidgetDateFormat.WEEKDAY_DAY_MONTH,
+    val timeFormat: WidgetTimeFormat = WidgetTimeFormat.SYSTEM,
+    val pressureUnit: PressureUnit = PressureUnit.HPA,
+    val clockTapTarget: String? = null,
+    val dateTapTarget: String? = null,
 ) {
     fun slot(index: Int): DetailMetric =
         slots.getOrElse(index) { WIDGET_DEFAULT_SLOTS.getOrElse(index) { DetailMetric.NONE } }
@@ -139,13 +218,18 @@ data class WidgetDisplaySettings(
     fun normalizedSlots(): List<DetailMetric> =
         List(SLOT_COUNT) { slot(it) }
 
+    val normalizedForecastDays: Int get() = WidgetForecastLength.normalize(forecastDays)
+
+    fun allRowsEnabled(): Boolean =
+        clockRowEnabled && dateRowEnabled && detailEnabled && forecastRowEnabled
+
     companion object {
         const val FIXED_SLOT_COUNT = 4
         const val SLOT_COUNT = 5
 
         fun defaults(): WidgetDisplaySettings = WidgetDisplaySettings()
 
-        /** Builds settings from stored strings, falling back per slot to the documented defaults. */
+        /** Builds settings from stored strings, falling back per field to the documented defaults. */
         fun fromStored(
             detailEnabled: Boolean,
             slotKeys: List<String?>,
@@ -154,6 +238,15 @@ data class WidgetDisplaySettings(
             textColor: Int? = null,
             iconColorKey: String? = null,
             outlineModeKey: String? = null,
+            clockRowEnabled: Boolean = true,
+            dateRowEnabled: Boolean = true,
+            forecastRowEnabled: Boolean = true,
+            forecastDays: Int = WidgetForecastLength.DEFAULT,
+            dateFormatKey: String? = null,
+            timeFormatKey: String? = null,
+            pressureUnitKey: String? = null,
+            clockTapTarget: String? = null,
+            dateTapTarget: String? = null,
         ): WidgetDisplaySettings {
             val slots = List(SLOT_COUNT) { index ->
                 slotKeys.getOrNull(index)?.let(DetailMetric::fromKey)
@@ -167,6 +260,17 @@ data class WidgetDisplaySettings(
                 textColor = textColor?.let(WidgetColor::opaque) ?: WidgetColor.WHITE,
                 iconColorMode = IconColorMode.fromKey(iconColorKey) ?: IconColorMode.ORIGINAL,
                 outlineMode = OutlineMode.fromKey(outlineModeKey) ?: OutlineMode.SHADOW,
+                clockRowEnabled = clockRowEnabled,
+                dateRowEnabled = dateRowEnabled,
+                forecastRowEnabled = forecastRowEnabled,
+                forecastDays = WidgetForecastLength.normalize(forecastDays),
+                dateFormat = WidgetDateFormat.fromKey(dateFormatKey)
+                    ?: WidgetDateFormat.WEEKDAY_DAY_MONTH,
+                timeFormat = WidgetTimeFormat.fromKey(timeFormatKey)
+                    ?: WidgetTimeFormat.SYSTEM,
+                pressureUnit = PressureUnit.fromKey(pressureUnitKey) ?: PressureUnit.HPA,
+                clockTapTarget = clockTapTarget?.trim()?.takeIf { it.isNotEmpty() },
+                dateTapTarget = dateTapTarget?.trim()?.takeIf { it.isNotEmpty() },
             )
         }
     }
