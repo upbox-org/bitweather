@@ -2,6 +2,7 @@
 
 package org.upbox.weatherwidget
 
+import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.DetailMetric
 import org.upbox.weatherwidget.data.PrecipWindow
 import org.upbox.weatherwidget.data.TemperatureUnit
@@ -27,8 +28,29 @@ data class WidgetStrings(
     val noData: String,
     val noWeatherData: String,
     val directions: List<String>,
+    val conditions: Map<Condition, String>,
+    val metricLabels: Map<DetailMetric, String>,
+    val a11yRoot: String,
+    val a11yTime: String,
+    val a11yDate: String,
+    val a11yWeather: String,
+    val a11yDegrees: String,
+    val a11yForecast: String,
+    val a11yDetail: String,
+    val a11yDetails: String,
+    val a11yStale: String,
+    val a11yNoForecast: String,
+    val tapClock: String,
+    val tapDate: String,
+    val tapWeather: String,
+    val tapForecast: String,
     val placeholder: String = "--",
-)
+) {
+    fun conditionLabel(condition: Condition): String =
+        conditions[condition] ?: condition.name.lowercase().replace('_', ' ')
+
+    fun metricLabel(metric: DetailMetric): String = metricLabels[metric] ?: metric.key
+}
 
 /** Resolved content of one detail-row slot. */
 data class WidgetDetailContent(

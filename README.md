@@ -1,7 +1,8 @@
 # bitweather
 
-An open-source Android weather data and pixel-asset provider for launcher-native
-weather views. `bitweather` is the working title.
+An open-source Android weather app with a standalone pixel-art home-screen
+widget and an optional read-only data provider for third-party apps.
+`bitweather` is the working title.
 
 - **applicationId / namespace:** `org.upbox.weatherwidget` (fixed, independent of the final name)
 - **App label:** bitweather
@@ -9,19 +10,29 @@ weather views. `bitweather` is the working title.
 
 ## Purpose
 
-bitweather fetches and caches weather data (Breezy Weather if available, else
-Open-Meteo), exposes it to other apps through a fixed read-only `ContentProvider`
-contract v1, and serves a placeholder pixel-grid font and 16x16 weather icons.
-The launcher Wobblechair renders its native weather view from that provider.
-Since 0.6.0 bitweather also ships a standalone, resizable pixel-art home-screen
-widget that works in Wobblechair and in any other launcher.
+bitweather is a standalone app: it fetches and caches weather data (Breezy
+Weather if available, else Open-Meteo) and ships a resizable pixel-art
+home-screen widget that draws its complete clock, date, current conditions,
+optional detail row and five-day forecast itself, so it works in any launcher.
+It also keeps an optional read-only `ContentProvider` contract v1 that exposes
+the cached snapshot, the placeholder pixel-grid font and 16x16 weather icons to
+third-party apps. The launcher Wobblechair no longer embeds bitweather; that
+integration was removed, and the provider stays as a stable optional interface
+for other apps.
 
 The app stays dependency-light: no Glance, Compose, Play Services or proprietary
 SDKs.
 
 ## Status
 
-`0.6.0` (versionCode `6`) adds the standalone widget without changing contract
+`0.6.1` (versionCode `7`) aligns the documentation with the standalone widget,
+adds localized English/German accessibility descriptions for the widget root and
+every tap zone, and commits emulator screenshots at 4x2, 5x2 and 5x3 in both
+languages (Standard text size, detail row on). The contract v1
+`ContentProvider` is unchanged and remains an optional interface for
+third-party apps.
+
+`0.6.0` (versionCode `6`) added the standalone widget without changing contract
 v1 in any way:
 
 - **Standalone AppWidget:** `BitweatherWidgetProvider` with
@@ -94,7 +105,8 @@ The previous `0.4.0` (versionCode `4`) cleanup remains:
 - **Forecast length:** Open-Meteo is requested with `forecast_days=8` and the
   provider passes all cached daily entries through, keeping at least 5 days
   even with stale data (8 cached; 7 remain after a full day).
-- **Launcher weather provider (contract v1):** read-only `ContentProvider`
+- **Optional weather data provider (contract v1) for third-party apps:**
+  read-only `ContentProvider`
   authority `org.upbox.weatherwidget.data`, guarded by
   `org.upbox.weatherwidget.permission.READ_WEATHER` (dangerous, English/German
   label and description). It serves the cached snapshot JSON, the placeholder
@@ -113,11 +125,11 @@ The previous `0.4.0` (versionCode `4`) cleanup remains:
   and rules: [`docs/FONT.md`](docs/FONT.md) and
   [`docs/font-preview.png`](docs/font-preview.png).
 - **Legacy RemoteViews widgets removed:** the 4x2 clock/weather widget and the
-  4x1 Font test spike were removed in 0.4.0 because the launcher-native view
-  reads the provider directly and `RemoteViews` could not reliably use the
-  bundled pixel font in `TextClock`. 0.6.0 adds a new standalone widget that
-  draws the pixel font itself into a bitmap instead of relying on `TextClock`.
-  See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/DECISIONS.md`](docs/DECISIONS.md).
+  4x1 Font test spike were removed in 0.4.0 because `RemoteViews` could not
+  reliably use the bundled pixel font in `TextClock`. 0.6.0 adds a new
+  standalone widget that draws the pixel font itself into a bitmap instead of
+  relying on `TextClock`. See [`CHANGELOG.md`](CHANGELOG.md) and
+  [`docs/DECISIONS.md`](docs/DECISIONS.md).
 - **Release preparation:** [`docs/RELEASE.md`](docs/RELEASE.md) explains
   keystore creation, KeePassXC, the four GitHub Actions secrets, tagging,
   Obtainium and the draft-release workflow in
@@ -168,10 +180,11 @@ fonts are a fixed checked list and user fonts are not supported yet.
   only for Open-Meteo-only mode), plus boot and Breezy update-notifier triggers.
   Every refresh and settings change notifies
   `content://org.upbox.weatherwidget.data/v1` descendants.
-- **Provider:** the same cache backs the launcher contract v1 provider
-  (`org.upbox.weatherwidget.data`, `READ_WEATHER`); snapshot values are
-  converted to the selected temperature unit on read and all cached daily
-  entries are passed through unchanged.
+- **Optional provider:** the same cache backs the contract v1 provider
+  (`org.upbox.weatherwidget.data`, `READ_WEATHER`) offered to third-party apps;
+  the standalone widget renders from the cache directly and does not depend on
+  the provider. Snapshot values are converted to the selected temperature unit
+  on read and all cached daily entries are passed through unchanged.
 
 No Google Play Services, Firebase, analytics or proprietary SDKs are used.
 Third-party runtime dependencies are OkHttp (Apache-2.0),
@@ -244,7 +257,7 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Java / Kotlin bytecode target | 17 |
-| App version | 0.6.0 (versionCode 6) |
+| App version | 0.6.1 (versionCode 7) |
 
 ### Continuous integration
 
@@ -260,9 +273,10 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 
 ## Testing on a device
 
-For the launcher provider, grant a client package the read permission as shown
-in [`docs/PROVIDER.md`](docs/PROVIDER.md) and verify snapshot/font/icon URIs
-with `adb shell content query` or the client app. The settings screen lets you
+For the optional contract v1 provider, grant a third-party client package the
+read permission as shown in [`docs/PROVIDER.md`](docs/PROVIDER.md) and verify
+snapshot/font/icon URIs with `adb shell content query` or the client app. The
+standalone widget needs no permission grant. The settings screen lets you
 search for a city (needs network) or set a place via the advanced coordinate
 fields, then tap **Refresh now**.
 
@@ -282,12 +296,16 @@ geocoding fixture parsing, settings migration, the default/example pack
 validation and the doc-to-example-pack check in `scripts/check.sh`, plus widget
 tests for integer nearest-neighbour scaling, exact-size bitmap rendering with
 zero antialiasing, zero clipping at 4x2/5x2/5x3 in Compact/Standard/Large and
-English/German, widget display settings, Breezy `DAILY_INDEX` mapping and tap
-intents, clock ticker scheduling and the unchanged v1 provider contract. The
-emulator verification screenshots and rendered bitmaps live only in the ignored
-`out/` folder. Real-device provider permission, geocoding search network calls,
-provider font/icon rendering in Wobblechair and release signing with the real
-keystore are not verified in this repository run.
+English/German, widget display settings, localized plain-text content
+descriptions on the widget root and every tap zone in English and German,
+Breezy `DAILY_INDEX` mapping and tap intents, clock ticker scheduling and the
+unchanged v1 provider contract. Six emulator home-screen screenshots with real
+weather data are committed under [`docs/screenshots/`](docs/screenshots/README.md)
+(4x2, 5x2 and 5x3 in English and German, Standard text size, detail row on)
+with per-screenshot visible-text and clipping/mixed-language statements.
+Real-device provider permission, geocoding search network calls, third-party
+client font/icon rendering and release signing with the real keystore are not
+verified on a physical device in this repository run.
 
 ## Repository layout
 
@@ -318,8 +336,8 @@ docs/font-preview.png        FreeType 4x sample sheet of the placeholder pixel f
 docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup decisions
 docs/ICONS.md                Icon pack format v1, validation, placeholders and replacement guide
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
-docs/screenshots/            Placeholder icon contact sheet
-CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.6.0
+docs/screenshots/            Placeholder icon contact sheet and six widget screenshots
+CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.6.1
 gradle/libs.versions.toml    Version catalog
 licenses/                    Third-party licence texts (Press Start 2P OFL, Robolectric)
 scripts/env.sh               Toolchain discovery environment

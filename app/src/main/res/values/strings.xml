@@ -6,8 +6,8 @@
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">weather data, pixel assets and standalone widget</string>
-    <string name="main_status">0.6.0 — standalone pixel widget + launcher weather provider</string>
-    <string name="main_explanation">bitweather serves the cached weather snapshot (contract v1), pixel-grid placeholder font and weather icons to launcher-native weather views, and ships a standalone pixel-art clock and weather widget for any launcher.</string>
+    <string name="main_status">0.6.1 — standalone pixel widget + optional weather provider</string>
+    <string name="main_explanation">bitweather is a standalone weather app with a standalone pixel-art clock and weather widget for any launcher. It also offers an optional contract v1 provider for third-party apps that exposes the cached weather snapshot, pixel-grid placeholder font and weather icons.</string>
     <string name="main_open_config_button">Weather settings &amp; debug</string>
 
     <string name="config_title">Weather settings &amp; debug</string>
@@ -52,7 +52,7 @@
     <string name="config_unit_fahrenheit">°F (Fahrenheit)</string>
     <string name="config_opacity_label">Content opacity</string>
     <string name="config_opacity_value">%1$d%%</string>
-    <string name="config_opacity_hint">Stored display preference; the launcher-native view renders its own layout.</string>
+    <string name="config_opacity_hint">Stored display preference; the home-screen widget draws its own layout.</string>
     <string name="config_font_label">Font</string>
     <string name="config_font_hint">Checked pixel fonts only. Custom fonts are not supported yet.</string>
     <string name="config_icon_pack_label">Icon pack</string>
@@ -97,6 +97,29 @@
     <string name="tap_date_description">Open calendar</string>
     <string name="tap_weather_description">Open bitweather settings</string>
     <string name="tap_forecast_description">Open Breezy Weather daily forecast</string>
+    <string name="widget_condition_clear">clear</string>
+    <string name="widget_condition_partly_cloudy">partly cloudy</string>
+    <string name="widget_condition_cloudy">cloudy</string>
+    <string name="widget_condition_fog">fog</string>
+    <string name="widget_condition_drizzle">drizzle</string>
+    <string name="widget_condition_rain">rain</string>
+    <string name="widget_condition_heavy_rain">heavy rain</string>
+    <string name="widget_condition_snow">snow</string>
+    <string name="widget_condition_sleet">sleet</string>
+    <string name="widget_condition_hail">hail</string>
+    <string name="widget_condition_thunder">thunder</string>
+    <string name="widget_condition_wind">wind</string>
+    <string name="widget_condition_unknown">unknown</string>
+    <string name="widget_a11y_root">Weather widget. %1$s</string>
+    <string name="widget_a11y_time">Time %1$s</string>
+    <string name="widget_a11y_date">Date %1$s</string>
+    <string name="widget_a11y_weather">%1$s, %2$s, %3$s</string>
+    <string name="widget_a11y_degrees">%1$d degrees</string>
+    <string name="widget_a11y_forecast">Forecast %1$s: high %2$s, low %3$s, %4$s</string>
+    <string name="widget_a11y_detail">%1$s %2$s</string>
+    <string name="widget_a11y_details">Weather details: %1$s</string>
+    <string name="widget_a11y_stale">Weather data is stale</string>
+    <string name="widget_a11y_no_forecast">No forecast data</string>
 
     <string name="config_widget_section_label">Widget display</string>
     <string name="config_widget_detail_label">Detail row</string>

@@ -6,8 +6,8 @@
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">Wetterdaten, Pixel-Assets und eigenständiges Widget</string>
-    <string name="main_status">0.6.0 — eigenständiges Pixel-Widget + Wetter-Provider für Launcher</string>
-    <string name="main_explanation">bitweather liefert den zwischengespeicherten Wetter-Snapshot (Vertrag v1), die Pixelraster-Platzhalterschrift und Wettersymbole an launcher-eigene Wetteransichten und enthält ein eigenständiges Pixel-Art-Uhr- und Wetter-Widget für jeden Launcher.</string>
+    <string name="main_status">0.6.1 — eigenständiges Pixel-Widget + optionaler Wetter-Provider</string>
+    <string name="main_explanation">bitweather ist eine eigenständige Wetter-App mit einem eigenständigen Pixel-Art-Uhr- und Wetter-Widget für jeden Launcher. Zusätzlich bietet sie Drittanbieter-Apps einen optionalen Provider für Vertrag v1 mit dem zwischengespeicherten Wetter-Snapshot, der Pixelraster-Platzhalterschrift und den Wettersymbolen.</string>
     <string name="main_open_config_button">Wetter-Einstellungen &amp; Debug</string>
 
     <string name="config_title">Wetter-Einstellungen &amp; Debug</string>
@@ -52,7 +52,7 @@
     <string name="config_unit_fahrenheit">°F (Fahrenheit)</string>
     <string name="config_opacity_label">Inhaltsdeckkraft</string>
     <string name="config_opacity_value">%1$d%%</string>
-    <string name="config_opacity_hint">Gespeicherte Anzeigeeinstellung; die launcher-eigene Ansicht gestaltet ihr Layout selbst.</string>
+    <string name="config_opacity_hint">Gespeicherte Anzeigeeinstellung; das Startbildschirm-Widget zeichnet sein eigenes Layout.</string>
     <string name="config_font_label">Schriftart</string>
     <string name="config_font_hint">Nur geprüfte Pixelschriften. Eigene Schriften werden noch nicht unterstützt.</string>
     <string name="config_icon_pack_label">Icon-Paket</string>
@@ -97,6 +97,29 @@
     <string name="tap_date_description">Kalender öffnen</string>
     <string name="tap_weather_description">bitweather-Einstellungen öffnen</string>
     <string name="tap_forecast_description">Breezy-Weather-Tagesvorhersage öffnen</string>
+    <string name="widget_condition_clear">klar</string>
+    <string name="widget_condition_partly_cloudy">teils bewölkt</string>
+    <string name="widget_condition_cloudy">bewölkt</string>
+    <string name="widget_condition_fog">Nebel</string>
+    <string name="widget_condition_drizzle">Nieselregen</string>
+    <string name="widget_condition_rain">Regen</string>
+    <string name="widget_condition_heavy_rain">Starkregen</string>
+    <string name="widget_condition_snow">Schnee</string>
+    <string name="widget_condition_sleet">Schneeregen</string>
+    <string name="widget_condition_hail">Hagel</string>
+    <string name="widget_condition_thunder">Gewitter</string>
+    <string name="widget_condition_wind">Wind</string>
+    <string name="widget_condition_unknown">unbekannt</string>
+    <string name="widget_a11y_root">Wetter-Widget. %1$s</string>
+    <string name="widget_a11y_time">Uhrzeit %1$s</string>
+    <string name="widget_a11y_date">Datum %1$s</string>
+    <string name="widget_a11y_weather">%1$s, %2$s, %3$s</string>
+    <string name="widget_a11y_degrees">%1$d Grad</string>
+    <string name="widget_a11y_forecast">Vorhersage %1$s: Höchstwert %2$s, Tiefstwert %3$s, %4$s</string>
+    <string name="widget_a11y_detail">%1$s %2$s</string>
+    <string name="widget_a11y_details">Wetterdetails: %1$s</string>
+    <string name="widget_a11y_stale">Wetterdaten sind veraltet</string>
+    <string name="widget_a11y_no_forecast">Keine Vorhersagedaten</string>
 
     <string name="config_widget_section_label">Widget-Anzeige</string>
     <string name="config_widget_detail_label">Detailzeile</string>

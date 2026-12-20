@@ -1,10 +1,10 @@
 # Make your own icon pack (no technical skills needed)
 
-An icon pack changes the small pixel pictures that bitweather gives to your
-launcher: the weather icons (sun, rain, snow and so on) and the small symbols
-for feels-like, humidity, rain, pressure, UV and wind direction. A pack is just
-a folder with PNG pictures and a small `pack.json` text file. It never contains
-code.
+An icon pack changes the small pixel pictures that bitweather shows in its
+standalone widget and exposes to third-party apps: the weather icons (sun,
+rain, snow and so on) and the small symbols for feels-like, humidity, rain,
+pressure, UV and wind direction. A pack is just a folder with PNG pictures and
+a small `pack.json` text file. It never contains code.
 
 ## What you need
 

@@ -91,8 +91,43 @@ class WidgetStringsTest {
                 it.startsWith("config_widget_")
         }.toSet()
         assertTrue(english.keys.containsAll(widgetKeys))
-        assertTrue(english.keys.containsAll(widgetKeys))
+        assertTrue("German has no widget strings", german.isNotEmpty())
         val missing = widgetKeys.filter { it !in german }
         assertTrue("German strings missing: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun `accessibility and condition strings are present in both locales`() {
+        val a11yKeys = listOf(
+            "widget_a11y_root",
+            "widget_a11y_time",
+            "widget_a11y_date",
+            "widget_a11y_weather",
+            "widget_a11y_degrees",
+            "widget_a11y_forecast",
+            "widget_a11y_detail",
+            "widget_a11y_details",
+            "widget_a11y_stale",
+            "widget_a11y_no_forecast",
+        )
+        val conditionKeys = listOf(
+            "clear", "partly_cloudy", "cloudy", "fog", "drizzle", "rain",
+            "heavy_rain", "snow", "sleet", "hail", "thunder", "wind", "unknown",
+        ).map { "widget_condition_$it" }
+        val tapKeys = listOf(
+            "tap_clock_description",
+            "tap_date_description",
+            "tap_weather_description",
+            "tap_forecast_description",
+        )
+        val allKeys = a11yKeys + conditionKeys + tapKeys
+        for (key in allKeys) {
+            assertTrue("English missing $key", english[key]?.isNotBlank() == true)
+            assertTrue("German missing $key", german[key]?.isNotBlank() == true)
+        }
+        assertEquals("%1\$d degrees", english.getValue("widget_a11y_degrees"))
+        assertEquals("%1\$d Grad", german.getValue("widget_a11y_degrees"))
+        assertEquals("Wecker öffnen", german.getValue("tap_clock_description"))
+        assertEquals("Vorhersage %1\$s: Höchstwert %2\$s, Tiefstwert %3\$s, %4\$s", german.getValue("widget_a11y_forecast"))
     }
 }

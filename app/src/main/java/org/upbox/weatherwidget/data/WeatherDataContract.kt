@@ -14,7 +14,7 @@ import java.time.Instant
 import kotlin.math.round
 import kotlin.math.roundToInt
 
-/** Constants and snapshot JSON encoding for the launcher-facing provider v1. */
+/** Constants and snapshot JSON encoding for the optional third-party provider v1. */
 object WeatherDataContract {
     const val AUTHORITY = "org.upbox.weatherwidget.data"
     const val PERMISSION_READ_WEATHER = "org.upbox.weatherwidget.permission.READ_WEATHER"

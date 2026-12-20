@@ -9,8 +9,8 @@ import android.widget.Button
 
 /**
  * Minimal launcher entry point: opens the weather settings and debug screen.
- * The launcher-native weather view reads the contract v1 provider and
- * bitweather additionally ships a standalone home-screen widget.
+ * bitweather is a standalone app with a home-screen widget and also exposes an
+ * optional contract v1 provider for third-party apps.
  */
 class MainActivity : Activity() {
 

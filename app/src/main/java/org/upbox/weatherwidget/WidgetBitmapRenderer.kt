@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.format.DateFormat
+import org.upbox.weatherwidget.data.Condition
+import org.upbox.weatherwidget.data.DetailMetric
 import org.upbox.weatherwidget.data.FontEntry
 import org.upbox.weatherwidget.data.IconPackFormat
 import org.upbox.weatherwidget.data.IconPackStore
@@ -19,7 +21,9 @@ import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -37,6 +41,15 @@ data class WidgetRenderState(
     val stale: Boolean = snapshot != null && Staleness.isStale(snapshot, nowMillis),
 )
 
+/** Localized plain-text descriptions for every interactive tap zone. */
+data class WidgetTapDescriptions(
+    val clock: String,
+    val date: String,
+    val weather: String,
+    val detail: String,
+    val forecast: List<String>,
+)
+
 data class WidgetRenderResult(
     val bitmap: Bitmap,
     val plan: WidgetLayoutPlan,
@@ -46,12 +59,45 @@ data class WidgetRenderResult(
     val detailTexts: List<String>,
     val forecastLabels: List<String>,
     val contentDescription: String,
+    val tapDescriptions: WidgetTapDescriptions,
 )
 
 /** Resolves localized strings used inside the widget bitmap. */
 object WidgetStringsFactory {
     fun fromContext(context: Context): WidgetStrings {
         val res = context.resources
+        val conditions = Condition.entries.associateWith { condition ->
+            res.getString(
+                when (condition) {
+                    Condition.CLEAR -> R.string.widget_condition_clear
+                    Condition.PARTLY_CLOUDY -> R.string.widget_condition_partly_cloudy
+                    Condition.CLOUDY -> R.string.widget_condition_cloudy
+                    Condition.FOG -> R.string.widget_condition_fog
+                    Condition.DRIZZLE -> R.string.widget_condition_drizzle
+                    Condition.RAIN -> R.string.widget_condition_rain
+                    Condition.HEAVY_RAIN -> R.string.widget_condition_heavy_rain
+                    Condition.SNOW -> R.string.widget_condition_snow
+                    Condition.SLEET -> R.string.widget_condition_sleet
+                    Condition.HAIL -> R.string.widget_condition_hail
+                    Condition.THUNDER -> R.string.widget_condition_thunder
+                    Condition.WIND -> R.string.widget_condition_wind
+                    Condition.UNKNOWN -> R.string.widget_condition_unknown
+                },
+            )
+        }
+        val metricLabels = DetailMetric.entries.associateWith { metric ->
+            res.getString(
+                when (metric) {
+                    DetailMetric.FEELS_LIKE -> R.string.config_widget_metric_feels
+                    DetailMetric.HUMIDITY -> R.string.config_widget_metric_humidity
+                    DetailMetric.WIND -> R.string.config_widget_metric_wind
+                    DetailMetric.PRECIPITATION -> R.string.config_widget_metric_precip
+                    DetailMetric.PRESSURE -> R.string.config_widget_metric_pressure
+                    DetailMetric.UV -> R.string.config_widget_metric_uv
+                    DetailMetric.NONE -> R.string.config_widget_metric_none
+                },
+            )
+        }
         return WidgetStrings(
             today = context.getString(R.string.widget_today),
             stale = context.getString(R.string.widget_stale),
@@ -67,6 +113,22 @@ object WidgetStringsFactory {
                 res.getString(R.string.widget_dir_w),
                 res.getString(R.string.widget_dir_nw),
             ),
+            conditions = conditions,
+            metricLabels = metricLabels,
+            a11yRoot = context.getString(R.string.widget_a11y_root),
+            a11yTime = context.getString(R.string.widget_a11y_time),
+            a11yDate = context.getString(R.string.widget_a11y_date),
+            a11yWeather = context.getString(R.string.widget_a11y_weather),
+            a11yDegrees = context.getString(R.string.widget_a11y_degrees),
+            a11yForecast = context.getString(R.string.widget_a11y_forecast),
+            a11yDetail = context.getString(R.string.widget_a11y_detail),
+            a11yDetails = context.getString(R.string.widget_a11y_details),
+            a11yStale = context.getString(R.string.widget_a11y_stale),
+            a11yNoForecast = context.getString(R.string.widget_a11y_no_forecast),
+            tapClock = context.getString(R.string.tap_clock_description),
+            tapDate = context.getString(R.string.tap_date_description),
+            tapWeather = context.getString(R.string.tap_weather_description),
+            tapForecast = context.getString(R.string.tap_forecast_description),
             placeholder = WidgetLabels.PLACEHOLDER,
         )
     }
@@ -111,9 +173,10 @@ object WidgetBitmapRenderer {
             zoneId = state.zoneId,
         )
         val snapshot = state.snapshot
+        val placeName = snapshot?.let { PlaceDisplay.displayName(it.place) }
         val placeTempText = if (snapshot != null) {
             WidgetLabels.currentLine(
-                placeName = PlaceDisplay.displayName(snapshot.place),
+                placeName = placeName,
                 tempC = snapshot.current.tempC,
                 unit = state.temperatureUnit,
                 locale = state.locale,
@@ -272,13 +335,14 @@ object WidgetBitmapRenderer {
         drawText(plan.date, TEXT_COLOR)
         drawText(plan.placeTemp, TEXT_COLOR)
 
-        val description = buildContentDescription(
+        val accessibility = buildAccessibility(
             state = state,
+            placeName = placeName,
+            plan = plan,
             clockText = clockText,
             dateText = dateText,
-            placeTempText = placeTempText,
-            detailContents = detailContents,
-            forecastInputs = forecastInputs,
+            forecastSlots = forecastSlots,
+            today = today,
         )
 
         return WidgetRenderResult(
@@ -289,7 +353,8 @@ object WidgetBitmapRenderer {
             placeTempText = placeTempText,
             detailTexts = detailContents.map { it.text },
             forecastLabels = forecastInputs.map { it.label },
-            contentDescription = description,
+            contentDescription = accessibility.root,
+            tapDescriptions = accessibility.taps,
         )
     }
 
@@ -299,35 +364,97 @@ object WidgetBitmapRenderer {
         }
     }
 
-    private fun buildContentDescription(
+    private data class AccessibilityResult(
+        val root: String,
+        val taps: WidgetTapDescriptions,
+    )
+
+    private fun buildAccessibility(
         state: WidgetRenderState,
+        placeName: String?,
+        plan: WidgetLayoutPlan,
         clockText: String,
         dateText: String,
-        placeTempText: String,
-        detailContents: List<WidgetDetailContent>,
-        forecastInputs: List<WidgetForecastColumnInput>,
-    ): String {
-        val parts = ArrayList<String>()
-        if (clockText.isNotEmpty()) parts.add(clockText)
-        if (dateText.isNotEmpty()) parts.add(dateText)
-        if (state.snapshot == null) {
-            parts.add(state.strings.noWeatherData)
-        } else {
-            if (placeTempText.isNotEmpty()) parts.add(placeTempText)
-            if (state.display.detailEnabled) {
-                detailContents.forEach { item ->
-                    if (item.text.isNotEmpty()) parts.add(item.text)
-                }
+        forecastSlots: List<WidgetForecastSlot?>,
+        today: LocalDate,
+    ): AccessibilityResult {
+        val strings = state.strings
+        val locale = state.locale
+        fun degrees(tempC: Double): String =
+            String.format(locale, strings.a11yDegrees, state.temperatureUnit.fromCelsius(tempC))
+        fun forecastDescription(index: Int): String {
+            val slot = forecastSlots.getOrNull(index) ?: return strings.a11yNoForecast
+            val dayLabel = if (slot.date == today) {
+                strings.today
+            } else {
+                DateTimeFormatter.ofPattern("EEEE", locale).format(slot.date)
             }
-            forecastInputs.forEach { column ->
-                if (column.label != state.strings.placeholder ||
-                    column.temperature != state.strings.placeholder
-                ) {
-                    parts.add("${column.label} ${column.temperature}")
-                }
-            }
-            if (state.stale) parts.add(state.strings.stale)
+            return String.format(
+                locale,
+                strings.a11yForecast,
+                dayLabel,
+                degrees(slot.daily.maxC),
+                degrees(slot.daily.minC),
+                strings.conditionLabel(slot.daily.condition),
+            )
         }
-        return parts.joinToString(", ")
+
+        val timeText = String.format(locale, strings.a11yTime, clockText)
+        val dateDescription = String.format(locale, strings.a11yDate, dateText)
+        val weatherBase = if (state.snapshot != null) {
+            String.format(
+                locale,
+                strings.a11yWeather,
+                placeName ?: strings.placeholder,
+                degrees(state.snapshot.current.tempC),
+                strings.conditionLabel(state.snapshot.current.condition),
+            )
+        } else {
+            strings.noWeatherData
+        }
+        val detailItems = if (state.display.detailEnabled) {
+            plan.detailSlots.mapNotNull { slot ->
+                val text = slot.text?.text?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                String.format(
+                    locale,
+                    strings.a11yDetail,
+                    strings.metricLabel(slot.metric),
+                    text,
+                )
+            }
+        } else {
+            emptyList()
+        }
+        val detailsBase = if (detailItems.isNotEmpty()) {
+            String.format(locale, strings.a11yDetails, detailItems.joinToString(", "))
+        } else {
+            String.format(locale, strings.a11yDetails, strings.noData)
+        }
+        val forecastBases = List(WidgetForecast.COLUMNS) { index -> forecastDescription(index) }
+        val rootParts = ArrayList<String>()
+        rootParts.add(timeText)
+        rootParts.add(dateDescription)
+        rootParts.add(weatherBase)
+        if (state.stale) rootParts.add(strings.a11yStale)
+        if (detailItems.isNotEmpty()) rootParts.add(detailsBase)
+        forecastSlots.forEachIndexed { index, slot ->
+            if (slot != null) rootParts.add(forecastBases[index])
+        }
+        val root = String.format(locale, strings.a11yRoot, rootParts.joinToString(". "))
+        val weatherWithStale = if (state.stale) {
+            "$weatherBase. ${strings.a11yStale}"
+        } else {
+            weatherBase
+        }
+        return AccessibilityResult(
+            root = root,
+            taps = WidgetTapDescriptions(
+                clock = "$timeText. ${strings.tapClock}",
+                date = "$dateDescription. ${strings.tapDate}",
+                weather = "$weatherWithStale. ${strings.tapWeather}",
+                detail = "$detailsBase. ${strings.tapWeather}",
+                forecast = forecastBases.map { "$it. ${strings.tapForecast}" },
+            ),
+        )
     }
 }

@@ -172,32 +172,27 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
         val clockTap = WidgetTapIntents.clockPendingIntent(context)
         val dateTap = WidgetTapIntents.datePendingIntent(context, nowMillis)
         val configTap = WidgetTapIntents.configPendingIntent(context)
-        val clockDesc = context.getString(R.string.tap_clock_description)
-        val dateDesc = context.getString(R.string.tap_date_description)
-        val weatherDesc = context.getString(R.string.tap_weather_description)
-        val forecastDesc = context.getString(R.string.tap_forecast_description)
+        val descriptions = render.tapDescriptions
 
-        if (detailEnabled) {
-            views.setOnClickPendingIntent(R.id.tap_clock_d, clockTap)
-            views.setOnClickPendingIntent(R.id.tap_weather_top_d, configTap)
-            views.setOnClickPendingIntent(R.id.tap_date_d, dateTap)
-            views.setOnClickPendingIntent(R.id.tap_weather_place_d, configTap)
-            views.setOnClickPendingIntent(R.id.tap_detail_d, configTap)
-            views.setContentDescription(R.id.tap_clock_d, clockDesc)
-            views.setContentDescription(R.id.tap_weather_top_d, weatherDesc)
-            views.setContentDescription(R.id.tap_date_d, dateDesc)
-            views.setContentDescription(R.id.tap_weather_place_d, weatherDesc)
-            views.setContentDescription(R.id.tap_detail_d, weatherDesc)
-        } else {
-            views.setOnClickPendingIntent(R.id.tap_clock_n, clockTap)
-            views.setOnClickPendingIntent(R.id.tap_weather_top_n, configTap)
-            views.setOnClickPendingIntent(R.id.tap_date_n, dateTap)
-            views.setOnClickPendingIntent(R.id.tap_weather_place_n, configTap)
-            views.setContentDescription(R.id.tap_clock_n, clockDesc)
-            views.setContentDescription(R.id.tap_weather_top_n, weatherDesc)
-            views.setContentDescription(R.id.tap_date_n, dateDesc)
-            views.setContentDescription(R.id.tap_weather_place_n, weatherDesc)
-        }
+        views.setOnClickPendingIntent(R.id.tap_clock_d, clockTap)
+        views.setOnClickPendingIntent(R.id.tap_weather_top_d, configTap)
+        views.setOnClickPendingIntent(R.id.tap_date_d, dateTap)
+        views.setOnClickPendingIntent(R.id.tap_weather_place_d, configTap)
+        views.setOnClickPendingIntent(R.id.tap_detail_d, configTap)
+        views.setContentDescription(R.id.tap_clock_d, descriptions.clock)
+        views.setContentDescription(R.id.tap_weather_top_d, descriptions.weather)
+        views.setContentDescription(R.id.tap_date_d, descriptions.date)
+        views.setContentDescription(R.id.tap_weather_place_d, descriptions.weather)
+        views.setContentDescription(R.id.tap_detail_d, descriptions.detail)
+
+        views.setOnClickPendingIntent(R.id.tap_clock_n, clockTap)
+        views.setOnClickPendingIntent(R.id.tap_weather_top_n, configTap)
+        views.setOnClickPendingIntent(R.id.tap_date_n, dateTap)
+        views.setOnClickPendingIntent(R.id.tap_weather_place_n, configTap)
+        views.setContentDescription(R.id.tap_clock_n, descriptions.clock)
+        views.setContentDescription(R.id.tap_weather_top_n, descriptions.weather)
+        views.setContentDescription(R.id.tap_date_n, descriptions.date)
+        views.setContentDescription(R.id.tap_weather_place_n, descriptions.weather)
 
         val today = WidgetForecast.localDate(nowMillis, state.zoneId)
         val targets = BreezyForecastIntents.targets(state.snapshot?.daily.orEmpty(), today)
@@ -217,17 +212,13 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
         )
         targets.forEachIndexed { column, target ->
             val pending = WidgetTapIntents.forecastPendingIntent(context, target)
-            if (detailEnabled) {
-                views.setOnClickPendingIntent(detailIds[column], pending)
-                views.setContentDescription(detailIds[column], forecastDesc)
-            } else {
-                views.setOnClickPendingIntent(noDetailIds[column], pending)
-                views.setContentDescription(noDetailIds[column], forecastDesc)
-            }
-            // Keep the inactive variant's tap target harmless too.
-            val inactiveId = if (detailEnabled) noDetailIds[column] else detailIds[column]
-            views.setOnClickPendingIntent(inactiveId, pending)
-            views.setContentDescription(inactiveId, forecastDesc)
+            val description = descriptions.forecast.getOrElse(column) { descriptions.weather }
+            // Set the same description and target on both layers so the
+            // inactive variant is never an unlabeled tap zone.
+            views.setOnClickPendingIntent(detailIds[column], pending)
+            views.setOnClickPendingIntent(noDetailIds[column], pending)
+            views.setContentDescription(detailIds[column], description)
+            views.setContentDescription(noDetailIds[column], description)
         }
         return views
     }

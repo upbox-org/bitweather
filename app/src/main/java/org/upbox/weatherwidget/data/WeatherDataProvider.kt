@@ -16,7 +16,7 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * Read-only ContentProvider contract v1 for launcher-native weather views.
+ * Read-only ContentProvider contract v1; optional interface for third-party apps.
  *
  * Authority: org.upbox.weatherwidget.data, exported, guarded by the dangerous
  * read permission org.upbox.weatherwidget.permission.READ_WEATHER.
