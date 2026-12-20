@@ -112,27 +112,83 @@ class BitweatherWidgetProviderTest {
                 textSize = WidgetTextSize.STANDARD,
             ),
             font = FontCatalog.load(context).resolve(null),
-            strings = if (german) {
-                WidgetStrings(
-                    today = "Heute",
-                    stale = "veraltet",
-                    noData = "Keine Daten",
-                    noWeatherData = "Keine Wetterdaten",
-                    directions = listOf("N", "NO", "O", "SO", "S", "SW", "W", "NW"),
-                )
-            } else {
-                WidgetStrings(
-                    today = "Today",
-                    stale = "stale",
-                    noData = "No data",
-                    noWeatherData = "No weather data",
-                    directions = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW"),
-                )
-            },
+            strings = testStrings(german),
             locale = locale,
             zoneId = ZoneId.of("Europe/Berlin"),
             is24Hour = true,
             stale = stale,
+        )
+    }
+
+    private fun testStrings(german: Boolean): WidgetStrings = if (german) {
+        WidgetStrings(
+            today = "Heute",
+            stale = "veraltet",
+            noData = "Keine Daten",
+            noWeatherData = "Keine Wetterdaten",
+            directions = listOf("N", "NO", "O", "SO", "S", "SW", "W", "NW"),
+            conditions = mapOf(
+                Condition.CLEAR to "klar",
+                Condition.PARTLY_CLOUDY to "teils bewölkt",
+                Condition.CLOUDY to "bewölkt",
+                Condition.FOG to "Nebel",
+                Condition.DRIZZLE to "Nieselregen",
+                Condition.RAIN to "Regen",
+                Condition.HEAVY_RAIN to "Starkregen",
+                Condition.SNOW to "Schnee",
+                Condition.SLEET to "Schneeregen",
+                Condition.HAIL to "Hagel",
+                Condition.THUNDER to "Gewitter",
+                Condition.WIND to "Wind",
+                Condition.UNKNOWN to "unbekannt",
+            ),
+            metricLabels = mapOf(
+                DetailMetric.FEELS_LIKE to "Gefühlt",
+                DetailMetric.HUMIDITY to "Luftfeuchtigkeit",
+                DetailMetric.WIND to "Wind",
+                DetailMetric.PRECIPITATION to "Niederschlag",
+                DetailMetric.PRESSURE to "Luftdruck",
+                DetailMetric.UV to "UV-Index",
+                DetailMetric.NONE to "Keine",
+            ),
+            a11yRoot = "Wetter-Widget. %1\$s",
+            a11yTime = "Uhrzeit %1\$s",
+            a11yDate = "Datum %1\$s",
+            a11yWeather = "%1\$s, %2\$s, %3\$s",
+            a11yDegrees = "%1\$d Grad",
+            a11yForecast = "Vorhersage %1\$s: Höchstwert %2\$s, Tiefstwert %3\$s, %4\$s",
+            a11yDetail = "%1\$s %2\$s",
+            a11yDetails = "Wetterdetails: %1\$s",
+            a11yStale = "Wetterdaten sind veraltet",
+            a11yNoForecast = "Keine Vorhersagedaten",
+            tapClock = "Wecker öffnen",
+            tapDate = "Kalender öffnen",
+            tapWeather = "bitweather-Einstellungen öffnen",
+            tapForecast = "Breezy-Weather-Tagesvorhersage öffnen",
+        )
+    } else {
+        WidgetStrings(
+            today = "Today",
+            stale = "stale",
+            noData = "No data",
+            noWeatherData = "No weather data",
+            directions = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW"),
+            conditions = Condition.entries.associateWith { it.name.lowercase().replace('_', ' ') },
+            metricLabels = DetailMetric.entries.associateWith { it.key },
+            a11yRoot = "Weather widget. %1\$s",
+            a11yTime = "Time %1\$s",
+            a11yDate = "Date %1\$s",
+            a11yWeather = "%1\$s, %2\$s, %3\$s",
+            a11yDegrees = "%1\$d degrees",
+            a11yForecast = "Forecast %1\$s: high %2\$s, low %3\$s, %4\$s",
+            a11yDetail = "%1\$s %2\$s",
+            a11yDetails = "Weather details: %1\$s",
+            a11yStale = "Weather data is stale",
+            a11yNoForecast = "No forecast data",
+            tapClock = "Open alarm clock",
+            tapDate = "Open calendar",
+            tapWeather = "Open bitweather settings",
+            tapForecast = "Open Breezy Weather daily forecast",
         )
     }
 
@@ -169,7 +225,13 @@ class BitweatherWidgetProviderTest {
         assertEquals("Berlin 4°", render.placeTempText)
         assertEquals(listOf("1°", "77%", "SW 19", "2%", "1013"), render.detailTexts)
         assertEquals(listOf("Today", "Fri", "Sat", "Sun", "--"), render.forecastLabels)
-        assertTrue(render.contentDescription.contains("Berlin 4°"))
+        assertTrue(render.contentDescription.contains("Berlin, 4 degrees, rain"))
+        assertTrue(render.contentDescription.contains("Time 11:05"))
+        assertTrue(render.contentDescription.contains("Date Thu, Dec 17"))
+        assertEquals(
+            "Forecast Friday: high 3 degrees, low 0 degrees, clear",
+            render.tapDescriptions.forecast[1].substringBefore(". Open "),
+        )
         assertEquals(24, render.plan.detailSlots.firstNotNullOf { it.text }.textPx)
         assertEquals(24, render.plan.detailSlots.firstNotNullOf { it.icon }.size)
 
@@ -275,6 +337,8 @@ class BitweatherWidgetProviderTest {
         assertEquals("Do., 17. Dez.", render.dateText)
         assertEquals(listOf("Heute", "Fr.", "Sa.", "So.", "Mo."), render.forecastLabels)
         assertTrue(render.contentDescription.contains("veraltet"))
+        assertTrue(render.contentDescription.contains("Berlin, 4 Grad, Regen"))
+        assertTrue(render.contentDescription.contains("Vorhersage Freitag: Höchstwert 3 Grad"))
         assertEquals("SW 19", render.detailTexts[2])
     }
 
@@ -292,6 +356,7 @@ class BitweatherWidgetProviderTest {
         assertEquals("No data", render.placeTempText)
         assertEquals(listOf("--", "--", "--", "--", "--"), render.forecastLabels)
         assertTrue(render.contentDescription.contains("No weather data"))
+        assertEquals("No forecast data. Open Breezy Weather daily forecast", render.tapDescriptions.forecast[0])
         assertEquals(864, render.bitmap.width)
         assertEquals(420, render.bitmap.height)
     }

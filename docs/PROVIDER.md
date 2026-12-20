@@ -1,13 +1,15 @@
 # Weather data and asset provider (contract v1)
 
-bitweather exposes its cached weather snapshot, placeholder pixel font and
-weather icons to other apps (the Wobblechair launcher's native weather view)
-through a read-only `ContentProvider`. The contract is fixed; both projects
-rely on the names and URIs below.
+bitweather is a standalone app with its own home-screen widget. It also keeps
+an optional read-only `ContentProvider` contract v1 that exposes the cached
+weather snapshot, placeholder pixel font and weather icons to third-party apps.
+The standalone widget does not depend on this provider. The contract is fixed;
+third-party clients rely on the names and URIs below. No provider name, URI,
+permission or JSON key changes in 0.6.1.
 
 ## Contract
 
-PROVIDER CONTRACT v1 (fixed, both projects rely on it):
+PROVIDER CONTRACT v1 (fixed, third-party clients rely on it):
 - Authority org.upbox.weatherwidget.data, exported, readPermission org.upbox.weatherwidget.permission.READ_WEATHER (protectionLevel dangerous).
 - content://org.upbox.weatherwidget.data/v1/snapshot: query returns 1 row, column "json" (UTF-8): {"version":1,"place":"Berlin","updatedAt":"ISO-8601","stale":false,"source":"breezy|open-meteo","unit":"C|F","current":{"temp":1,"condition":"CLOUDY","isDay":false},"daily":[{"date":"2026-12-15","max":9,"min":8,"condition":"RAIN"}],"font":{"nativePx":8}}. daily has >= 5 entries; condition uses the existing Condition enum names. Empty cursor if no data yet.
 - .../v1/font: openFile("r") returns the TTF.
@@ -234,8 +236,8 @@ Clients should re-query the snapshot after a notification rather than poll.
 
 ## How a client requests the permission
 
-The calling app (for example the launcher) declares the permission in its own
-manifest:
+The calling app (for example a third-party client app) declares the permission
+in its own manifest:
 
 ```xml
 <uses-permission android:name="org.upbox.weatherwidget.permission.READ_WEATHER" />
@@ -280,8 +282,8 @@ the client package (the app that will read bitweather's provider):
 adb shell pm grant <CLIENT_PACKAGE> org.upbox.weatherwidget.permission.READ_WEATHER
 ```
 
-`<CLIENT_PACKAGE>` is the launcher/client application ID (for example
-`com.example.wobblechair`), **not** `org.upbox.weatherwidget`. The permission
+`<CLIENT_PACKAGE>` is the client application ID (for example
+`com.example.weatherclient`), **not** `org.upbox.weatherwidget`. The permission
 is defined and owned by bitweather (`org.upbox.weatherwidget`); the grant is
 recorded for the calling package so its `ContentResolver` calls pass
 bitweather's `readPermission` check. The client must still declare the
@@ -306,6 +308,6 @@ from the active pack and notifications; `ProviderSnapshotForecastTest`:
 human-readable place fallback and 8-day forecast pass-through). The settings
 place search adds parser tests using a recorded Berlin geocoding fixture and a
 settings migration test. Real cross-package permission enforcement,
-`adb shell pm grant`, launcher `ContentResolver` access, geocoding network
-search and real-device asset opening are not verified on a physical device in
-this repository run.
+`adb shell pm grant`, third-party client `ContentResolver` access, geocoding
+network search and real-device asset opening are not verified on a physical
+device in this repository run.

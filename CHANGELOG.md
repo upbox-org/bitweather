@@ -5,6 +5,33 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-20
+
+### Added
+
+- Localized English and German plain-text accessibility descriptions for the
+  standalone widget root and every tap zone: clock, date, place/temperature,
+  detail row and each forecast day (for example
+  `Forecast Friday: high 5 degrees, low -1 degrees, cloudy`). The widget is a
+  bitmap, so every zone exposes spoken text with an action hint.
+- Six committed emulator home-screen screenshots in `docs/screenshots/` covering
+  4x2, 5x2 and 5x3 widgets in English and German system language with Standard
+  text size, detail row on and real weather data; `docs/screenshots/README.md`
+  records size, language, every visible text and clipping/mixed-language status
+  for each image.
+- Unit/Robolectric tests checking that the widget root and every tap zone have
+  a non-empty localized description in both English and German.
+
+### Changed
+
+- App version `0.6.1` (`versionCode = 7`).
+- README, `docs/PROVIDER.md`, `docs/DECISIONS.md`, `docs/ICONPACK_HOWTO.md` and
+  app strings now describe bitweather as a standalone app with a home-screen
+  widget; the contract v1 ContentProvider is documented as an optional
+  interface for third-party apps. The launcher Wobblechair no longer embeds
+  bitweather; that integration was removed. Provider names, URIs, permission
+  and JSON keys are unchanged.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added

@@ -399,10 +399,11 @@ bootstrap emulator (AOSP Launcher3, Android 16) showed the `TextClock` falling
 back to the system default font while the bitmap half rendered the bundled
 font (screenshot `docs/emulator-font-test.png` and `docs/SPIKE.md`). The only
 freeze layout change is `android:scaleType` from `fitXY` to `fitCenter` in
-both `widget_weather.xml` and `widget_font_test.xml`. No new widget features
-are planned; the launcher-native Wobblechair view reads the provider instead.
-Other required edits outside the layouts are the provider/notify hooks and
-the font resource replacement above.
+both `widget_weather.xml` and `widget_font_test.xml`. No new legacy widget
+features were planned at that time; the provider was also consumed by
+Wobblechair's native view, an integration that was later removed (see the
+0.6.1 decision). Other required edits outside the layouts are the
+provider/notify hooks and the font resource replacement above.
 
 **Tests.** `WeatherDataProviderTest` (Robolectric) checks permission denial
 (`SecurityException`) and grant, snapshot JSON contract keys/types/units/
@@ -413,9 +414,9 @@ opening with valid PNG/TTF bytes and types, invalid icon paths, and
 config and snapshot tests remain.
 
 **Not verified on a real device.** Real cross-package `ContentProvider`
-permission enforcement and `adb shell pm grant`, real launcher
+permission enforcement and `adb shell pm grant`, real third-party client
 `ContentResolver`/`openFile` access, provider-returned font rendering on a
-real device, and the provider's appearance in the launcher are unverified;
+real device, and the provider's appearance in a client app are unverified;
 Robolectric tests and the APK manifest are the evidence in this run.
 
 ## 2026-12-17 - Extra weather values and precipitation window (0.5.0)
@@ -573,9 +574,10 @@ entries, leaving at least 7 after a full day of stale data. Documented in
 widget, the 4x1 Font test spike widget, their providers/receivers, layouts,
 appwidget-provider XML, supporter classes, tests, snapshots, legacy screenshots
 and legacy-only docs (`SPIKE.md`, `TESTING.md`) were removed completely. Reason:
-the launcher-native Wobblechair view reads the contract v1 provider directly,
-and the RemoteViews widgets could not render the bundled pixel font reliably in
-`TextClock` (the 0.3.0 freeze evidence). Placed widgets of older versions
+the RemoteViews widgets could not render the bundled pixel font reliably in
+`TextClock` (the 0.3.0 freeze evidence); the contract v1 provider was then
+consumed by Wobblechair's native view, an integration that was later removed
+(see the 0.6.1 decision). Placed widgets of older versions
 disappear after the update because the launcher drops widgets whose provider
 no longer exists; this is noted in `CHANGELOG.md`. The provider still serves
 the same placeholder icons and Press Start 2P font, so `WeatherIcons.kt` and
@@ -601,11 +603,11 @@ contract v1 ContentProvider (authority, permission, snapshot JSON, font/icon
 URIs, notifications) is unchanged; its source file is untouched and the
 existing compatibility tests still pass.
 
-**Why a standalone widget.** Wobblechair's native view reads the provider
-directly, but bitweather must also work independently in any launcher. The
-widget therefore renders its own complete scene in one `RemoteViews` bitmap
-instead of relying on `TextClock` (whose bundled font was lost on the legacy
-test launcher) or standard `TextView`s.
+**Why a standalone widget.** bitweather must work on its own in any launcher;
+the optional contract v1 provider is not needed by the widget. The widget
+therefore renders its own complete scene in one `RemoteViews` bitmap instead
+of relying on `TextClock` (whose bundled font was lost on the legacy test
+launcher) or standard `TextView`s.
 
 **Rendering architecture.** `BitweatherWidgetProvider` renders one exact-size
 ARGB_8888 bitmap with `WidgetBitmapRenderer` and sets it on the single
@@ -704,7 +706,8 @@ locales, Compact/Standard/Large scales, German/English strings and labels,
 Breezy index mapping and intents, clock ticker scheduling, widget settings UI
 and the unchanged provider contract. Emulator verification used the
 `upbox-nogms` AVD (Android 16 / API 36, 1080x2400, 420 dpi, Wobblechair debug
-launcher, installed Breezy Weather) with screenshots and rendered bitmap crops
+launcher as test host—not an embedded bitweather integration—and installed
+Breezy Weather) with screenshots and rendered bitmap crops
 saved only under the ignored `out/` directory: full-size placement, crisp
 textures, 24 px Standard detail row, Large scaling, detail row off, stale
 `veraltet` marker, German and English UI/widget, clock/date/place/forecast
@@ -712,3 +715,35 @@ taps, Breezy date-mapped forecast opening, minute updates, time/timezone
 broadcasts, screen-off catch-up and live resizing (4x2 1003x491 and 4x3
 1003x753, about 3.0 MB ARGB, both updating without RemoteViews IPC errors)
 were checked. Real-device Fairphone 6 verification remains manual.
+
+## 2026-12-20 - Standalone docs alignment, widget accessibility and 0.6.1
+
+**Standalone app and provider kept on purpose.** bitweather is documented as a
+standalone app with a home-screen widget; the launcher Wobblechair no longer
+embeds bitweather and that integration was removed. The contract v1
+`ContentProvider` (`org.upbox.weatherwidget.data`,
+`org.upbox.weatherwidget.permission.READ_WEATHER`, snapshot/font/icon URIs and
+JSON keys) is kept on purpose and unchanged: it is an optional, stable
+interface other apps can use to read bitweather's cached weather snapshot, font
+and icons without depending on bitweather's widget or UI. The standalone widget
+renders directly from the cache and needs no provider permission. No provider
+name, URI, permission or JSON key was changed.
+
+**Widget accessibility.** Because the complete widget scene is one bitmap,
+TalkBack cannot read text nodes. `WidgetBitmapRenderer` now resolves localized
+plain-text descriptions for the widget root/bitmap and every tap zone: clock,
+date, place/temperature, detail row and each forecast day (for example
+"Forecast Friday: high 5 degrees, low -1 degrees, cloudy"; German "Vorhersage
+Freitag: Höchstwert 5 Grad, Tiefstwert -1 Grad, bewölkt"). English and German
+resources cover the action hints, weather conditions, spoken degrees and
+forecast wording; `BitweatherWidgetProvider` sets the same descriptions on both
+detail/no-detail tap layers so no zone is unlabeled. Robolectric tests render
+the real resources in English and German and check the root and every tap zone
+has a non-empty localized description.
+
+**Version and screenshots.** App version `0.6.1` (`versionCode = 7`). Six
+emulator home-screen screenshots with real weather data at 4x2, 5x2 and 5x3 in
+English and German system language (Standard text size, detail row on) are
+committed under `docs/screenshots/`, with per-screenshot size, language,
+visible text and clipping/mixed-language statements in
+`docs/screenshots/README.md`. Real-device verification remains manual.
