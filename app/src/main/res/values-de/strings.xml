@@ -6,7 +6,7 @@
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">Wetterdaten, Pixel-Assets und eigenständiges Widget</string>
-    <string name="main_status">0.7.0 — geprüfte Schriften, eingebaute Icon-Pakete, Widget-Farben und Konturen</string>
+    <string name="main_status">0.8.0 — Zeilen, Vorhersagetage, Datums- und Zeitformate, Druckeinheiten und Tippziele</string>
     <string name="main_explanation">bitweather ist eine eigenständige Wetter-App mit einem eigenständigen Pixel-Art-Uhr- und Wetter-Widget für jeden Launcher. Zusätzlich bietet sie Drittanbieter-Apps einen optionalen Provider für Vertrag v1 mit dem zwischengespeicherten Wetter-Snapshot, der Pixelraster-Platzhalterschrift und den Wettersymbolen.</string>
     <string name="main_open_config_button">Wetter-Einstellungen &amp; Debug</string>
 
@@ -162,5 +162,34 @@
     <string name="config_widget_outline_off">Aus</string>
     <string name="config_widget_outline_shadow">Schatten</string>
     <string name="config_widget_outline_outline">Kontur</string>
+    <string name="config_widget_rows_label">Zeilen</string>
+    <string name="config_widget_clock_row_label">Uhrzeile</string>
+    <string name="config_widget_date_row_label">Datums- und Ortszeile</string>
+    <string name="config_widget_forecast_row_label">Vorhersagezeile</string>
+    <string name="config_widget_forecast_days_label">Vorhersagetage</string>
+    <string name="config_widget_forecast_days_3">3 Tage</string>
+    <string name="config_widget_forecast_days_4">4 Tage</string>
+    <string name="config_widget_forecast_days_5">5 Tage</string>
+    <string name="config_widget_date_format_label">Datumsformat</string>
+    <string name="config_widget_date_format_weekday">Wochentag und Tag-Monat</string>
+    <string name="config_widget_date_format_day_month">Nur Tag-Monat</string>
+    <string name="config_widget_date_format_numeric">Numerisch</string>
+    <string name="config_widget_time_format_label">Zeitformat</string>
+    <string name="config_widget_time_format_system">Systemstandard</string>
+    <string name="config_widget_time_format_12h">12 Stunden</string>
+    <string name="config_widget_time_format_24h">24 Stunden</string>
+    <string name="config_widget_pressure_unit_label">Druckeinheit</string>
+    <string name="config_widget_pressure_hpa">hPa</string>
+    <string name="config_widget_pressure_inhg">inHg</string>
+    <string name="config_widget_pressure_mmhg">mmHg</string>
+    <string name="config_widget_tap_targets_label">Tippziele</string>
+    <string name="config_widget_clock_tap_target_label">Tippziel Uhr</string>
+    <string name="config_widget_date_tap_target_label">Tippziel Datum</string>
+    <string name="config_widget_tap_target_system">Systemstandard</string>
+    <string name="config_widget_reset_button">Anzeigeeinstellungen zurücksetzen</string>
+    <string name="config_widget_reset_title">Anzeigeeinstellungen zurücksetzen?</string>
+    <string name="config_widget_reset_message">Alle Anzeigeeinstellungen des Widgets auf die Standardwerte zurücksetzen? Zeilen, Vorhersagetage, Datums- und Zeitformate, Einheiten, Farben, Kontur und Tippziele werden zurückgesetzt.</string>
+    <string name="config_widget_reset_confirm">Zurücksetzen</string>
+    <string name="config_widget_reset_done">Anzeigeeinstellungen zurückgesetzt.</string>
 
 </resources>

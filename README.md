@@ -25,7 +25,37 @@ SDKs.
 
 ## Status
 
-`0.7.0` (versionCode `8`) adds two more checked pixel fonts, built-in icon pack
+`0.8.0` (versionCode `9`) adds more widget display settings in the settings
+screen (English and German) with defaults equal to the 0.7.0 look:
+
+- **Rows:** switches for the clock row, date/place row, detail row and
+  forecast row. The planner redistributes freed height to remaining rows in
+  whole `nativePx` font-cell steps and never stretches or clips. With all rows
+  off, one line shows `bitweather` and the stale marker logic stays unchanged.
+- **Forecast days:** 3, 4 or 5 columns (default 5); past days stay skipped and
+  Breezy forecast taps keep mapping columns to their original daily index.
+- **Date and time formats:** weekday and day-month (default), day-month only
+  or numeric dates built with `DateFormat.getBestDateTimePattern` for the
+  widget locale; system default (default), 12-hour or 24-hour time.
+- **Pressure unit:** hPa (default), inHg or mmHg via one pure
+  `PressureUnit.convertFromHpa` function; temperature and wind units still
+  work.
+- **Tap targets:** clock and date choose system default or an installed
+  launchable app listed through a manifest `<queries>` `MAIN`/`LAUNCHER` entry
+  (no `QUERY_ALL_PACKAGES`). The component name is stored and an uninstalled
+  app falls back to the system default; place and forecast taps are unchanged.
+- **Reset display settings:** a button with confirmation restores all widget
+  display defaults; data, font and icon-pack settings are untouched.
+- **Tests and screenshots:** row-combination layout/render tests at 4x2, 5x2
+  and 5x3 with two fonts (zero clipping, zero antialiasing), English/German
+  date/time formats including 12 h and 24 h, unit conversions, tap-target
+  fallback, reset, 0.7.0 migration, and emulator screenshots for forecast row
+  off, 3 forecast days, 12 h clock, mmHg detail and a chosen clock tap target
+  (with `dumpsys activity` evidence) documented in
+  [`docs/screenshots/README.md`](docs/screenshots/README.md). Contract v1 is
+  unchanged and untouched.
+
+The previous `0.7.0` (versionCode `8`) adds two more checked pixel fonts, built-in icon pack
 variants, and widget text colour/icon colour/outline settings:
 
 - **Checked fonts (default stays Press Start 2P):** `app/src/main/assets/fonts.json`
@@ -298,7 +328,7 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Java / Kotlin bytecode target | 17 |
-| App version | 0.7.0 (versionCode 8) |
+| App version | 0.8.0 (versionCode 9) |
 
 ### Continuous integration
 
@@ -333,23 +363,29 @@ The committed test evidence consists of Robolectric provider tests (permission,
 snapshot schema/units/place fallback, font snapshot keys and active font URI,
 8-day forecast pass-through, icon URIs including metric icons, notifications),
 font catalog/check-script consistency tests, icon pack validator/store tests,
-geocoding fixture parsing, settings migration, the default/example pack
-validation and the doc-to-example-pack check in `scripts/check.sh`, plus widget
-tests for integer nearest-neighbour scaling, exact-size bitmap rendering with
-zero antialiasing, zero clipping at 4x2/5x2/5x3 for every checked font (Press
-Start 2P, Micro 5, Jersey 15) × Compact/Standard/Large × English/German, colour
-parsing/validation, contrast choice, alpha-preserving icon recolouring,
+geocoding fixture parsing, settings migration (0.7.0 choices kept, new 0.8.0
+defaults), the default/example pack validation and the doc-to-example-pack
+check in `scripts/check.sh`, plus widget tests for integer nearest-neighbour
+scaling, exact-size bitmap rendering with zero antialiasing, zero clipping at
+4x2/5x2/5x3 for every checked font (Press Start 2P, Micro 5, Jersey 15) ×
+Compact/Standard/Large × English/German, every row switch combination at 4x2,
+5x2 and 5x3 with Press Start 2P and Micro 5, 3/4/5 forecast days, English and
+German date/time formats (including 12 h/24 h), pressure conversion, tap-target
+selection and uninstall fallback, reset confirmation restoring defaults,
+colour parsing/validation, contrast choice, alpha-preserving icon recolouring,
 one-cell outline/shadow geometry at every scale, zero clipping with outline on,
 built-in icon pack validation/selection, widget display settings, localized
 plain-text content descriptions on the widget root and every tap zone in
 English and German, provider font switching, Breezy `DAILY_INDEX` mapping and
 tap intents, clock ticker scheduling and the unchanged v1 provider contract.
-Fourteen emulator home-screen screenshots with real weather data are committed
-under [`docs/screenshots/`](docs/screenshots/README.md): the 0.6.1 set (4x2,
-5x2 and 5x3 in English and German), per-font 4x2/5x2 English captures for all
-three checked fonts, and black text with outline on a light wallpaper plus
-white text with shadow on a dark wallpaper, each with per-screenshot
-visible-text, readability and clipping/mixed-language statements.
+Emulator home-screen screenshots with real weather data are committed under
+[`docs/screenshots/`](docs/screenshots/README.md): the 0.8.0 settings set
+(forecast row off, 3 forecast days, 12 h clock, mmHg detail and a chosen app
+clock target with `dumpsys activity` evidence), the 0.6.1 set (4x2, 5x2 and
+5x3 in English and German), per-font 4x2/5x2 English captures for all three
+checked fonts, and black text with outline on a light wallpaper plus white text
+with shadow on a dark wallpaper, each with per-screenshot visible-text,
+readability and clipping/mixed-language statements.
 Real-device provider permission, geocoding search network calls, third-party
 client font/icon rendering and release signing with the real keystore are not
 verified on a physical device in this repository run.
@@ -386,7 +422,7 @@ docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup d
 docs/ICONS.md                Icon pack format v1, validation, placeholders and replacement guide
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
 docs/screenshots/            Placeholder icon contact sheets and fourteen widget screenshots
-CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.7.0
+CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.8.0
 gradle/libs.versions.toml    Version catalog
 licenses/                    Third-party licence texts (Press Start 2P, Micro 5, Jersey 15 OFL, Robolectric)
 scripts/env.sh               Toolchain discovery environment

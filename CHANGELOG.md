@@ -5,6 +5,54 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-20
+
+### Added
+
+- More widget display settings in `ConfigActivity` (English and German),
+  stored in `SharedPrefsWeatherSettings` with defaults equal to the 0.7.0 look:
+  - **Rows:** switches for the clock row, date/place row, detail row and
+    forecast row. When one or more rows are hidden, `WidgetLayoutPlanner`
+    shares the freed height between the remaining rows in whole `nativePx`
+    font-cell steps; text never stretches or clips. With all rows off the
+    widget shows one line with `bitweather`, keeping the stale marker logic.
+  - **Forecast days:** 3, 4 or 5 columns (default 5); past days are still
+    skipped and each column keeps its original index for Breezy Weather taps.
+  - **Date format:** weekday and day-month (default), day-month only or
+    numeric, each built with `DateFormat.getBestDateTimePattern` for the
+    widget locale.
+  - **Time format:** system default, 12-hour or 24-hour; the detail row's
+    precipitation times follow the selected clock format too.
+  - **Pressure unit:** hPa (default), inHg or mmHg, converted from the cached
+    hPa value by one pure `PressureUnit.convertFromHpa` function; temperature
+    and wind units keep working.
+  - **Tap targets:** clock and date can use the system default or any
+    installed launchable app discovered through a manifest `<queries>` entry
+    for `MAIN`/`LAUNCHER` (no `QUERY_ALL_PACKAGES`). The chosen component name
+    is stored; if the app is uninstalled the tap falls back to the system
+    default. Place and forecast taps are unchanged.
+  - **Reset display settings** button with a confirmation dialog restoring all
+    widget display defaults (rows, forecast days, formats, units, colours,
+    outline, detail slots, text size and tap targets) without touching data,
+    font or icon-pack settings.
+- Tests for every row combination at 4x2, 5x2 and 5x3 with Press Start 2P and
+  Micro 5 (zero clipping and zero antialiasing), all-rows-off brand and stale
+  text in English and German, 3/4/5 forecast days with past days skipped,
+  date/time formats in English and German (including 12 h and 24 h), pressure
+  conversion and detail formatting, tap-target selection and uninstall
+  fallback, reset restoring defaults, and migration from 0.7.0 preferences
+  keeping stored choices while new settings use defaults.
+- Emulator screenshots for the forecast row off, 3 forecast days, 12 h clock,
+  mmHg in the detail row and a chosen app as clock tap target (with
+  `adb shell dumpsys activity` evidence), each documented with visible texts
+  and clipping status in `docs/screenshots/README.md`.
+
+### Changed
+
+- App version `0.8.0` (`versionCode = 9`).
+- The standalone widget's hidden-row tap overlays follow the enabled rows and
+  forecast column count; the contract v1 ContentProvider is untouched.
+
 ## [0.7.0] - 2026-12-20
 
 ### Added

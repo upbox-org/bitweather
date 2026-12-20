@@ -24,6 +24,7 @@
         android:padding="4dp">
 
         <LinearLayout
+            android:id="@+id/tap_row_clock_d"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="31"
@@ -50,6 +51,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/tap_row_date_d"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="21"
@@ -149,6 +151,7 @@
         android:visibility="gone">
 
         <LinearLayout
+            android:id="@+id/tap_row_clock_n"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="34"
@@ -175,6 +178,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/tap_row_date_n"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="24"

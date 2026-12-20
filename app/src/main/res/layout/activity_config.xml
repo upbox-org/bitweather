@@ -259,12 +259,41 @@
             android:textColor="@color/app_muted"
             android:textSize="12sp" />
 
+        <TextView
+            android:id="@+id/widget_rows_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/config_widget_rows_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <Switch
+            android:id="@+id/widget_clock_row_switch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/config_widget_clock_row_label"
+            android:textColor="@color/app_text" />
+
+        <Switch
+            android:id="@+id/widget_date_row_switch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/config_widget_date_row_label"
+            android:textColor="@color/app_text" />
+
         <Switch
             android:id="@+id/widget_detail_switch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
             android:text="@string/config_widget_detail_label"
+            android:textColor="@color/app_text" />
+
+        <Switch
+            android:id="@+id/widget_forecast_row_switch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/config_widget_forecast_row_label"
             android:textColor="@color/app_text" />
 
         <LinearLayout
@@ -373,6 +402,48 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/widget_forecast_days_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/config_widget_forecast_days_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/widget_forecast_days_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/widget_date_format_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/config_widget_date_format_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/widget_date_format_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/widget_time_format_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/config_widget_time_format_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/widget_time_format_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
@@ -399,6 +470,45 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:text="@string/config_widget_wind_unit_beaufort"
+                android:textColor="@color/app_text" />
+        </RadioGroup>
+
+        <TextView
+            android:id="@+id/widget_pressure_unit_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/config_widget_pressure_unit_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/widget_pressure_unit_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/widget_pressure_hpa"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/config_widget_pressure_hpa"
+                android:textColor="@color/app_text" />
+
+            <RadioButton
+                android:id="@+id/widget_pressure_inhg"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="@string/config_widget_pressure_inhg"
+                android:textColor="@color/app_text" />
+
+            <RadioButton
+                android:id="@+id/widget_pressure_mmhg"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="@string/config_widget_pressure_mmhg"
                 android:textColor="@color/app_text" />
         </RadioGroup>
 
@@ -556,6 +666,50 @@
                 android:text="@string/config_widget_outline_outline"
                 android:textColor="@color/app_text" />
         </RadioGroup>
+
+        <TextView
+            android:id="@+id/widget_tap_targets_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/config_widget_tap_targets_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_clock_tap_target_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/config_widget_clock_tap_target_label"
+            android:textColor="@color/app_text" />
+
+        <Spinner
+            android:id="@+id/widget_clock_tap_target_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/widget_date_tap_target_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/config_widget_date_tap_target_label"
+            android:textColor="@color/app_text" />
+
+        <Spinner
+            android:id="@+id/widget_date_tap_target_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <Button
+            android:id="@+id/reset_widget_display_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:backgroundTint="@color/app_accent"
+            android:text="@string/config_widget_reset_button"
+            android:textColor="@color/app_background" />
 
         <TextView
             android:layout_width="wrap_content"

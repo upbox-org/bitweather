@@ -809,3 +809,89 @@ are committed with per-image visible texts and clipping/readability statements
 in `docs/screenshots/README.md`; all are legible and unclipped. Real-device
 verification remains manual. App version `0.7.0` (`versionCode = 8`), contract
 v1 unchanged otherwise.
+
+## 2026-12-20 - More widget settings: rows, forecast days, formats, pressure, tap targets (0.8.0)
+
+**Version.** App version `0.8.0` (`versionCode = 9`); no tag or release. The
+contract v1 ContentProvider (authority, permission, URIs, snapshot JSON,
+notifications) is untouched.
+
+**Settings model and migration.** `WidgetDisplaySettings` gains
+`clockRowEnabled`, `dateRowEnabled`, `forecastRowEnabled`, `forecastDays`,
+`dateFormat`, `timeFormat`, `pressureUnit`, `clockTapTarget` and
+`dateTapTarget`; all default to the 0.7.0 look. `SharedPrefsWeatherSettings`
+stores them under additive `widget_*` keys and `fromStored` falls back per
+field. Existing 0.7.0 preferences are read unchanged, so a migration test
+seeds 0.7.0 keys and proves detail slots, wind unit, text size, colours,
+outline, font, unit, opacity, mode and place survive while the new settings
+take their defaults. `resetWidgetDisplaySettings()` removes only widget
+display keys (rows, forecast days, formats, units, tap targets, detail slots,
+wind unit, text size, colours, outline) and calls `notifyChanged` once; data,
+font and icon-pack settings stay.
+
+**Rows and layout planner.** The planner accepts clock/date/detail/forecast row
+switches. With all four rows on it keeps the established 31/21/15/33 percent
+heights so the default screenshots are unchanged. Whenever rows are hidden it
+allocates the usable height in whole `nativePx` font cells from the role
+weights (31/21/15/33 with the detail row, 34/24/42 without), with the freed
+height redistributed proportionally in integer cell steps. Deterministic layout
+tests iterate every one of the 16 row combinations at 4x2 (864×420), 5x2
+(1080×420) and 5x3 (1080×630) for Press Start 2P and Micro 5, checking zero
+clipping, whole-cell row heights, integer text multiples, no overlaps and
+pixel alpha only 0 or 255 with ink only inside visible rows. With all rows off
+the planner returns one centered content row containing `bitweather` plus the
+normal `stale`/`veraltet` marker when stale (and no marker when fresh).
+Hidden rows contribute empty placements and no bitmap ink; tap-overlay row
+containers are also hidden in both detail/no-detail layers.
+
+**Forecast days.** `WidgetForecast.slots(daily, today, count)` and
+`BreezyForecastIntents.targets(..., count)` support 3, 4 or 5 columns (default
+5), still skipping dates before today while retaining each entry's original
+daily index for Breezy `DAILY_INDEX` taps. The planner lays the selected count
+out as equal columns filling the content width; the provider hides trailing
+tap columns so 3 columns get three full-width tap zones. A test renders 3, 4
+and 5 columns without clipping.
+
+**Date and time formats.** `WidgetDateFormat` holds skeletons:
+`EEE d MMM` (weekday and day-month, default), `d MMM` (day-month only) and
+`Md` (numeric). The renderer calls `DateFormat.getBestDateTimePattern(locale,
+skeleton)` with the widget locale. Robolectric tests assert English outputs
+(`Thu, Dec 17`, `Dec 17`, `12/17`) and German outputs (`Do., 17. Dez.`,
+`17. Dez.`, `17.12.`). `WidgetTimeFormat` is `SYSTEM` (uses the device
+24-hour setting), `HOUR_12` or `HOUR_24`, resolved in the renderer and used
+for both the clock and detail-row precipitation times; tests cover 12 h/24 h
+in English and German and the system override.
+
+**Pressure unit.** `PressureUnit.convertFromHpa` is the single pure conversion
+(HPA identity, INHG × 0.029529983071445, MMHG × 0.750061683). Formatting is
+whole hPa/mmHg and two-decimal inHg localized (for example `760` and `29,92`).
+The detail row pressure slot uses the selected unit; tests cover known
+conversions, both decimal separators, detail formatting with MMHG/INHG, and
+that Fahrenheit and Beaufort still work.
+
+**Tap targets.** Clock and date taps default to the existing system intents
+(`AlarmClock.ACTION_SHOW_ALARMS` / calendar time URI with ConfigActivity
+fallback). Settings offer "System default" plus installed launchable apps from
+`PackageManager.queryIntentActivities` for `ACTION_MAIN`/`CATEGORY_LAUNCHER`,
+backed by a manifest `<queries>` intent entry; `QUERY_ALL_PACKAGES` is neither
+declared nor used. The flattened `ComponentName` is stored in preferences. On
+each widget build the stored component is resolved through
+`getActivityInfo`/`resolveActivity`; if the app was uninstalled (or the stored
+value is malformed) the tap falls back to the system default. Tests list a
+fake launchable activity, launch it explicitly from clock/date pending intents,
+show RemoteViews clicks start the chosen components, then remove the package
+and prove fallback to system alarm/calendar and finally ConfigActivity. Place
+and forecast taps stay unchanged.
+
+**Reset UI.** The settings screen adds a **Reset display settings** button in
+the widget display section that opens a confirmation dialog; negative keeps
+changes, positive resets and re-syncs every control. German and English strings
+are present for all new labels, options and dialogs.
+
+**Verification and limits.** `scripts/check.sh` passes (lint, all unit tests,
+debug APK). Emulator screenshots cover forecast row off, 3 forecast days,
+12 h clock, mmHg detail and a chosen installed app as clock tap target with
+`adb shell dumpsys activity` evidence; per-image visible text and clipping
+statements are in `docs/screenshots/README.md`. Real-device launcher/package
+visibility behavior for the `<queries>` app list and OEM system-default intents
+remain manual verification.

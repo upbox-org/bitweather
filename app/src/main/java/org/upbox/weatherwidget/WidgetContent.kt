@@ -5,6 +5,7 @@ package org.upbox.weatherwidget
 import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.DetailMetric
 import org.upbox.weatherwidget.data.PrecipWindow
+import org.upbox.weatherwidget.data.PressureUnit
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
@@ -158,8 +159,18 @@ object WidgetDetail {
         directionLabels: List<String>,
         is24Hour: Boolean,
         locale: Locale = Locale.US,
+        pressureUnit: PressureUnit = settings.pressureUnit,
     ): List<WidgetDetailContent> = settings.normalizedSlots().map { metric ->
-        contentFor(metric, snapshot, settings.windUnit, temperatureUnit, directionLabels, is24Hour, locale)
+        contentFor(
+            metric,
+            snapshot,
+            settings.windUnit,
+            temperatureUnit,
+            directionLabels,
+            is24Hour,
+            locale,
+            pressureUnit,
+        )
     }
 
     private fun contentFor(
@@ -170,6 +181,7 @@ object WidgetDetail {
         directionLabels: List<String>,
         is24Hour: Boolean,
         locale: Locale,
+        pressureUnit: PressureUnit,
     ): WidgetDetailContent {
         if (metric == DetailMetric.NONE) {
             return WidgetDetailContent(metric, null, "")
@@ -207,7 +219,7 @@ object WidgetDetail {
             DetailMetric.PRESSURE -> WidgetDetailContent(
                 metric,
                 "pressure",
-                current.pressureHpa?.let { it.roundToInt().toString() } ?: PLACEHOLDER,
+                current.pressureHpa?.let { pressureUnit.formatFromHpa(it, locale) } ?: PLACEHOLDER,
             )
             DetailMetric.UV -> WidgetDetailContent(
                 metric,

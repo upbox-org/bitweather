@@ -3,6 +3,7 @@
 package org.upbox.weatherwidget
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -34,6 +35,7 @@ import org.upbox.weatherwidget.data.IconPackInstallResult
 import org.upbox.weatherwidget.data.IconPackStore
 import org.upbox.weatherwidget.data.OutlineMode
 import org.upbox.weatherwidget.data.PlaceDisplay
+import org.upbox.weatherwidget.data.PressureUnit
 import org.upbox.weatherwidget.data.RefreshResult
 import org.upbox.weatherwidget.data.RefreshScheduler
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
@@ -42,8 +44,12 @@ import org.upbox.weatherwidget.data.Staleness
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherRepository
 import org.upbox.weatherwidget.data.WidgetColor
+import org.upbox.weatherwidget.data.WidgetDateFormat
+import org.upbox.weatherwidget.data.WidgetDisplaySettings
+import org.upbox.weatherwidget.data.WidgetForecastLength
 import org.upbox.weatherwidget.data.WidgetTextColorPreset
 import org.upbox.weatherwidget.data.WidgetTextSize
+import org.upbox.weatherwidget.data.WidgetTimeFormat
 import org.upbox.weatherwidget.data.WindUnit
 import java.text.DateFormat
 import java.util.Date
@@ -84,10 +90,19 @@ class ConfigActivity : Activity() {
     private lateinit var refreshButton: Button
     private lateinit var grantButton: Button
     private lateinit var fontGroup: RadioGroup
+    private lateinit var widgetClockRowSwitch: Switch
+    private lateinit var widgetDateRowSwitch: Switch
+    private lateinit var widgetForecastRowSwitch: Switch
     private lateinit var widgetDetailSwitch: Switch
     private lateinit var widgetSlotSpinners: List<Spinner>
     private lateinit var widgetWindUnitGroup: RadioGroup
+    private lateinit var widgetPressureUnitGroup: RadioGroup
     private lateinit var widgetTextSizeGroup: RadioGroup
+    private lateinit var widgetForecastDaysSpinner: Spinner
+    private lateinit var widgetDateFormatSpinner: Spinner
+    private lateinit var widgetTimeFormatSpinner: Spinner
+    private lateinit var widgetClockTapTargetSpinner: Spinner
+    private lateinit var widgetDateTapTargetSpinner: Spinner
     private lateinit var widgetTextColorPreset: Spinner
     private lateinit var widgetTextColorHex: EditText
     private lateinit var widgetTextColorStatus: TextView
@@ -128,9 +143,18 @@ class ConfigActivity : Activity() {
         refreshButton = findViewById(R.id.refresh_now_button)
         grantButton = findViewById(R.id.grant_breezy_button)
         fontGroup = findViewById(R.id.font_group)
+        widgetClockRowSwitch = findViewById(R.id.widget_clock_row_switch)
+        widgetDateRowSwitch = findViewById(R.id.widget_date_row_switch)
+        widgetForecastRowSwitch = findViewById(R.id.widget_forecast_row_switch)
         widgetDetailSwitch = findViewById(R.id.widget_detail_switch)
         widgetWindUnitGroup = findViewById(R.id.widget_wind_unit_group)
+        widgetPressureUnitGroup = findViewById(R.id.widget_pressure_unit_group)
         widgetTextSizeGroup = findViewById(R.id.widget_text_size_group)
+        widgetForecastDaysSpinner = findViewById(R.id.widget_forecast_days_spinner)
+        widgetDateFormatSpinner = findViewById(R.id.widget_date_format_spinner)
+        widgetTimeFormatSpinner = findViewById(R.id.widget_time_format_spinner)
+        widgetClockTapTargetSpinner = findViewById(R.id.widget_clock_tap_target_spinner)
+        widgetDateTapTargetSpinner = findViewById(R.id.widget_date_tap_target_spinner)
         val slotIds = intArrayOf(
             R.id.widget_slot_1,
             R.id.widget_slot_2,
@@ -239,6 +263,21 @@ class ConfigActivity : Activity() {
                 settings.widgetDetailEnabled = checked
             }
         }
+        widgetClockRowSwitch.setOnCheckedChangeListener { _, checked ->
+            if (settings.widgetClockRowEnabled != checked) {
+                settings.widgetClockRowEnabled = checked
+            }
+        }
+        widgetDateRowSwitch.setOnCheckedChangeListener { _, checked ->
+            if (settings.widgetDateRowEnabled != checked) {
+                settings.widgetDateRowEnabled = checked
+            }
+        }
+        widgetForecastRowSwitch.setOnCheckedChangeListener { _, checked ->
+            if (settings.widgetForecastRowEnabled != checked) {
+                settings.widgetForecastRowEnabled = checked
+            }
+        }
         widgetWindUnitGroup.setOnCheckedChangeListener { _, checkedId ->
             val unit = if (checkedId == R.id.widget_wind_beaufort) {
                 WindUnit.BEAUFORT
@@ -247,6 +286,16 @@ class ConfigActivity : Activity() {
             }
             if (settings.widgetWindUnit != unit) {
                 settings.widgetWindUnit = unit
+            }
+        }
+        widgetPressureUnitGroup.setOnCheckedChangeListener { _, checkedId ->
+            val unit = when (checkedId) {
+                R.id.widget_pressure_inhg -> PressureUnit.INHG
+                R.id.widget_pressure_mmhg -> PressureUnit.MMHG
+                else -> PressureUnit.HPA
+            }
+            if (settings.widgetPressureUnit != unit) {
+                settings.widgetPressureUnit = unit
             }
         }
         widgetTextSizeGroup.setOnCheckedChangeListener { _, checkedId ->
@@ -258,6 +307,9 @@ class ConfigActivity : Activity() {
             if (settings.widgetTextSize != size) {
                 settings.widgetTextSize = size
             }
+        }
+        findViewById<Button>(R.id.reset_widget_display_button).setOnClickListener {
+            confirmResetWidgetDisplaySettings()
         }
 
         RefreshScheduler.schedulePeriodic(this)
@@ -677,8 +729,12 @@ class ConfigActivity : Activity() {
     private fun renderWidgetSettings() {
         val metricEntries = DetailMetric.entries
         val metricLabels = metricEntries.map { metricLabel(it) }
+        widgetClockRowSwitch.isChecked = settings.widgetClockRowEnabled
+        widgetDateRowSwitch.isChecked = settings.widgetDateRowEnabled
         widgetDetailSwitch.isChecked = settings.widgetDetailEnabled
+        widgetForecastRowSwitch.isChecked = settings.widgetForecastRowEnabled
         widgetSlotSpinners.forEachIndexed { index, spinner ->
+            spinner.onItemSelectedListener = null
             val adapter = ArrayAdapter(
                 this,
                 android.R.layout.simple_spinner_item,
@@ -704,10 +760,101 @@ class ConfigActivity : Activity() {
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             }
         }
+
+        val daysOptions = listOf(
+            WidgetForecastLength.MIN,
+            WidgetForecastLength.MIN + 1,
+            WidgetForecastLength.MAX,
+        )
+        widgetForecastDaysSpinner.onItemSelectedListener = null
+        widgetForecastDaysSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            daysOptions.map(::forecastDaysLabel),
+        ).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        widgetForecastDaysSpinner.setSelection(
+            daysOptions.indexOf(settings.widgetForecastDays).coerceAtLeast(0),
+        )
+        widgetForecastDaysSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                val days = daysOptions.getOrNull(position) ?: return
+                if (settings.widgetForecastDays != days) {
+                    settings.widgetForecastDays = days
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+
+        val dateFormats = WidgetDateFormat.entries
+        widgetDateFormatSpinner.onItemSelectedListener = null
+        widgetDateFormatSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            dateFormats.map(::dateFormatLabel),
+        ).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        widgetDateFormatSpinner.setSelection(dateFormats.indexOf(settings.widgetDateFormat))
+        widgetDateFormatSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                val format = dateFormats.getOrNull(position) ?: return
+                if (settings.widgetDateFormat != format) {
+                    settings.widgetDateFormat = format
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+
+        val timeFormats = WidgetTimeFormat.entries
+        widgetTimeFormatSpinner.onItemSelectedListener = null
+        widgetTimeFormatSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            timeFormats.map(::timeFormatLabel),
+        ).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        widgetTimeFormatSpinner.setSelection(timeFormats.indexOf(settings.widgetTimeFormat))
+        widgetTimeFormatSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                val format = timeFormats.getOrNull(position) ?: return
+                if (settings.widgetTimeFormat != format) {
+                    settings.widgetTimeFormat = format
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
         widgetWindUnitGroup.check(
             when (settings.widgetWindUnit) {
                 WindUnit.KMH -> R.id.widget_wind_kmh
                 WindUnit.BEAUFORT -> R.id.widget_wind_beaufort
+            },
+        )
+        widgetPressureUnitGroup.check(
+            when (settings.widgetPressureUnit) {
+                PressureUnit.HPA -> R.id.widget_pressure_hpa
+                PressureUnit.INHG -> R.id.widget_pressure_inhg
+                PressureUnit.MMHG -> R.id.widget_pressure_mmhg
             },
         )
         widgetTextSizeGroup.check(
@@ -717,6 +864,117 @@ class ConfigActivity : Activity() {
                 WidgetTextSize.LARGE -> R.id.widget_text_size_large
             },
         )
+        renderTapTargetSpinners()
+    }
+
+    private fun forecastDaysLabel(days: Int): String = getString(
+        when (days) {
+            WidgetForecastLength.MIN -> R.string.config_widget_forecast_days_3
+            WidgetForecastLength.MIN + 1 -> R.string.config_widget_forecast_days_4
+            else -> R.string.config_widget_forecast_days_5
+        },
+    )
+
+    private fun dateFormatLabel(format: WidgetDateFormat): String = getString(
+        when (format) {
+            WidgetDateFormat.WEEKDAY_DAY_MONTH -> R.string.config_widget_date_format_weekday
+            WidgetDateFormat.DAY_MONTH -> R.string.config_widget_date_format_day_month
+            WidgetDateFormat.NUMERIC -> R.string.config_widget_date_format_numeric
+        },
+    )
+
+    private fun timeFormatLabel(format: WidgetTimeFormat): String = getString(
+        when (format) {
+            WidgetTimeFormat.SYSTEM -> R.string.config_widget_time_format_system
+            WidgetTimeFormat.HOUR_12 -> R.string.config_widget_time_format_12h
+            WidgetTimeFormat.HOUR_24 -> R.string.config_widget_time_format_24h
+        },
+    )
+
+    private fun renderTapTargetSpinners() {
+        val apps = TapTargetApps.launchableApps(this)
+        setupTapTargetSpinner(
+            spinner = widgetClockTapTargetSpinner,
+            apps = apps,
+            selectedComponent = settings.widgetClockTapTarget,
+        ) { component ->
+            if (settings.widgetClockTapTarget != component) {
+                settings.widgetClockTapTarget = component
+            }
+        }
+        setupTapTargetSpinner(
+            spinner = widgetDateTapTargetSpinner,
+            apps = apps,
+            selectedComponent = settings.widgetDateTapTarget,
+        ) { component ->
+            if (settings.widgetDateTapTarget != component) {
+                settings.widgetDateTapTarget = component
+            }
+        }
+    }
+
+    private fun setupTapTargetSpinner(
+        spinner: Spinner,
+        apps: List<LaunchableApp>,
+        selectedComponent: String?,
+        onSelected: (String?) -> Unit,
+    ) {
+        val labels = listOf(getString(R.string.config_widget_tap_target_system)) +
+            apps.map { it.label }
+        val found = apps.indexOfFirst { it.flattened == selectedComponent }
+        val selectedIndex = if (found >= 0) found + 1 else 0
+        spinner.onItemSelectedListener = null
+        spinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            labels,
+        ).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        spinner.setSelection(selectedIndex)
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                onSelected(apps.getOrNull(position - 1)?.flattened)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+    }
+
+    private fun confirmResetWidgetDisplaySettings() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.config_widget_reset_title)
+            .setMessage(R.string.config_widget_reset_message)
+            .setPositiveButton(R.string.config_widget_reset_confirm) { _, _ ->
+                resetWidgetDisplaySettings()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun resetWidgetDisplaySettings() {
+        settings.resetWidgetDisplaySettings()
+        renderWidgetSettings()
+        widgetIconColorGroup.check(
+            when (settings.widgetIconColorMode) {
+                IconColorMode.ORIGINAL -> R.id.widget_icon_color_original
+                IconColorMode.TEXT -> R.id.widget_icon_color_text
+            },
+        )
+        widgetOutlineGroup.check(
+            when (settings.widgetOutlineMode) {
+                OutlineMode.OFF -> R.id.widget_outline_off
+                OutlineMode.SHADOW -> R.id.widget_outline_shadow
+                OutlineMode.OUTLINE -> R.id.widget_outline_outline
+            },
+        )
+        renderTextColorUi(updateHexField = true)
+        Toast.makeText(this, R.string.config_widget_reset_done, Toast.LENGTH_SHORT).show()
     }
 
     private fun metricLabel(metric: DetailMetric): String = getString(

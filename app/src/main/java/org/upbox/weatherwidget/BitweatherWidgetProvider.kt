@@ -169,8 +169,53 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
             if (detailEnabled) android.view.View.GONE else android.view.View.VISIBLE,
         )
 
-        val clockTap = WidgetTapIntents.clockPendingIntent(context)
-        val dateTap = WidgetTapIntents.datePendingIntent(context, nowMillis)
+        val rowVisibility = if (detailEnabled) {
+            listOf(
+                R.id.tap_row_clock_d to state.display.clockRowEnabled,
+                R.id.tap_row_date_d to state.display.dateRowEnabled,
+                R.id.tap_forecast_row_d to state.display.forecastRowEnabled,
+            )
+        } else {
+            listOf(
+                R.id.tap_row_clock_n to state.display.clockRowEnabled,
+                R.id.tap_row_date_n to state.display.dateRowEnabled,
+                R.id.tap_forecast_row_n to state.display.forecastRowEnabled,
+            )
+        }
+        rowVisibility.forEach { (id, visible) ->
+            views.setViewVisibility(
+                id,
+                if (visible) android.view.View.VISIBLE else android.view.View.GONE,
+            )
+        }
+        // The disabled layer is hidden as a whole, but keep its row visibility
+        // consistent too so the inactive variant never contains stale tap areas.
+        val inactiveRowVisibility = if (detailEnabled) {
+            listOf(
+                R.id.tap_row_clock_n to state.display.clockRowEnabled,
+                R.id.tap_row_date_n to state.display.dateRowEnabled,
+                R.id.tap_forecast_row_n to state.display.forecastRowEnabled,
+            )
+        } else {
+            listOf(
+                R.id.tap_row_clock_d to state.display.clockRowEnabled,
+                R.id.tap_row_date_d to state.display.dateRowEnabled,
+                R.id.tap_forecast_row_d to state.display.forecastRowEnabled,
+            )
+        }
+        inactiveRowVisibility.forEach { (id, visible) ->
+            views.setViewVisibility(
+                id,
+                if (visible) android.view.View.VISIBLE else android.view.View.GONE,
+            )
+        }
+
+        val clockTap = WidgetTapIntents.clockPendingIntent(context, state.display.clockTapTarget)
+        val dateTap = WidgetTapIntents.datePendingIntent(
+            context,
+            nowMillis,
+            state.display.dateTapTarget,
+        )
         val configTap = WidgetTapIntents.configPendingIntent(context)
         val descriptions = render.tapDescriptions
 
@@ -219,6 +264,16 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(noDetailIds[column], pending)
             views.setContentDescription(detailIds[column], description)
             views.setContentDescription(noDetailIds[column], description)
+        }
+        val forecastDays = state.display.normalizedForecastDays
+        for (column in 0 until WidgetForecast.COLUMNS) {
+            val visibility = if (column < forecastDays) {
+                android.view.View.VISIBLE
+            } else {
+                android.view.View.GONE
+            }
+            views.setViewVisibility(detailIds[column], visibility)
+            views.setViewVisibility(noDetailIds[column], visibility)
         }
         return views
     }
