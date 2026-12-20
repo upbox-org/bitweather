@@ -6,17 +6,21 @@ Every icon is a hand-authored RGBA pixel map expanded with Pillow. The output
 is deterministic: the same inputs always produce the same PNG bytes, and each
 file carries a PNG Comment chunk marking it as a placeholder.
 
-Default target: app/src/main/assets/iconpack/ (the built-in pack):
-- pack.json
-- weather/<CONDITION>_day.png and <CONDITION>_night.png (16x16)
-- metric/<name>.png (8x8, product placeholders)
+With no arguments it writes all three built-in packs from the same shapes:
+- default colour pack: app/src/main/assets/iconpack/
+- white one-colour mono pack: app/src/main/assets/iconpack-mono/
+- outline-free dark one-colour mono pack: app/src/main/assets/iconpack-dark/
+Each contains pack.json, 26 weather PNGs (16x16) and 13 metric PNGs (8x8).
 
 Usage:
     ~/tools/bitweather-icons-venv/bin/python scripts/gen_placeholder_icons.py
 
-For the committed example pack (distinct mint/pink palette):
-    ~/tools/bitweather-icons-venv/bin/python scripts/gen_placeholder_icons.py \\
-        --out-dir docs/examples/iconpack-example \\
+For one explicit variant or the committed example pack (distinct mint/pink
+palette):
+    ~/tools/bitweather-icons-venv/bin/python scripts/gen_placeholder_icons.py \
+        --out-dir app/src/main/assets/iconpack-mono --variant mono-white
+    ~/tools/bitweather-icons-venv/bin/python scripts/gen_placeholder_icons.py \
+        --out-dir docs/examples/iconpack-example \
         --pack-name "bitweather example" --palette example --no-preview
 
 Requires Python 3 and Pillow (user-local venv under ~/tools).
@@ -91,6 +95,19 @@ EXAMPLE_PALETTE: Dict[str, RGBA] = {
     "V": (180, 200, 255, 255),
     "v": (100, 130, 220, 255),
 }
+
+# Mono built-in variants: the same pixel maps reduced to one opaque colour.
+MONO_WHITE: RGBA = (255, 255, 255, 255)  # #FFFFFF
+MONO_DARK: RGBA = (11, 21, 32, 255)      # #0B1520 (outline-free dark mono)
+
+
+def mono_palette(base: Dict[str, RGBA], colour: RGBA) -> Dict[str, RGBA]:
+    """Keep transparency and replace every opaque colour with one colour."""
+    return {
+        key: ((0, 0, 0, 0) if value[3] == 0 else colour)
+        for key, value in base.items()
+    }
+
 
 CONDITIONS = (
     "CLEAR",
@@ -544,53 +561,15 @@ def save_preview(images: List[Tuple[str, Image.Image]], path: Path) -> None:
     sheet.save(path, format="PNG")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--out-dir",
-        type=Path,
-        default=None,
-        help="Output icon pack folder (default: app/src/main/assets/iconpack)",
-    )
-    parser.add_argument(
-        "--pack-name",
-        default="bitweather default",
-        help="Value of pack.json name",
-    )
-    parser.add_argument(
-        "--author",
-        default="upbox-org",
-        help="Value of pack.json author",
-    )
-    parser.add_argument(
-        "--license",
-        default="GPL-3.0-or-later",
-        help="SPDX license id in pack.json",
-    )
-    parser.add_argument(
-        "--palette",
-        choices=("default", "example"),
-        default="default",
-        help="Palette variant (example uses a distinct mint/pink palette)",
-    )
-    parser.add_argument(
-        "--preview",
-        type=Path,
-        default=None,
-        help="Contact sheet path (default: docs/screenshots/icons_placeholder_preview.png)",
-    )
-    parser.add_argument(
-        "--no-preview",
-        action="store_true",
-        help="Do not write the contact sheet.",
-    )
-    args = parser.parse_args()
-
-    root = Path(__file__).resolve().parent.parent
-    out_dir = args.out_dir or (root / "app/src/main/assets/iconpack")
-    preview = args.preview or (root / "docs/screenshots/icons_placeholder_preview.png")
-    palette = EXAMPLE_PALETTE if args.palette == "example" else PALETTE
-
+def generate_pack(
+    out_dir: Path,
+    pack_name: str,
+    author: str,
+    license_id: str,
+    palette: Dict[str, RGBA],
+    preview: Path,
+    write_preview: bool,
+) -> None:
     weather_maps: Dict[str, List[str]] = {}
     for condition in CONDITIONS:
         day_key = f"{condition}_day"
@@ -612,9 +591,9 @@ def main() -> None:
     pack = {
         "format": "bitweather-iconpack",
         "version": 1,
-        "name": args.pack_name,
-        "author": args.author,
-        "license": args.license,
+        "name": pack_name,
+        "author": author,
+        "license": license_id,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "pack.json").write_text(
@@ -638,9 +617,130 @@ def main() -> None:
         preview_items.append((f"metric/{name}", image))
         print(f"wrote {path}")
 
-    if not args.no_preview:
+    if write_preview:
         save_preview(preview_items, preview)
         print(f"wrote {preview}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=None,
+        help="Output icon pack folder (default: all three built-in asset packs)",
+    )
+    parser.add_argument(
+        "--pack-name",
+        default=None,
+        help="Value of pack.json name",
+    )
+    parser.add_argument(
+        "--author",
+        default="upbox-org",
+        help="Value of pack.json author",
+    )
+    parser.add_argument(
+        "--license",
+        default="GPL-3.0-or-later",
+        help="SPDX license id in pack.json",
+    )
+    parser.add_argument(
+        "--palette",
+        choices=("default", "example"),
+        default="default",
+        help="Palette variant (example uses a distinct mint/pink palette)",
+    )
+    parser.add_argument(
+        "--variant",
+        choices=("color", "mono-white", "mono-dark"),
+        default=None,
+        help="Generated pack variant (default color, white mono or dark mono)",
+    )
+    parser.add_argument(
+        "--preview",
+        type=Path,
+        default=None,
+        help="Contact sheet path (default: docs/screenshots/icons_placeholder_preview.png)",
+    )
+    parser.add_argument(
+        "--no-preview",
+        action="store_true",
+        help="Do not write the contact sheet.",
+    )
+    args = parser.parse_args()
+
+    root = Path(__file__).resolve().parent.parent
+    default_preview = root / "docs/screenshots/icons_placeholder_preview.png"
+
+    if (
+        args.out_dir is None
+        and args.pack_name is None
+        and args.variant is None
+        and args.palette == "default"
+        and args.preview is None
+    ):
+        builtins = [
+            (
+                root / "app/src/main/assets/iconpack",
+                "bitweather default",
+                PALETTE,
+                default_preview,
+            ),
+            (
+                root / "app/src/main/assets/iconpack-mono",
+                "bitweather mono",
+                mono_palette(PALETTE, MONO_WHITE),
+                root / "docs/screenshots/icons_placeholder_preview_mono.png",
+            ),
+            (
+                root / "app/src/main/assets/iconpack-dark",
+                "bitweather dark mono",
+                mono_palette(PALETTE, MONO_DARK),
+                root / "docs/screenshots/icons_placeholder_preview_dark.png",
+            ),
+        ]
+        for out_dir, name, palette, preview in builtins:
+            generate_pack(
+                out_dir=out_dir,
+                pack_name=name,
+                author=args.author,
+                license_id=args.license,
+                palette=palette,
+                preview=preview,
+                write_preview=not args.no_preview,
+            )
+        return
+
+    variant = args.variant
+    if variant is None and args.palette == "example":
+        palette = EXAMPLE_PALETTE
+        default_name = "bitweather default"
+        default_preview_path = default_preview
+    elif variant == "mono-white":
+        palette = mono_palette(PALETTE, MONO_WHITE)
+        default_name = "bitweather mono"
+        default_preview_path = default_preview.with_name("icons_placeholder_preview_mono.png")
+    elif variant == "mono-dark":
+        palette = mono_palette(PALETTE, MONO_DARK)
+        default_name = "bitweather dark mono"
+        default_preview_path = default_preview.with_name("icons_placeholder_preview_dark.png")
+    else:
+        palette = PALETTE
+        default_name = "bitweather default"
+        default_preview_path = default_preview
+
+    out_dir = args.out_dir or (root / "app/src/main/assets/iconpack")
+    preview = args.preview or default_preview_path
+    generate_pack(
+        out_dir=out_dir,
+        pack_name=args.pack_name or default_name,
+        author=args.author,
+        license_id=args.license,
+        palette=palette,
+        preview=preview,
+        write_preview=not args.no_preview,
+    )
 
 
 if __name__ == "__main__":

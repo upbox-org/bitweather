@@ -507,4 +507,51 @@ class WeatherDataProviderTest {
         val notified = shadowResolver.notifiedUris.drop(before)
         assertTrue(notified.any { it.uri == WeatherDataContract.BASE_URI })
     }
+
+    @Test
+    fun `active checked font id nativePx monospace and TTF follow the selection`() {
+        grantPermission()
+        FileWeatherCache.forContext(context).write(snapshot(updatedAt = 1_800_000_000_000L))
+        val settings = SharedPrefsWeatherSettings(context)
+        val catalog = FontCatalog.load(context)
+        val expected = mapOf(
+            "micro5" to Triple(11, false, "Micro 5"),
+            "jersey15" to Triple(27, false, "Jersey 15"),
+            "press-start-2p" to Triple(8, true, "Press Start 2P"),
+        )
+        try {
+            for ((fontId, values) in expected) {
+                settings.fontId = fontId
+                val font = catalog.resolve(fontId)
+                assertEquals(values.first, font.nativePx)
+                assertEquals(values.second, font.monospace)
+                assertEquals(values.third, font.name)
+                val cursor = context.contentResolver.query(
+                    WeatherDataContract.SNAPSHOT_URI,
+                    null,
+                    null,
+                    null,
+                    null,
+                )!!
+                cursor.use {
+                    assertTrue(it.moveToFirst())
+                    val root = Json.parseToJsonElement(
+                        it.getString(it.getColumnIndexOrThrow("json")),
+                    ).jsonObject
+                    val fontJson = root.getValue("font").jsonObject
+                    assertEquals(setOf("nativePx", "id", "monospace"), fontJson.keys)
+                    assertEquals(fontId, fontJson.getValue("id").jsonPrimitive.content)
+                    assertEquals(values.first, fontJson.getValue("nativePx").jsonPrimitive.int)
+                    assertEquals(values.second, fontJson.getValue("monospace").jsonPrimitive.boolean)
+                }
+                val fontBytes = readAll(provider.openFile(WeatherDataContract.FONT_URI, "r"))
+                val assetBytes = context.assets.open(font.file).use { it.readBytes() }
+                assertTrue(fontBytes.contentEquals(assetBytes))
+                assertTrue(fontBytes.size > 1000)
+                assertEquals("font/ttf", context.contentResolver.getType(WeatherDataContract.FONT_URI))
+            }
+        } finally {
+            settings.fontId = "press-start-2p"
+        }
+    }
 }

@@ -24,12 +24,15 @@ import android.widget.Toast
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.upbox.weatherwidget.data.BreezyAccess
+import org.upbox.weatherwidget.data.BuiltinIconPacks
 import org.upbox.weatherwidget.data.DetailMetric
 import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.GeocodingClient
 import org.upbox.weatherwidget.data.GeocodingResult
+import org.upbox.weatherwidget.data.IconColorMode
 import org.upbox.weatherwidget.data.IconPackInstallResult
 import org.upbox.weatherwidget.data.IconPackStore
+import org.upbox.weatherwidget.data.OutlineMode
 import org.upbox.weatherwidget.data.PlaceDisplay
 import org.upbox.weatherwidget.data.RefreshResult
 import org.upbox.weatherwidget.data.RefreshScheduler
@@ -38,6 +41,8 @@ import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.Staleness
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherRepository
+import org.upbox.weatherwidget.data.WidgetColor
+import org.upbox.weatherwidget.data.WidgetTextColorPreset
 import org.upbox.weatherwidget.data.WidgetTextSize
 import org.upbox.weatherwidget.data.WindUnit
 import java.text.DateFormat
@@ -83,10 +88,16 @@ class ConfigActivity : Activity() {
     private lateinit var widgetSlotSpinners: List<Spinner>
     private lateinit var widgetWindUnitGroup: RadioGroup
     private lateinit var widgetTextSizeGroup: RadioGroup
+    private lateinit var widgetTextColorPreset: Spinner
+    private lateinit var widgetTextColorHex: EditText
+    private lateinit var widgetTextColorStatus: TextView
+    private lateinit var widgetIconColorGroup: RadioGroup
+    private lateinit var widgetOutlineGroup: RadioGroup
+    private lateinit var iconPackGroup: RadioGroup
     private lateinit var iconPackStatus: TextView
     private lateinit var iconPackErrors: TextView
     private lateinit var chooseIconPackButton: Button
-    private lateinit var resetIconPackButton: Button
+    private var updatingColorUi = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,10 +151,16 @@ class ConfigActivity : Activity() {
                 getString(R.string.config_widget_slot, index + 1)
         }
         renderWidgetSettings()
+        widgetTextColorPreset = findViewById(R.id.widget_text_color_preset)
+        widgetTextColorHex = findViewById(R.id.widget_text_color_hex)
+        widgetTextColorStatus = findViewById(R.id.widget_text_color_status)
+        widgetIconColorGroup = findViewById(R.id.widget_icon_color_group)
+        widgetOutlineGroup = findViewById(R.id.widget_outline_group)
+        iconPackGroup = findViewById(R.id.icon_pack_group)
         iconPackStatus = findViewById(R.id.icon_pack_status)
         iconPackErrors = findViewById(R.id.icon_pack_errors)
         chooseIconPackButton = findViewById(R.id.choose_icon_pack_button)
-        resetIconPackButton = findViewById(R.id.reset_icon_pack_button)
+        setupWidgetStyleSettings()
 
         when (settings.mode) {
             SourceMode.AUTO -> R.id.mode_auto
@@ -217,13 +234,6 @@ class ConfigActivity : Activity() {
             chooseIconPackFolder()
         }
 
-        resetIconPackButton.setOnClickListener {
-            iconPackStore.resetToDefault()
-            iconPackErrors.text = getString(R.string.config_icon_pack_default_restored)
-            renderIconPack()
-            Toast.makeText(this, R.string.config_icon_pack_default_restored, Toast.LENGTH_SHORT).show()
-        }
-
         widgetDetailSwitch.setOnCheckedChangeListener { _, checked ->
             if (settings.widgetDetailEnabled != checked) {
                 settings.widgetDetailEnabled = checked
@@ -263,6 +273,185 @@ class ConfigActivity : Activity() {
     override fun onDestroy() {
         executor.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun colorPresetLabel(preset: WidgetTextColorPreset): String = getString(
+        when (preset) {
+            WidgetTextColorPreset.WHITE -> R.string.config_widget_text_color_white
+            WidgetTextColorPreset.BLACK -> R.string.config_widget_text_color_black
+            WidgetTextColorPreset.AMBER -> R.string.config_widget_text_color_amber
+            WidgetTextColorPreset.GREEN -> R.string.config_widget_text_color_green
+            WidgetTextColorPreset.CYAN -> R.string.config_widget_text_color_cyan
+            WidgetTextColorPreset.PINK -> R.string.config_widget_text_color_pink
+        },
+    )
+
+    private fun setupWidgetStyleSettings() {
+        val presets = WidgetTextColorPreset.entries
+        val labels = presets.map(::colorPresetLabel) +
+            getString(R.string.config_widget_text_color_custom)
+        widgetTextColorPreset.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            labels,
+        ).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        widgetTextColorPreset.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                if (updatingColorUi) return
+                val preset = presets.getOrNull(position) ?: return
+                if (settings.widgetTextColor != preset.argb) {
+                    settings.widgetTextColor = preset.argb
+                }
+                renderTextColorUi(updateHexField = true)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        findViewById<Button>(R.id.widget_text_color_apply).setOnClickListener {
+            val parsed = WidgetColor.parseHex(widgetTextColorHex.text.toString())
+            if (parsed == null) {
+                widgetTextColorStatus.text = getString(R.string.config_widget_text_color_invalid)
+                return@setOnClickListener
+            }
+            if (settings.widgetTextColor != parsed) {
+                settings.widgetTextColor = parsed
+            }
+            renderTextColorUi(updateHexField = true)
+        }
+        renderTextColorUi(updateHexField = true)
+
+        widgetIconColorGroup.check(
+            when (settings.widgetIconColorMode) {
+                IconColorMode.ORIGINAL -> R.id.widget_icon_color_original
+                IconColorMode.TEXT -> R.id.widget_icon_color_text
+            },
+        )
+        widgetIconColorGroup.setOnCheckedChangeListener { _, checkedId ->
+            val mode = if (checkedId == R.id.widget_icon_color_text) {
+                IconColorMode.TEXT
+            } else {
+                IconColorMode.ORIGINAL
+            }
+            if (settings.widgetIconColorMode != mode) {
+                settings.widgetIconColorMode = mode
+            }
+        }
+
+        widgetOutlineGroup.check(
+            when (settings.widgetOutlineMode) {
+                OutlineMode.OFF -> R.id.widget_outline_off
+                OutlineMode.SHADOW -> R.id.widget_outline_shadow
+                OutlineMode.OUTLINE -> R.id.widget_outline_outline
+            },
+        )
+        widgetOutlineGroup.setOnCheckedChangeListener { _, checkedId ->
+            val mode = when (checkedId) {
+                R.id.widget_outline_off -> OutlineMode.OFF
+                R.id.widget_outline_outline -> OutlineMode.OUTLINE
+                else -> OutlineMode.SHADOW
+            }
+            if (settings.widgetOutlineMode != mode) {
+                settings.widgetOutlineMode = mode
+            }
+        }
+    }
+
+    private fun renderTextColorUi(updateHexField: Boolean) {
+        val color = settings.widgetTextColor
+        val presets = WidgetTextColorPreset.entries
+        val presetIndex = presets.indexOfFirst { it.argb == color }
+        updatingColorUi = true
+        widgetTextColorPreset.setSelection(if (presetIndex >= 0) presetIndex else presets.size)
+        if (updateHexField) {
+            widgetTextColorHex.setText(WidgetColor.toHex(color))
+        }
+        widgetTextColorStatus.text = getString(
+            R.string.config_widget_text_color_current,
+            WidgetColor.toHex(color),
+        )
+        updatingColorUi = false
+    }
+
+    private fun onIconPackSelected(tag: String) {
+        if (tag == "custom") {
+            iconPackStore.selectInstalled()
+        } else {
+            iconPackStore.selectBuiltin(tag)
+        }
+        renderIconPackStatus()
+    }
+
+    private fun renderIconPackStatus() {
+        val metadata = iconPackStore.activeMetadata()
+        val custom = iconPackStore.isCustomActive()
+        iconPackStatus.text = when {
+            metadata == null -> getString(R.string.config_icon_pack_unknown)
+            custom -> getString(
+                R.string.config_icon_pack_active_custom,
+                metadata.name,
+                metadata.author,
+                metadata.license,
+            )
+            else -> getString(
+                R.string.config_icon_pack_active_default,
+                metadata.name,
+                metadata.author,
+                metadata.license,
+            )
+        }
+    }
+
+    private fun renderIconPack() {
+        val selection = iconPackStore.activeSelection()
+        iconPackGroup.removeAllViews()
+        fun addOption(tag: String, label: String, checked: Boolean, enabled: Boolean = true) {
+            val radio = RadioButton(this).apply {
+                id = View.generateViewId()
+                this.tag = tag
+                text = label
+                setTextColor(getColor(R.color.app_text))
+                isChecked = checked
+                isEnabled = enabled
+            }
+            if (enabled) {
+                radio.setOnCheckedChangeListener { _, isChecked ->
+                    if (isChecked) onIconPackSelected(tag)
+                }
+            }
+            iconPackGroup.addView(radio)
+        }
+        BuiltinIconPacks.ALL.forEach { builtin ->
+            val name = iconPackStore.builtinMetadata(builtin.id)?.name ?: builtin.id
+            addOption(
+                builtin.id,
+                getString(R.string.config_icon_pack_builtin_entry, name),
+                selection == builtin.id,
+            )
+        }
+        if (iconPackStore.hasInstalledPack()) {
+            val name = iconPackStore.installedMetadata()?.name ?: "Installed"
+            addOption(
+                "custom",
+                getString(R.string.config_icon_pack_installed_entry, name),
+                selection == "custom",
+            )
+        } else {
+            addOption(
+                "none",
+                getString(R.string.config_icon_pack_none_installed),
+                checked = false,
+                enabled = false,
+            )
+        }
+        renderIconPackStatus()
+        chooseIconPackButton.isEnabled = true
     }
 
     private fun searchPlaces() {
@@ -479,7 +668,10 @@ class ConfigActivity : Activity() {
 
     private fun setIconPackBusy(busy: Boolean) {
         chooseIconPackButton.isEnabled = !busy
-        resetIconPackButton.isEnabled = !busy && iconPackStore.isCustomActive()
+        for (index in 0 until iconPackGroup.childCount) {
+            val radio = iconPackGroup.getChildAt(index) as? RadioButton ?: continue
+            if (radio.tag != "none") radio.isEnabled = !busy
+        }
     }
 
     private fun renderWidgetSettings() {
@@ -558,28 +750,6 @@ class ConfigActivity : Activity() {
             }
             fontGroup.addView(radio)
         }
-    }
-
-    private fun renderIconPack() {
-        val metadata = iconPackStore.activeMetadata()
-        val custom = iconPackStore.isCustomActive()
-        iconPackStatus.text = when {
-            metadata == null -> getString(R.string.config_icon_pack_unknown)
-            custom -> getString(
-                R.string.config_icon_pack_active_custom,
-                metadata.name,
-                metadata.author,
-                metadata.license,
-            )
-            else -> getString(
-                R.string.config_icon_pack_active_default,
-                metadata.name,
-                metadata.author,
-                metadata.license,
-            )
-        }
-        chooseIconPackButton.isEnabled = true
-        resetIconPackButton.isEnabled = custom
     }
 
     private fun render() {

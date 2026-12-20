@@ -17,9 +17,10 @@ reads a pack as plain files and checks every file before it uses it.
 
 **Icon packs** are supported. An icon pack contains the 16×16 weather icons and
 the 8×8 metric icons (feels like, humidity, precipitation, pressure, UV and the
-eight wind directions). You can install one through **Settings → Icon pack**.
-Only valid icon packs are accepted; if anything is wrong, the old pack stays
-active.
+eight wind directions). **Settings → Icon pack** lists three built-in packs
+(colour default, white mono, outline-free dark mono), any installed user pack
+and **Choose folder…**. You can install your own folder there. Only valid icon
+packs are accepted; if anything is wrong, the old pack stays active.
 
 - Exact format for authors and AI agents:
   [`ICONPACK_FORMAT.md`](ICONPACK_FORMAT.md)

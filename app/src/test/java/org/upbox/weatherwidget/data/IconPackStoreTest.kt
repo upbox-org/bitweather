@@ -144,4 +144,67 @@ class IconPackStoreTest {
                 .any { it.uri == WeatherDataContract.BASE_URI },
         )
     }
+
+    @Test
+    fun `built-in packs are selectable next to the installed user pack`() {
+        assertTrue(store.install(customPack("Installed Pack")) is IconPackInstallResult.Success)
+        assertTrue(store.hasInstalledPack())
+        assertEquals("Installed Pack", store.activeMetadata()?.name)
+
+        assertTrue(store.selectBuiltin("mono"))
+        assertEquals("mono", store.activeSelection())
+        assertEquals("bitweather mono", store.activeMetadata()?.name)
+        assertEquals("built-in mono metadata", "bitweather mono", store.builtinMetadata("mono")?.name)
+        assertTrue(store.hasInstalledPack())
+        assertFalse(store.isCustomActive())
+        val monoRain = context.assets.open("iconpack-mono/weather/RAIN_day.png")
+            .use { it.readBytes() }
+        val servedMono = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
+        )
+        assertTrue(servedMono.contentEquals(monoRain))
+
+        val shadowResolver = Shadows.shadowOf(context.contentResolver) as ShadowContentResolver
+        val before = shadowResolver.notifiedUris.size
+        assertTrue(store.selectBuiltin("dark"))
+        assertEquals("dark", store.activeSelection())
+        assertEquals("bitweather dark mono", store.activeMetadata()?.name)
+        val darkFeels = context.assets.open("iconpack-dark/metric/feels.png")
+            .use { it.readBytes() }
+        val servedDark = readAll(provider.openFile(WeatherDataContract.metricIconUri("feels"), "r"))
+        assertTrue(servedDark.contentEquals(darkFeels))
+        assertTrue(
+            shadowResolver.notifiedUris.drop(before).any { it.uri == WeatherDataContract.BASE_URI },
+        )
+
+        assertTrue(store.selectInstalled())
+        assertEquals("custom", store.activeSelection())
+        assertEquals("Installed Pack", store.activeMetadata()?.name)
+        assertTrue(store.isCustomActive())
+        val customRain = File(context.filesDir, "iconpacks/custom/weather/RAIN_day.png").readBytes()
+        val servedCustom = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
+        )
+        assertTrue(servedCustom.contentEquals(customRain))
+    }
+
+    @Test
+    fun `stored default custom and unknown pack selections keep working`() {
+        val prefs = context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString("active", "default").commit()
+        assertEquals("default", store.activeSelection())
+        assertEquals("built-in default pack", "bitweather default", store.activeMetadata()?.name)
+
+        prefs.edit().putString("active", "bogus").commit()
+        assertEquals("default", store.activeSelection())
+        assertEquals("bitweather default", store.activeMetadata()?.name)
+
+        assertTrue(store.install(customPack("Legacy Custom")) is IconPackInstallResult.Success)
+        prefs.edit().putString("active", "custom").commit()
+        assertEquals("custom", store.activeSelection())
+        assertTrue(store.isCustomActive())
+        assertEquals("Legacy Custom", IconPackStore(context).activeMetadata()?.name)
+        assertFalse(store.selectInstalled() && store.activeSelection() != "custom")
+        assertFalse(store.selectBuiltin("unknown"))
+    }
 }

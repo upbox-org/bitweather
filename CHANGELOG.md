@@ -5,6 +5,51 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-20
+
+### Added
+
+- Checked pixel fonts Micro 5 (`micro5`, grid unit 150, upm 1650,
+  `nativePx = 11`, proportional) and Jersey 15 (`jersey15`, grid unit 50, upm
+  1350, `nativePx = 27`, proportional) in `app/src/main/assets/fonts.json`,
+  bundled with their OFL 1.1 texts next to the TTFs. Both passed
+  `scripts/check_font_grid.py` (954/954 and 2032/2032 points on grid) and
+  `scripts/check_font_render.py` (0 mismatched pixels at native and 4x).
+  Press Start 2P stays the default.
+- Font-independent widget layout: the planner measures real glyph advances and
+  vertical ink metrics for any integer `nativePx` (including 11 and 27) and
+  proportional fonts, handles descenders and negative left bearings, steps text
+  down by whole `nativePx` multiples and hides the optional fifth detail slot
+  when needed without clipping.
+- Built-in icon pack variants generated from the same shapes and passing
+  `scripts/validate_iconpack.py`: colour default (`iconpack`), white one-colour
+  mono (`iconpack-mono`) and outline-free dark one-colour mono
+  (`iconpack-dark`). Settings → Icon pack lists all built-in packs, the
+  installed user pack and Choose folder; existing selections keep working.
+- Widget text colour presets (white, black, amber, green, cyan, pink) plus a
+  validated `#RRGGBB` hex field, icon colour (original or same as text,
+  recolouring opaque pixels while preserving alpha), and text outline mode
+  (off, shadow, outline). Shadow and outline are exactly one scaled font cell
+  wide, hard-edged with alpha 0 or 255, choose black/white contrast
+  automatically and reserve their width in the layout.
+- Unit/Robolectric tests for colour parsing/validation, contrast choice,
+  alpha-preserving recolouring, one-cell outline/shadow geometry at every
+  scale, zero anti-aliasing with outline on, every font × text size × widget
+  size × English/German sizing, built-in icon pack validation/selection and
+  provider font switching. Emulator screenshots for each font at 4x2 and 5x2
+  and for black text with outline on a light wallpaper and white text with
+  shadow on a dark wallpaper.
+
+### Changed
+
+- App version `0.7.0` (`versionCode = 8`).
+- Widget text sizes use the active font's `nativePx` multiples (no longer
+  assuming 8); `docs/FONT.md` records the new fonts, validation results and
+  step-down report.
+- Contract v1 provider is unchanged except `snapshot.font.id`,
+  `snapshot.font.nativePx` and `snapshot.font.monospace` (and the TTF served at
+  `/v1/font`) reflect the active checked font.
+
 ## [0.6.1] - 2026-12-20
 
 ### Added

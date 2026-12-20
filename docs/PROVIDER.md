@@ -68,7 +68,7 @@ and comes from the existing repository cache
 | `current.condition` | existing `Condition` enum name, e.g. `"CLOUDY"`, `"RAIN"` |
 | `current.isDay` | boolean from `Current.isDay` |
 | `daily[]` | all cached daily entries passed through unchanged, with `date`, rounded integer `max`/`min` in the selected unit, and `condition` enum name; guaranteed minimum is 5 entries (Open-Meteo requests `forecast_days=8` and caches 8 entries, so at least 7 remain after one day of stale data) |
-| `font.nativePx` | native pixel size of the active checked font (`upm / gridUnit`; `8` for the default Press Start 2P with `unitsPerEm 1000 / grid unit 125`) |
+| `font.nativePx` | native pixel size of the active checked font (`upm / gridUnit`; `8` for the default Press Start 2P, `11` for Micro 5 and `27` for Jersey 15) |
 
 All temperatures are converted on read using the current temperature-unit
 setting; the cached snapshot itself remains in Celsius. `daily[].condition`
@@ -176,18 +176,20 @@ original keys; the new keys are omitted rather than emitted as `0` or guesses.
 
 `ContentResolver.openFileDescriptor(uri, "r")` / `openInputStream(uri)` (the
 provider's `openFile("r")`) returns the active font TTF from the fixed checked
-list in `app/src/main/assets/fonts.json`. The default is Press Start 2P Regular
-(`app/src/main/assets/fonts/press_start_2p.ttf`, SIL Open Font License 1.1; see
-[`FONT.md`](FONT.md)). Its MIME type is `font/ttf`. The selected font is
+list in `app/src/main/assets/fonts.json` (`press-start-2p`, `micro5` or
+`jersey15`; all SIL Open Font License 1.1; see [`FONT.md`](FONT.md)). The
+default is Press Start 2P Regular (`app/src/main/assets/fonts/press_start_2p.ttf`).
+Its MIME type is `font/ttf`. The selected font is
 changed in the settings screen **Font** entry; a change calls `notifyChange`
 and updates `font.id`, `font.monospace` and `font.nativePx` in the snapshot.
 
 ## Icons (`content://org.upbox.weatherwidget.data/v1/icon/...`)
 
 `openFile("r")` returns the active icon pack's PNG (MIME type `image/png`).
-The built-in default pack lives in `app/src/main/assets/iconpack/`; a
-user-installed pack is validated and copied into app-private storage (see
-[`ICONS.md`](ICONS.md)). URIs and the contract v1 variant rule are unchanged.
+The three built-in packs live in `app/src/main/assets/` (`iconpack/`,
+`iconpack-mono/`, `iconpack-dark/`); a user-installed pack is validated and
+copied into app-private storage (see [`ICONS.md`](ICONS.md)). URIs and the
+contract v1 variant rule are unchanged.
 
 ### Weather icons (`.../v1/icon/<CONDITION>/<day|night>`)
 
@@ -303,8 +305,9 @@ bitweather itself does not need this grant: it writes and reads
 The provider contract is covered by Robolectric tests
 (`WeatherDataProviderTest`: permission denial/grant, JSON schema and unit
 conversion, empty cursor, font and every weather/metric icon URI, and change
-notifications; `IconPackStoreTest`: custom pack install/reset, provider bytes
-from the active pack and notifications; `ProviderSnapshotForecastTest`:
+notifications; `IconPackStoreTest`: custom pack install, built-in pack
+selection, legacy selections, provider bytes from the active pack and
+notifications; `ProviderSnapshotForecastTest`:
 human-readable place fallback and 8-day forecast pass-through). The settings
 place search adds parser tests using a recorded Berlin geocoding fixture and a
 settings migration test. Real cross-package permission enforcement,

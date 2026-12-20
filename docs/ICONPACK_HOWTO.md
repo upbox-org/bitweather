@@ -92,7 +92,9 @@ It must print `PASS`.
 6. bitweather checks every file. On success it says **Icon pack installed:**
    followed by your pack's name and shows **Active: ... — installed icon
    pack**.
-7. To go back, tap **Use default pack**.
+7. To switch back, choose any built-in pack (for example **bitweather
+   default**) in the Icon pack list; your installed pack stays in the list so
+   you can select it again.
 
 The old pack stays active if anything is wrong. Nothing is installed until
 every check passes.

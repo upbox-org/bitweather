@@ -3,6 +3,7 @@
 package org.upbox.weatherwidget
 
 import org.upbox.weatherwidget.data.DetailMetric
+import org.upbox.weatherwidget.data.OutlineMode
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
 import org.upbox.weatherwidget.data.WidgetTextSize
 import kotlin.math.max
@@ -35,6 +36,7 @@ data class WidgetTextPlacement(
     val multiple: Int,
     val baseline: Int,
     val truncated: Boolean = false,
+    val originX: Int = x,
 ) {
     val bounds: RectI get() = RectI(x, top, x + width, top + height)
 }
@@ -61,6 +63,32 @@ data class WidgetForecastColumnInput(
     val iconKey: String?,
 )
 
+/** Ink extents in whole bitmap pixels relative to the text origin and baseline. */
+data class TextInkMetrics(
+    val ascent: Int,
+    val descent: Int,
+    val left: Int,
+    val right: Int,
+)
+
+/** Measures one string at a whole pixel text size with the active typeface. */
+fun interface WidgetTextMetrics {
+    fun measure(text: String, textPx: Int): TextInkMetrics
+}
+
+/**
+ * Deterministic metrics for a monospace pixel font whose glyphs fill one
+ * square cell per character (Press Start 2P: ascent = textPx, descent = 0).
+ */
+object MonospaceTextMetrics : WidgetTextMetrics {
+    override fun measure(text: String, textPx: Int): TextInkMetrics = TextInkMetrics(
+        ascent = textPx,
+        descent = 0,
+        left = 0,
+        right = text.length * textPx,
+    )
+}
+
 data class WidgetLayoutInput(
     val widthPx: Int,
     val heightPx: Int,
@@ -74,6 +102,8 @@ data class WidgetLayoutInput(
     val staleText: String?,
     val detailSlots: List<WidgetDetailSlotInput>,
     val forecastColumns: List<WidgetForecastColumnInput>,
+    val outlineMode: OutlineMode = OutlineMode.SHADOW,
+    val metrics: WidgetTextMetrics = MonospaceTextMetrics,
 )
 
 data class WidgetDetailSlotPlacement(
@@ -134,13 +164,13 @@ data class WidgetLayoutPlan(
  * Deterministic integer layout for the standalone widget bitmap.
  *
  * Every text size is a whole multiple of the font's nativePx and every icon is
- * placed at a whole nearest-neighbour scale. The planner only uses monospace
- * character geometry (Press Start 2P advances exactly one em per glyph) and
- * reserves one physical pixel for the hard drop shadow, so a fit check means
- * the rendered pixels really stay inside their bounds.
+ * placed at a whole nearest-neighbour scale. Text widths and vertical ink
+ * extents come from the active font's metrics, so proportional fonts and any
+ * integer nativePx work without clipping. The selected outline mode reserves
+ * exactly one scaled font cell: one cell on every side for an outline, and one
+ * cell at the right/bottom for a drop shadow.
  */
 object WidgetLayoutPlanner {
-    const val SHADOW_PX = 1
     private const val CURRENT_ICON_SIZE = 16
     private const val METRIC_ICON_SIZE = 8
     private const val FORECAST_ICON_SIZE = 16
@@ -162,51 +192,84 @@ object WidgetLayoutPlanner {
         WidgetTextSize.LARGE -> ScalePreferences(clock = 8, row2 = 5, detail = 4, forecast = 4, stale = 3)
     }
 
+    private data class Decoration(
+        val left: Int,
+        val top: Int,
+        val right: Int,
+        val bottom: Int,
+    )
+
+    private data class MeasuredBox(
+        val width: Int,
+        val height: Int,
+        val originOffsetX: Int,
+        val baselineOffset: Int,
+    )
+
     private data class FittedText(
         val text: String,
         val px: Int,
         val multiple: Int,
         val width: Int,
         val height: Int,
+        val originOffsetX: Int,
+        val baselineOffset: Int,
         val truncated: Boolean,
     )
 
-    private fun fitText(
-        rawText: String,
-        preferredMultiple: Int,
-        maxWidth: Int,
-        maxHeight: Int,
-        nativePx: Int,
-        minMultiple: Int = 1,
-    ): FittedText? {
-        if (rawText.isEmpty()) return null
-        val preferred = preferredMultiple.coerceAtLeast(minMultiple)
-        val safeMaxWidth = maxWidth.coerceAtLeast(0)
-        val safeMaxHeight = maxHeight.coerceAtLeast(0)
-        for (multiple in preferred downTo minMultiple) {
-            val px = nativePx * multiple
-            val w = rawText.length * px + SHADOW_PX
-            val h = px + SHADOW_PX
-            if (w <= safeMaxWidth && h <= safeMaxHeight) {
-                return FittedText(rawText, px, multiple, w, h, truncated = false)
-            }
-        }
-        val px = nativePx * minMultiple
-        val h = px + SHADOW_PX
-        if (h > safeMaxHeight) return null
-        val maxChars = ((safeMaxWidth - SHADOW_PX) / px)
-        if (maxChars <= 0) return null
-        val display = ellipsize(rawText, maxChars)
-        if (display.isEmpty()) return null
-        return FittedText(
-            text = display,
-            px = px,
-            multiple = minMultiple,
-            width = display.length * px + SHADOW_PX,
-            height = h,
-            truncated = display != rawText,
+    /** One scaled font cell (one font pixel at the current text multiple). */
+    fun cellPx(multiple: Int): Int = multiple.coerceAtLeast(1)
+
+    private fun decoration(outlineMode: OutlineMode, cell: Int): Decoration = when (outlineMode) {
+        OutlineMode.OFF -> Decoration(0, 0, 0, 0)
+        OutlineMode.SHADOW -> Decoration(0, 0, cell, cell)
+        OutlineMode.OUTLINE -> Decoration(cell, cell, cell, cell)
+    }
+
+    private fun measureBox(
+        text: String,
+        px: Int,
+        multiple: Int,
+        outlineMode: OutlineMode,
+        metrics: WidgetTextMetrics,
+    ): MeasuredBox {
+        val ink = metrics.measure(text, px)
+        val deco = decoration(outlineMode, cellPx(multiple))
+        return MeasuredBox(
+            width = deco.left + ink.left + ink.right + deco.right,
+            height = deco.top + ink.ascent + ink.descent + deco.bottom,
+            originOffsetX = deco.left + ink.left,
+            baselineOffset = deco.top + ink.ascent,
         )
     }
+
+    private fun fitted(
+        text: String,
+        px: Int,
+        multiple: Int,
+        box: MeasuredBox,
+        truncated: Boolean,
+    ): FittedText = FittedText(
+        text = text,
+        px = px,
+        multiple = multiple,
+        width = box.width,
+        height = box.height,
+        originOffsetX = box.originOffsetX,
+        baselineOffset = box.baselineOffset,
+        truncated = truncated,
+    )
+
+    private fun emptyFitted(nativePx: Int): FittedText = FittedText(
+        text = "",
+        px = nativePx,
+        multiple = 1,
+        width = 0,
+        height = 0,
+        originOffsetX = 0,
+        baselineOffset = 0,
+        truncated = false,
+    )
 
     private fun ellipsize(text: String, maxChars: Int): String {
         if (text.length <= maxChars) return text
@@ -216,23 +279,61 @@ object WidgetLayoutPlanner {
         return text.take(maxChars - 2).trimEnd() + ".."
     }
 
-    private fun placeText(
-        fitted: FittedText,
+    private fun fitText(
+        rawText: String,
+        preferredMultiple: Int,
+        maxWidth: Int,
+        maxHeight: Int,
+        nativePx: Int,
+        outlineMode: OutlineMode,
+        metrics: WidgetTextMetrics,
+        minMultiple: Int = 1,
+    ): FittedText? {
+        if (rawText.isEmpty()) return null
+        val preferred = preferredMultiple.coerceAtLeast(minMultiple)
+        val safeMaxWidth = maxWidth.coerceAtLeast(0)
+        val safeMaxHeight = maxHeight.coerceAtLeast(0)
+        for (multiple in preferred downTo minMultiple) {
+            val px = nativePx * multiple
+            val box = measureBox(rawText, px, multiple, outlineMode, metrics)
+            if (box.width <= safeMaxWidth && box.height <= safeMaxHeight) {
+                return fitted(rawText, px, multiple, box, truncated = false)
+            }
+        }
+        val multiple = minMultiple
+        val px = nativePx * multiple
+        if (measureBox(rawText.take(1), px, multiple, outlineMode, metrics).height > safeMaxHeight) {
+            return null
+        }
+        for (maxChars in rawText.length - 1 downTo 1) {
+            val display = ellipsize(rawText, maxChars)
+            if (display.isEmpty()) continue
+            val box = measureBox(display, px, multiple, outlineMode, metrics)
+            if (box.width <= safeMaxWidth && box.height <= safeMaxHeight) {
+                return fitted(display, px, multiple, box, truncated = true)
+            }
+        }
+        return null
+    }
+
+    private fun placeFitted(
+        fittedText: FittedText,
         x: Int,
         rowTop: Int,
         rowHeight: Int,
     ): WidgetTextPlacement {
-        val top = rowTop + (rowHeight - fitted.height) / 2
+        val top = rowTop + ((rowHeight - fittedText.height) / 2).coerceAtLeast(0)
         return WidgetTextPlacement(
-            text = fitted.text,
+            text = fittedText.text,
             x = x,
             top = top,
-            width = fitted.width,
-            height = fitted.height,
-            textPx = fitted.px,
-            multiple = fitted.multiple,
-            baseline = top + fitted.px,
-            truncated = fitted.truncated,
+            width = fittedText.width,
+            height = fittedText.height,
+            textPx = fittedText.px,
+            multiple = fittedText.multiple,
+            baseline = top + fittedText.baselineOffset,
+            truncated = fittedText.truncated,
+            originX = x + fittedText.originOffsetX,
         )
     }
 
@@ -242,6 +343,8 @@ object WidgetLayoutPlanner {
         val density = if (input.density > 0f) input.density else 1f
         val nativePx = input.nativePx.coerceAtLeast(1)
         val preferences = preferences(input.textSize)
+        val outlineMode = input.outlineMode
+        val metrics = input.metrics
 
         val basePad = max(4, (4f * density).roundToInt())
         val padX = basePad.coerceAtMost(max(0, (width - 1) / 2))
@@ -320,14 +423,16 @@ object WidgetLayoutPlanner {
                 maxWidth = staleMaxWidth,
                 maxHeight = row1H,
                 nativePx = nativePx,
+                outlineMode = outlineMode,
+                metrics = metrics,
             )
             if (fittedStale != null) {
                 val staleX = leftOfIcon - fittedStale.width
-                stalePlacement = placeText(fittedStale, staleX, row1Top, row1H)
+                stalePlacement = placeFitted(fittedStale, staleX, row1Top, row1H)
             }
         }
         val clockMaxWidth = if (stalePlacement != null) {
-            (stalePlacement.x - cellGap - contentLeft).coerceAtLeast(1)
+            (stalePlacement.bounds.left - cellGap - contentLeft).coerceAtLeast(1)
         } else {
             row1AvailableWidth
         }
@@ -337,58 +442,34 @@ object WidgetLayoutPlanner {
             maxWidth = clockMaxWidth,
             maxHeight = row1H,
             nativePx = nativePx,
-        ) ?: FittedText(
-            text = input.clockText,
-            px = nativePx,
-            multiple = 1,
-            width = input.clockText.length * nativePx + SHADOW_PX,
-            height = nativePx + SHADOW_PX,
-            truncated = false,
-        )
-        val clock = placeText(fittedClock, contentLeft, row1Top, row1H)
+            outlineMode = outlineMode,
+            metrics = metrics,
+        ) ?: emptyFitted(nativePx)
+        val clock = placeFitted(fittedClock, contentLeft, row1Top, row1H)
 
         // Row 2: localized date left, place and current temperature right.
-        var row2Multiple = 1
-        var row2Chosen = false
+        var datePlacement: WidgetTextPlacement? = null
+        var placePlacement: WidgetTextPlacement? = null
         for (multiple in preferences.row2 downTo 1) {
             val px = nativePx * multiple
-            val wDate = input.dateText.length * px + SHADOW_PX
-            val wPlace = input.placeTempText.length * px + SHADOW_PX
-            val lineHeight = px + SHADOW_PX
-            if (wDate + wPlace + cellGap <= contentWidth && lineHeight <= row2H) {
-                row2Multiple = multiple
-                row2Chosen = true
+            val dateBox = measureBox(input.dateText, px, multiple, outlineMode, metrics)
+            val placeBox = measureBox(input.placeTempText, px, multiple, outlineMode, metrics)
+            if (dateBox.width + placeBox.width + cellGap <= contentWidth &&
+                max(dateBox.height, placeBox.height) <= row2H
+            ) {
+                val fittedDate = fitted(input.dateText, px, multiple, dateBox, false)
+                val fittedPlace = fitted(input.placeTempText, px, multiple, placeBox, false)
+                datePlacement = placeFitted(fittedDate, contentLeft, row2Top, row2H)
+                placePlacement = placeFitted(
+                    fittedPlace,
+                    contentRight - fittedPlace.width,
+                    row2Top,
+                    row2H,
+                )
                 break
             }
         }
-        val date: WidgetTextPlacement
-        val placeTemp: WidgetTextPlacement
-        if (row2Chosen) {
-            val px = nativePx * row2Multiple
-            val fittedDate = FittedText(
-                input.dateText,
-                px,
-                row2Multiple,
-                input.dateText.length * px + SHADOW_PX,
-                px + SHADOW_PX,
-                truncated = false,
-            )
-            val fittedPlace = FittedText(
-                input.placeTempText,
-                px,
-                row2Multiple,
-                input.placeTempText.length * px + SHADOW_PX,
-                px + SHADOW_PX,
-                truncated = false,
-            )
-            date = placeText(fittedDate, contentLeft, row2Top, row2H)
-            placeTemp = placeText(
-                fittedPlace,
-                contentRight - fittedPlace.width,
-                row2Top,
-                row2H,
-            )
-        } else {
+        if (datePlacement == null || placePlacement == null) {
             val leftShare = ((contentWidth - cellGap) * 55 / 100).coerceAtLeast(1)
             val rightShare = (contentWidth - cellGap - leftShare).coerceAtLeast(1)
             val fittedDate = fitText(
@@ -397,17 +478,28 @@ object WidgetLayoutPlanner {
                 maxWidth = leftShare,
                 maxHeight = row2H,
                 nativePx = nativePx,
-            ) ?: FittedText(input.dateText.take(1), nativePx, 1, nativePx + SHADOW_PX, nativePx + SHADOW_PX, true)
+                outlineMode = outlineMode,
+                metrics = metrics,
+            ) ?: emptyFitted(nativePx)
             val fittedPlace = fitText(
                 input.placeTempText,
                 preferredMultiple = 1,
                 maxWidth = rightShare,
                 maxHeight = row2H,
                 nativePx = nativePx,
-            ) ?: FittedText(input.placeTempText.take(1), nativePx, 1, nativePx + SHADOW_PX, nativePx + SHADOW_PX, true)
-            date = placeText(fittedDate, contentLeft, row2Top, row2H)
-            placeTemp = placeText(fittedPlace, contentRight - fittedPlace.width, row2Top, row2H)
+                outlineMode = outlineMode,
+                metrics = metrics,
+            ) ?: emptyFitted(nativePx)
+            datePlacement = placeFitted(fittedDate, contentLeft, row2Top, row2H)
+            placePlacement = placeFitted(
+                fittedPlace,
+                contentRight - fittedPlace.width,
+                row2Top,
+                row2H,
+            )
         }
+        val date = datePlacement
+        val placeTemp = placePlacement
 
         // Detail row: four fixed slots plus an optional fifth when all five fit.
         val detailSlots = ArrayList<WidgetDetailSlotPlacement>(5)
@@ -419,26 +511,50 @@ object WidgetLayoutPlanner {
             }
             val fifthActive = normalized[4].metric != DetailMetric.NONE
 
-            fun fits(count: Int, px: Int, iconScale: Int): Boolean {
+            data class SlotRequirement(
+                val width: Int,
+                val height: Int,
+                val textBox: MeasuredBox?,
+            )
+
+            fun requirement(slot: WidgetDetailSlotInput, px: Int, multiple: Int, iconScale: Int): SlotRequirement {
+                val hasText = slot.text.isNotEmpty()
+                val hasIcon = slot.iconKey != null
+                if (slot.metric == DetailMetric.NONE || (!hasText && !hasIcon)) {
+                    return SlotRequirement(0, 0, null)
+                }
+                val textBox = if (hasText) {
+                    measureBox(slot.text, px, multiple, outlineMode, metrics)
+                } else {
+                    null
+                }
+                val iconSize = if (hasIcon) METRIC_ICON_SIZE * iconScale else 0
+                val textWidth = textBox?.width ?: 0
+                val gap = if (iconSize > 0 && textWidth > 0) innerGap else 0
+                return SlotRequirement(
+                    width = iconSize + gap + textWidth,
+                    height = max(textBox?.height ?: 0, iconSize),
+                    textBox = textBox,
+                )
+            }
+
+            fun fits(count: Int, multiple: Int, iconScale: Int): Boolean {
+                val px = nativePx * multiple
                 val minSlotWidth = contentWidth / count
                 val availableSlotWidth = minSlotWidth - cellGap
                 if (availableSlotWidth <= 0) return false
-                val textHeight = px + SHADOW_PX
                 for (index in 0 until count) {
                     val slot = normalized[index]
-                    if (slot.metric == DetailMetric.NONE) continue
-                    val textWidth = if (slot.text.isEmpty()) 0 else slot.text.length * px + SHADOW_PX
-                    val iconSize = if (slot.iconKey != null) METRIC_ICON_SIZE * iconScale else 0
-                    val gap = if (iconSize > 0 && textWidth > 0) innerGap else 0
-                    val requiredWidth = iconSize + gap + textWidth
-                    val requiredHeight = max(textHeight, iconSize)
-                    if (requiredWidth > availableSlotWidth || requiredHeight > detailH) return false
+                    val req = requirement(slot, px, multiple, iconScale)
+                    if (slot.metric == DetailMetric.NONE || (slot.text.isEmpty() && slot.iconKey == null)) {
+                        continue
+                    }
+                    if (req.width > availableSlotWidth || req.height > detailH) return false
                 }
                 return true
             }
 
             var chosenMultiple = 1
-            var chosenPx = nativePx
             var chosenIconScale = 1
             var found = false
             val preferredIconScale = when (input.textSize) {
@@ -448,11 +564,9 @@ object WidgetLayoutPlanner {
             val maxIconByHeight = (detailH / METRIC_ICON_SIZE)
                 .coerceIn(1, preferredIconScale)
             outer@ for (multiple in preferences.detail downTo 1) {
-                val px = nativePx * multiple
                 for (iconScale in maxIconByHeight downTo 1) {
-                    if (fits(WidgetDisplaySettings.FIXED_SLOT_COUNT, px, iconScale)) {
+                    if (fits(WidgetDisplaySettings.FIXED_SLOT_COUNT, multiple, iconScale)) {
                         chosenMultiple = multiple
-                        chosenPx = px
                         chosenIconScale = iconScale
                         found = true
                         break@outer
@@ -461,26 +575,31 @@ object WidgetLayoutPlanner {
             }
             if (!found) {
                 chosenMultiple = 1
-                chosenPx = nativePx
                 chosenIconScale = 1
             }
             val visibleCount = if (
                 fifthActive &&
-                fits(WidgetDisplaySettings.SLOT_COUNT, chosenPx, chosenIconScale)
+                fits(WidgetDisplaySettings.SLOT_COUNT, chosenMultiple, chosenIconScale)
             ) {
                 WidgetDisplaySettings.SLOT_COUNT
             } else {
                 WidgetDisplaySettings.FIXED_SLOT_COUNT
             }
             detailVisibleSlots = visibleCount
+            val chosenPx = nativePx * chosenMultiple
             val iconSize = METRIC_ICON_SIZE * chosenIconScale
             for (index in 0 until visibleCount) {
                 val slot = normalized[index]
                 val slotLeft = contentLeft + contentWidth * index / visibleCount
                 val slotRight = contentLeft + contentWidth * (index + 1) / visibleCount
                 val slotWidth = (slotRight - slotLeft).coerceAtLeast(1)
+                val availableSlotWidth = slotWidth - cellGap
+                val req = requirement(slot, chosenPx, chosenMultiple, chosenIconScale)
                 if (slot.metric == DetailMetric.NONE ||
-                    (slot.text.isEmpty() && slot.iconKey == null)
+                    (slot.text.isEmpty() && slot.iconKey == null) ||
+                    availableSlotWidth <= 0 ||
+                    req.width > availableSlotWidth ||
+                    req.height > detailH
                 ) {
                     detailSlots.add(WidgetDetailSlotPlacement(index, slot.metric, null, null))
                     continue
@@ -488,8 +607,8 @@ object WidgetLayoutPlanner {
                 val hasIcon = slot.iconKey != null
                 val hasText = slot.text.isNotEmpty()
                 val actualIconSize = if (hasIcon) iconSize else 0
-                val textWidth = if (hasText) slot.text.length * chosenPx + SHADOW_PX else 0
-                val textHeight = chosenPx + SHADOW_PX
+                val textBox = req.textBox
+                val textWidth = textBox?.width ?: 0
                 val gap = if (actualIconSize > 0 && textWidth > 0) innerGap else 0
                 val totalWidth = actualIconSize + gap + textWidth
                 val startX = slotLeft + ((slotWidth - totalWidth) / 2).coerceAtLeast(0)
@@ -504,19 +623,20 @@ object WidgetLayoutPlanner {
                 } else {
                     null
                 }
-                val text = if (hasText) {
+                val text = if (hasText && textBox != null) {
                     val textX = startX + actualIconSize + gap
-                    val top = detailTop + (detailH - textHeight) / 2
+                    val top = detailTop + ((detailH - textBox.height) / 2).coerceAtLeast(0)
                     WidgetTextPlacement(
                         text = slot.text,
                         x = textX,
                         top = top,
-                        width = textWidth,
-                        height = textHeight,
+                        width = textBox.width,
+                        height = textBox.height,
                         textPx = chosenPx,
                         multiple = chosenMultiple,
-                        baseline = top + chosenPx,
+                        baseline = top + textBox.baselineOffset,
                         truncated = false,
+                        originX = textX + textBox.originOffsetX,
                     )
                 } else {
                     null
@@ -537,66 +657,114 @@ object WidgetLayoutPlanner {
         }
         val anyIcon = columns.any { it.iconKey != null }
 
-        fun forecastFits(px: Int): Boolean {
-            val textHeight = px + SHADOW_PX
-            val minIcon = if (anyIcon) FORECAST_ICON_SIZE else 0
-            if (textHeight * 2 + innerGap * 2 + minIcon > forecastH) return false
-            return columns.indices.all { index ->
+        fun forecastFits(multiple: Int, includeIcon: Boolean): Boolean {
+            val px = nativePx * multiple
+            var maxLineHeight = 0
+            for (index in columns.indices) {
                 val bounds = columnBounds[index]
                 val avail = bounds.width - cellGap
-                avail > 0 &&
-                    columns[index].label.length * px + SHADOW_PX <= avail &&
-                    columns[index].temperature.length * px + SHADOW_PX <= avail
+                if (avail <= 0) return false
+                val labelBox = measureBox(columns[index].label, px, multiple, outlineMode, metrics)
+                val tempBox = measureBox(columns[index].temperature, px, multiple, outlineMode, metrics)
+                if (labelBox.width > avail || tempBox.width > avail) return false
+                maxLineHeight = max(maxLineHeight, max(labelBox.height, tempBox.height))
             }
+            val iconSize = if (anyIcon && includeIcon) FORECAST_ICON_SIZE else 0
+            val totalHeight = if (iconSize > 0) {
+                maxLineHeight * 2 + innerGap * 2 + iconSize
+            } else {
+                maxLineHeight * 2 + innerGap
+            }
+            return totalHeight <= forecastH
         }
 
         var forecastMultiple = 1
+        var forecastIncludeIcon = false
         var forecastFound = false
-        for (multiple in preferences.forecast downTo 1) {
-            val px = nativePx * multiple
-            if (forecastFits(px)) {
-                forecastMultiple = multiple
-                forecastFound = true
-                break
+        if (anyIcon) {
+            for (multiple in preferences.forecast downTo 1) {
+                if (forecastFits(multiple, includeIcon = true)) {
+                    forecastMultiple = multiple
+                    forecastIncludeIcon = true
+                    forecastFound = true
+                    break
+                }
             }
         }
-        if (!forecastFound) forecastMultiple = 1
+        if (!forecastFound) {
+            for (multiple in preferences.forecast downTo 1) {
+                if (forecastFits(multiple, includeIcon = false)) {
+                    forecastMultiple = multiple
+                    forecastIncludeIcon = false
+                    forecastFound = true
+                    break
+                }
+            }
+        }
+        if (!forecastFound) {
+            forecastMultiple = 1
+            forecastIncludeIcon = false
+        }
         val forecastPx = nativePx * forecastMultiple
-        val forecastTextHeight = forecastPx + SHADOW_PX
         val minColumnContentWidth = columnBounds.minOfOrNull { it.width - cellGap }?.coerceAtLeast(1) ?: 1
-        val availableForIcon = forecastH - forecastTextHeight * 2 - innerGap * 2
-        val forecastIconScale = if (anyIcon) {
-            minOf(
+        var forecastIconScale = 0
+        if (anyIcon && forecastIncludeIcon) {
+            val maxLineHeight = columns.maxOf { column ->
+                max(
+                    measureBox(column.label, forecastPx, forecastMultiple, outlineMode, metrics).height,
+                    measureBox(column.temperature, forecastPx, forecastMultiple, outlineMode, metrics).height,
+                )
+            }
+            val availableForIcon = forecastH - maxLineHeight * 2 - innerGap * 2
+            val scale = minOf(
                 MAX_FORECAST_ICON_SCALE,
                 availableForIcon / FORECAST_ICON_SIZE,
                 minColumnContentWidth / FORECAST_ICON_SIZE,
-            ).let { if (it < 1) 1 else it }
-        } else {
-            0
+            )
+            if (scale >= 1) forecastIconScale = scale
         }
         val forecastIconSize = FORECAST_ICON_SIZE * forecastIconScale
-        val totalForecastHeight = forecastTextHeight * 2 + innerGap * 2 + forecastIconSize
-        val forecastStartY = forecastTop + ((forecastH - totalForecastHeight) / 2).coerceAtLeast(0)
         val forecastColumns = ArrayList<WidgetForecastColumnPlacement>(WidgetForecast.COLUMNS)
         for (index in 0 until WidgetForecast.COLUMNS) {
             val bounds = columnBounds[index]
             val column = columns[index]
             val availWidth = (bounds.width - cellGap).coerceAtLeast(1)
-            val fittedLabel = fitText(
+            var fittedLabel = fitText(
                 rawText = column.label,
                 preferredMultiple = forecastMultiple,
                 maxWidth = availWidth,
-                maxHeight = forecastTextHeight,
+                maxHeight = forecastH,
                 nativePx = nativePx,
-            ) ?: FittedText(column.label.take(1), forecastPx, forecastMultiple, forecastPx + SHADOW_PX, forecastTextHeight, true)
-            val fittedTemp = fitText(
+                outlineMode = outlineMode,
+                metrics = metrics,
+            ) ?: emptyFitted(nativePx)
+            var fittedTemp = fitText(
                 rawText = column.temperature,
                 preferredMultiple = forecastMultiple,
                 maxWidth = availWidth,
-                maxHeight = forecastTextHeight,
+                maxHeight = forecastH,
                 nativePx = nativePx,
-            ) ?: FittedText(column.temperature.take(1), forecastPx, forecastMultiple, forecastPx + SHADOW_PX, forecastTextHeight, true)
-            val labelX = bounds.left + (bounds.width - fittedLabel.width) / 2
+                outlineMode = outlineMode,
+                metrics = metrics,
+            ) ?: emptyFitted(nativePx)
+            var columnIconSize = forecastIconSize
+            var totalHeight = if (columnIconSize > 0) {
+                fittedLabel.height + innerGap + columnIconSize + innerGap + fittedTemp.height
+            } else {
+                fittedLabel.height + innerGap + fittedTemp.height
+            }
+            if (totalHeight > forecastH) {
+                columnIconSize = 0
+                totalHeight = fittedLabel.height + innerGap + fittedTemp.height
+            }
+            if (totalHeight > forecastH) {
+                fittedLabel = emptyFitted(nativePx)
+                fittedTemp = emptyFitted(nativePx)
+                columnIconSize = 0
+                totalHeight = 0
+            }
+            val forecastStartY = forecastTop + ((forecastH - totalHeight) / 2).coerceAtLeast(0)
+            val labelX = (bounds.left + (bounds.width - fittedLabel.width) / 2).coerceAtLeast(bounds.left)
             val labelTop = forecastStartY
             val label = WidgetTextPlacement(
                 text = fittedLabel.text,
@@ -606,23 +774,28 @@ object WidgetLayoutPlanner {
                 height = fittedLabel.height,
                 textPx = fittedLabel.px,
                 multiple = fittedLabel.multiple,
-                baseline = labelTop + fittedLabel.px,
+                baseline = labelTop + fittedLabel.baselineOffset,
                 truncated = fittedLabel.truncated,
+                originX = labelX + fittedLabel.originOffsetX,
             )
-            val iconTop = forecastStartY + forecastTextHeight + innerGap
-            val icon = if (column.iconKey != null) {
+            val iconTop = forecastStartY + fittedLabel.height + if (columnIconSize > 0) innerGap else 0
+            val icon = if (column.iconKey != null && columnIconSize > 0) {
                 WidgetIconPlacement(
                     key = column.iconKey,
-                    x = bounds.left + (bounds.width - forecastIconSize) / 2,
+                    x = bounds.left + (bounds.width - columnIconSize) / 2,
                     y = iconTop,
-                    size = forecastIconSize,
+                    size = columnIconSize,
                     scale = forecastIconScale,
                 )
             } else {
                 null
             }
-            val tempTop = iconTop + forecastIconSize + innerGap
-            val tempX = bounds.left + (bounds.width - fittedTemp.width) / 2
+            val tempTop = if (columnIconSize > 0) {
+                iconTop + columnIconSize + innerGap
+            } else {
+                forecastStartY + fittedLabel.height + innerGap
+            }
+            val tempX = (bounds.left + (bounds.width - fittedTemp.width) / 2).coerceAtLeast(bounds.left)
             val temperature = WidgetTextPlacement(
                 text = fittedTemp.text,
                 x = tempX,
@@ -631,8 +804,9 @@ object WidgetLayoutPlanner {
                 height = fittedTemp.height,
                 textPx = fittedTemp.px,
                 multiple = fittedTemp.multiple,
-                baseline = tempTop + fittedTemp.px,
+                baseline = tempTop + fittedTemp.baselineOffset,
                 truncated = fittedTemp.truncated,
+                originX = tempX + fittedTemp.originOffsetX,
             )
             forecastColumns.add(
                 WidgetForecastColumnPlacement(

@@ -9,6 +9,23 @@ import android.provider.DocumentsContract
 import java.io.File
 import java.io.IOException
 
+/** One icon pack compiled into the APK assets. */
+data class BuiltinIconPack(
+    val id: String,
+    val assetDir: String,
+)
+
+object BuiltinIconPacks {
+    const val DEFAULT_ID = "default"
+    val ALL: List<BuiltinIconPack> = listOf(
+        BuiltinIconPack(DEFAULT_ID, "iconpack"),
+        BuiltinIconPack("mono", "iconpack-mono"),
+        BuiltinIconPack("dark", "iconpack-dark"),
+    )
+
+    fun byId(id: String?): BuiltinIconPack? = ALL.firstOrNull { it.id == id }
+}
+
 sealed class IconPackInstallResult {
     data class Success(val metadata: IconPackMetadata) : IconPackInstallResult()
     data class Failure(val issues: List<IconPackIssue>) : IconPackInstallResult()
@@ -25,11 +42,43 @@ class IconPackStore(context: Context) {
     private val packsDir = File(appContext.filesDir, PACKS_DIR)
     private val customDir = File(packsDir, CUSTOM_DIR)
 
-    fun isCustomActive(): Boolean =
-        prefs.getString(KEY_ACTIVE, ACTIVE_DEFAULT) == ACTIVE_CUSTOM && customDir.isDirectory
+    /** Whether an installed user pack is available on disk (even when a built-in is active). */
+    fun hasInstalledPack(): Boolean = File(customDir, IconPackFormat.PACK_JSON).isFile
+
+    /** Selected pack id: a built-in id or "custom" for the installed user pack. */
+    fun activeSelection(): String {
+        val stored = prefs.getString(KEY_ACTIVE, ACTIVE_DEFAULT)
+        if (stored == ACTIVE_CUSTOM) {
+            return if (hasInstalledPack()) ACTIVE_CUSTOM else BuiltinIconPacks.DEFAULT_ID
+        }
+        return if (BuiltinIconPacks.byId(stored) != null) stored!! else BuiltinIconPacks.DEFAULT_ID
+    }
+
+    fun activeBuiltinId(): String? = activeSelection().takeIf { it != ACTIVE_CUSTOM }
+
+    fun isCustomActive(): Boolean = activeSelection() == ACTIVE_CUSTOM
 
     fun activeMetadata(): IconPackMetadata? {
         val bytes = readActiveFile(IconPackFormat.PACK_JSON) ?: return null
+        return IconPackValidator.validatePackJson(bytes).first
+    }
+
+    fun builtinMetadata(id: String): IconPackMetadata? {
+        val builtin = BuiltinIconPacks.byId(id) ?: return null
+        val bytes = try {
+            appContext.assets.open("${builtin.assetDir}/${IconPackFormat.PACK_JSON}")
+                .use { it.readBytes() }
+        } catch (_: IOException) {
+            return null
+        }
+        return IconPackValidator.validatePackJson(bytes).first
+    }
+
+    fun installedMetadata(): IconPackMetadata? {
+        if (!hasInstalledPack()) return null
+        val bytes = runCatching {
+            File(customDir, IconPackFormat.PACK_JSON).readBytes()
+        }.getOrNull() ?: return null
         return IconPackValidator.validatePackJson(bytes).first
     }
 
@@ -42,11 +91,36 @@ class IconPackStore(context: Context) {
                 return runCatching { file.readBytes() }.getOrNull()
             }
         }
+        val assetDir = BuiltinIconPacks.byId(activeBuiltinId())?.assetDir ?: ASSET_PACK_DIR
         return try {
-            appContext.assets.open("$ASSET_PACK_DIR/$relativePath").use { it.readBytes() }
+            appContext.assets.open("$assetDir/$relativePath").use { it.readBytes() }
         } catch (_: IOException) {
             null
         }
+    }
+
+    /** Activates one of the built-in packs while keeping any installed user pack. */
+    fun selectBuiltin(id: String): Boolean {
+        val builtin = BuiltinIconPacks.byId(id) ?: return false
+        val changed = activeSelection() != builtin.id
+        prefs.edit().putString(KEY_ACTIVE, builtin.id).commit()
+        if (changed) {
+            WeatherDataProvider.notifyChanged(appContext)
+            org.upbox.weatherwidget.BitweatherWidgetProvider.updateAllWidgets(appContext)
+        }
+        return true
+    }
+
+    /** Activates the installed user pack if one is present. */
+    fun selectInstalled(): Boolean {
+        if (!hasInstalledPack()) return false
+        val changed = activeSelection() != ACTIVE_CUSTOM
+        prefs.edit().putString(KEY_ACTIVE, ACTIVE_CUSTOM).commit()
+        if (changed) {
+            WeatherDataProvider.notifyChanged(appContext)
+            org.upbox.weatherwidget.BitweatherWidgetProvider.updateAllWidgets(appContext)
+        }
+        return true
     }
 
     fun installFromTree(treeUri: Uri): IconPackInstallResult {

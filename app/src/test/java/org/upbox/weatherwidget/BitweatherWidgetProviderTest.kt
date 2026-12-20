@@ -236,7 +236,7 @@ class BitweatherWidgetProviderTest {
         assertEquals(24, render.plan.detailSlots.firstNotNullOf { it.icon }.size)
 
         // Clock area is text only: with antialiasing disabled every pixel is
-        // transparent, pure white or the fixed 0xCC000000 shadow colour.
+        // transparent, pure white or the opaque black contrast shadow.
         val clock = render.plan.clock
         val iconLeft = render.plan.currentIcon!!.x
         var nonTransparent = 0
@@ -247,8 +247,7 @@ class BitweatherWidgetProviderTest {
                     nonTransparent++
                     assertTrue(
                         "unexpected clock pixel 0x${Integer.toHexString(pixel)} at ($x,$y)",
-                        pixel == 0xFFFFFFFF.toInt() || pixel == 0xCC000000.toInt() ||
-                            pixel == 0xFFFFD166.toInt(),
+                        pixel == 0xFFFFFFFF.toInt() || pixel == 0xFF000000.toInt(),
                     )
                 }
             }

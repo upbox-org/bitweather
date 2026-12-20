@@ -1,20 +1,44 @@
 # Third-party licences
 
-## Press Start 2P (placeholder font)
+## Checked pixel fonts
+
+All bundled fonts are third-party works distributed under the SIL Open Font
+License 1.1; they are not covered by the project's GPL-3.0-or-later licence.
+Each licence text is copied unchanged from the upstream `OFL.txt` into
+`app/src/main/assets/fonts/` next to its font, with an identical copy here.
+
+### Press Start 2P (default)
 
 - Source: <https://github.com/google/fonts/tree/main/ofl/pressstart2p>
 - File used: `PressStart2P-Regular.ttf` (in the app as
   `app/src/main/assets/fonts/press_start_2p.ttf`)
-- Licence: SIL Open Font License, Version 1.1
 - Licence text: `app/src/main/assets/fonts/PressStart2P-OFL.txt` next to the
-  font file, identical copy [`PressStart2P-OFL.txt`](PressStart2P-OFL.txt),
-  copied unchanged from the upstream `OFL.txt`.
+  font file, identical copy [`PressStart2P-OFL.txt`](PressStart2P-OFL.txt).
+- `unitsPerEm = 1000`, `gridUnit = 125`, `nativePx = 8`, monospace.
 
-The font is a third-party work distributed under the OFL 1.1; it is not covered
-by the project's GPL-3.0-or-later licence. Pixelify Sans (used in 0.2.0) was
-removed in 0.3.0 because its outlines failed the pixel-grid check. Silkscreen
-and VT323 were evaluated for the 0.5.0 fixed font list and rejected because
-they also failed the pixel-grid check (grid unit 1); they are not bundled.
+### Micro 5
+
+- Source: <https://github.com/google/fonts/tree/main/ofl/micro5>
+- File used: `Micro5-Regular.ttf` (in the app as
+  `app/src/main/assets/fonts/micro5.ttf`)
+- Licence text: `app/src/main/assets/fonts/Micro5-OFL.txt` next to the font
+  file, identical copy [`Micro5-OFL.txt`](Micro5-OFL.txt).
+- `unitsPerEm = 1650`, `gridUnit = 150`, `nativePx = 11`, proportional.
+
+### Jersey 15
+
+- Source: <https://github.com/google/fonts/tree/main/ofl/jersey15>
+- File used: `Jersey15-Regular.ttf` (in the app as
+  `app/src/main/assets/fonts/jersey15.ttf`)
+- Licence text: `app/src/main/assets/fonts/Jersey15-OFL.txt` next to the font
+  file, identical copy [`Jersey15-OFL.txt`](Jersey15-OFL.txt).
+- `unitsPerEm = 1350`, `gridUnit = 50`, `nativePx = 27`, proportional.
+
+Pixelify Sans (used in 0.2.0) was removed in 0.3.0 because its outlines failed
+the pixel-grid check. Silkscreen and VT323 were evaluated for the 0.5.0 fixed
+font list and rejected because they also failed the pixel-grid check (grid unit
+1); they are not bundled. Micro 5 and Jersey 15 were added to the fixed list in
+0.7.0 after passing both the grid and render checks.
 
 ## Robolectric (test dependency only)
 
