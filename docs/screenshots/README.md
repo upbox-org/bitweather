@@ -1,8 +1,92 @@
-# Placeholder icon preview
+# Screenshots
 
-The legacy RemoteViews widget snapshots and full-widget previews were removed
-in 0.4.0 together with the legacy widget itself. This directory keeps only the
-placeholder icon contact sheet served by the contract v1 provider.
+This directory contains the placeholder icon contact sheet and settings
+screenshots, the emulator screenshots of the standalone bitweather widget, and
+the icon-pack and font settings screenshots.
+
+## Standalone widget screenshots (0.6.1)
+
+The six `widget-<size>-<language>.png` files are emulator screenshots of the
+standalone home-screen widget at 4x2, 5x2 and 5x3 cells in English and German
+system language. They were captured on the `upbox-nogms` AVD (Android 16 /
+API 36, 1080x2400, 420 dpi) with the launcher on a 5x6 grid. The widget was
+placed on the home screen with real cached Breezy Weather data for Berlin
+(`source=BREEZY`, snapshot `updatedAt=2026-12-20T20:47:48+01:00`), **Standard**
+text size and the **detail row on**. Each committed image is the exact widget
+region cropped from the full-screen `adb exec-out screencap -p` home-screen
+capture (no scaling or retouching); the full-screen captures remain in the
+ignored `out/` directory. The widget root and every tap zone were also checked
+through `uiautomator dump` for the localized accessibility descriptions.
+
+For every image below, all icon pixels are image assets (no text), and the
+visible text list is complete. No image has clipped, truncated or overlapping
+text, and no image has mixed-language text.
+
+### `widget-4x2-en.png`
+
+- **Size:** 4x2 cells, 796×492 px.
+- **Language:** English (system locale `en-US`).
+- **Visible text:** `9:02 PM` (clock), `Sun, Dec 20` (date), `Berlin 5°`
+  (place/temperature); detail row `3°`, `96%`, `S 3`, `12%`, `999`; forecast
+  columns `Today 7°/4°`, `Mon 6°/1°`, `Tue 3°/2°`, `Wed 4°/4°`, `Thu 8°/6°`.
+- **Clipped/overlapping text:** none; all text fits inside its row and cell.
+- **Mixed-language text:** none (all localized text is English; `Berlin` is
+  the place name).
+
+### `widget-4x2-de.png`
+
+- **Size:** 4x2 cells, 796×492 px.
+- **Language:** German (system locale `de-DE`).
+- **Visible text:** `21:10` (clock), `So., 20. Dez.` (date), `Berlin 5°`
+  (place/temperature); detail row `3°`, `96%`, `S 3`, `12%`, `999`; forecast
+  columns `Heute 7°/4°`, `Mo. 6°/1°`, `Di. 3°/2°`, `Mi. 4°/4°`, `Do. 8°/6°`.
+- **Clipped/overlapping text:** none; all text fits inside its row and cell.
+- **Mixed-language text:** none (all localized text is German; `Berlin` is the
+  place name).
+
+### `widget-5x2-en.png`
+
+- **Size:** 5x2 cells, 1003×492 px.
+- **Language:** English (system locale `en-US`).
+- **Visible text:** `9:01 PM` (clock), `Sun, Dec 20` (date), `Berlin 5°`
+  (place/temperature); detail row `3°`, `96%`, `S 3`, `12%`, `999`; forecast
+  columns `Today 7°/4°`, `Mon 6°/1°`, `Tue 3°/2°`, `Wed 4°/4°`, `Thu 8°/6°`.
+- **Clipped/overlapping text:** none; all text fits inside its row and cell.
+- **Mixed-language text:** none (all localized text is English; `Berlin` is
+  the place name).
+
+### `widget-5x2-de.png`
+
+- **Size:** 5x2 cells, 1003×492 px.
+- **Language:** German (system locale `de-DE`).
+- **Visible text:** `21:11` (clock), `So., 20. Dez.` (date), `Berlin 5°`
+  (place/temperature); detail row `3°`, `96%`, `S 3`, `12%`, `999`; forecast
+  columns `Heute 7°/4°`, `Mo. 6°/1°`, `Di. 3°/2°`, `Mi. 4°/4°`, `Do. 8°/6°`.
+- **Clipped/overlapping text:** none; all text fits inside its row and cell.
+- **Mixed-language text:** none (all localized text is German; `Berlin` is the
+  place name).
+
+### `widget-5x3-en.png`
+
+- **Size:** 5x3 cells, 1003×754 px.
+- **Language:** English (system locale `en-US`).
+- **Visible text:** `9:03 PM` (clock), `Sun, Dec 20` (date), `Berlin 5°`
+  (place/temperature); detail row `3°`, `96%`, `S 3`, `12%`, `999`; forecast
+  columns `Today 7°/4°`, `Mon 6°/1°`, `Tue 3°/2°`, `Wed 4°/4°`, `Thu 8°/6°`.
+- **Clipped/overlapping text:** none; all text fits inside its row and cell.
+- **Mixed-language text:** none (all localized text is English; `Berlin` is
+  the place name).
+
+### `widget-5x3-de.png`
+
+- **Size:** 5x3 cells, 1003×754 px.
+- **Language:** German (system locale `de-DE`).
+- **Visible text:** `21:11` (clock), `So., 20. Dez.` (date), `Berlin 5°`
+  (place/temperature); detail row `3°`, `96%`, `S 3`, `12%`, `999`; forecast
+  columns `Heute 7°/4°`, `Mo. 6°/1°`, `Di. 3°/2°`, `Mi. 4°/4°`, `Do. 8°/6°`.
+- **Clipped/overlapping text:** none; all text fits inside its row and cell.
+- **Mixed-language text:** none (all localized text is German; `Berlin` is the
+  place name).
 
 ## Placeholder icons
 
