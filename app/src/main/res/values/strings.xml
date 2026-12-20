@@ -6,7 +6,7 @@
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">weather data, pixel assets and standalone widget</string>
-    <string name="main_status">0.6.1 — standalone pixel widget + optional weather provider</string>
+    <string name="main_status">0.7.0 — checked fonts, built-in icon packs, widget colours and outlines</string>
     <string name="main_explanation">bitweather is a standalone weather app with a standalone pixel-art clock and weather widget for any launcher. It also offers an optional contract v1 provider for third-party apps that exposes the cached weather snapshot, pixel-grid placeholder font and weather icons.</string>
     <string name="main_open_config_button">Weather settings &amp; debug</string>
 
@@ -59,9 +59,12 @@
     <string name="config_icon_pack_hint">Choose a folder containing pack.json, weather/ and metric/ PNG icons. The app validates it with the same rules as scripts/validate_iconpack.py and copies it into app storage; nothing is executed.</string>
     <string name="config_icon_pack_choose">Choose folder…</string>
     <string name="config_icon_pack_reset">Use default pack</string>
-    <string name="config_icon_pack_active_default">Active: %1$s (%2$s, %3$s) — built-in default pack</string>
+    <string name="config_icon_pack_active_default">Active: %1$s (%2$s, %3$s) — built-in pack</string>
     <string name="config_icon_pack_active_custom">Active: %1$s (%2$s, %3$s) — installed icon pack</string>
-    <string name="config_icon_pack_unknown">Active: installed icon pack (pack.json could not be read)</string>
+    <string name="config_icon_pack_unknown">Active: icon pack (pack.json could not be read)</string>
+    <string name="config_icon_pack_builtin_entry">%1$s (built-in)</string>
+    <string name="config_icon_pack_installed_entry">%1$s (installed)</string>
+    <string name="config_icon_pack_none_installed">Installed icon pack: none</string>
     <string name="config_icon_pack_checking">Checking icon pack…</string>
     <string name="config_icon_pack_installed">Icon pack installed: %1$s</string>
     <string name="config_icon_pack_failed">Icon pack not installed — the previous pack is still active:</string>
@@ -139,5 +142,25 @@
     <string name="config_widget_text_size_compact">Compact</string>
     <string name="config_widget_text_size_standard">Standard</string>
     <string name="config_widget_text_size_large">Large</string>
+    <string name="config_widget_text_color_label">Text colour</string>
+    <string name="config_widget_text_color_preset">Text colour preset</string>
+    <string name="config_widget_text_color_white">White</string>
+    <string name="config_widget_text_color_black">Black</string>
+    <string name="config_widget_text_color_amber">Amber</string>
+    <string name="config_widget_text_color_green">Green</string>
+    <string name="config_widget_text_color_cyan">Cyan</string>
+    <string name="config_widget_text_color_pink">Pink</string>
+    <string name="config_widget_text_color_custom">Custom</string>
+    <string name="config_widget_text_color_hex_hint">#RRGGBB</string>
+    <string name="config_widget_text_color_apply">Apply</string>
+    <string name="config_widget_text_color_invalid">Invalid hex colour. Use #RRGGBB (for example #FFD166).</string>
+    <string name="config_widget_text_color_current">Current text colour: %1$s</string>
+    <string name="config_widget_icon_color_label">Icon colour</string>
+    <string name="config_widget_icon_color_original">Original pack colours</string>
+    <string name="config_widget_icon_color_text">Same as text</string>
+    <string name="config_widget_outline_label">Text outline</string>
+    <string name="config_widget_outline_off">Off</string>
+    <string name="config_widget_outline_shadow">Shadow</string>
+    <string name="config_widget_outline_outline">Outline</string>
 
 </resources>

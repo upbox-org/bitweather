@@ -6,7 +6,7 @@
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">Wetterdaten, Pixel-Assets und eigenständiges Widget</string>
-    <string name="main_status">0.6.1 — eigenständiges Pixel-Widget + optionaler Wetter-Provider</string>
+    <string name="main_status">0.7.0 — geprüfte Schriften, eingebaute Icon-Pakete, Widget-Farben und Konturen</string>
     <string name="main_explanation">bitweather ist eine eigenständige Wetter-App mit einem eigenständigen Pixel-Art-Uhr- und Wetter-Widget für jeden Launcher. Zusätzlich bietet sie Drittanbieter-Apps einen optionalen Provider für Vertrag v1 mit dem zwischengespeicherten Wetter-Snapshot, der Pixelraster-Platzhalterschrift und den Wettersymbolen.</string>
     <string name="main_open_config_button">Wetter-Einstellungen &amp; Debug</string>
 
@@ -59,9 +59,12 @@
     <string name="config_icon_pack_hint">Wähle einen Ordner mit pack.json sowie PNG-Symbolen in weather/ und metric/. Die App prüft ihn mit denselben Regeln wie scripts/validate_iconpack.py und kopiert ihn in den App-Speicher; es wird kein Code ausgeführt.</string>
     <string name="config_icon_pack_choose">Ordner wählen…</string>
     <string name="config_icon_pack_reset">Standardpaket verwenden</string>
-    <string name="config_icon_pack_active_default">Aktiv: %1$s (%2$s, %3$s) — eingebautes Standardpaket</string>
+    <string name="config_icon_pack_active_default">Aktiv: %1$s (%2$s, %3$s) — eingebautes Paket</string>
     <string name="config_icon_pack_active_custom">Aktiv: %1$s (%2$s, %3$s) — installiertes Icon-Paket</string>
-    <string name="config_icon_pack_unknown">Aktiv: installiertes Icon-Paket (pack.json konnte nicht gelesen werden)</string>
+    <string name="config_icon_pack_unknown">Aktiv: Icon-Paket (pack.json konnte nicht gelesen werden)</string>
+    <string name="config_icon_pack_builtin_entry">%1$s (eingebaut)</string>
+    <string name="config_icon_pack_installed_entry">%1$s (installiert)</string>
+    <string name="config_icon_pack_none_installed">Installiertes Icon-Paket: keines</string>
     <string name="config_icon_pack_checking">Icon-Paket wird geprüft…</string>
     <string name="config_icon_pack_installed">Icon-Paket installiert: %1$s</string>
     <string name="config_icon_pack_failed">Icon-Paket nicht installiert — das vorherige Paket bleibt aktiv:</string>
@@ -139,5 +142,25 @@
     <string name="config_widget_text_size_compact">Kompakt</string>
     <string name="config_widget_text_size_standard">Standard</string>
     <string name="config_widget_text_size_large">Groß</string>
+    <string name="config_widget_text_color_label">Textfarbe</string>
+    <string name="config_widget_text_color_preset">Textfarb-Vorlage</string>
+    <string name="config_widget_text_color_white">Weiß</string>
+    <string name="config_widget_text_color_black">Schwarz</string>
+    <string name="config_widget_text_color_amber">Bernstein</string>
+    <string name="config_widget_text_color_green">Grün</string>
+    <string name="config_widget_text_color_cyan">Cyan</string>
+    <string name="config_widget_text_color_pink">Pink</string>
+    <string name="config_widget_text_color_custom">Benutzerdefiniert</string>
+    <string name="config_widget_text_color_hex_hint">#RRGGBB</string>
+    <string name="config_widget_text_color_apply">Übernehmen</string>
+    <string name="config_widget_text_color_invalid">Ungültige Hex-Farbe. Format #RRGGBB verwenden (zum Beispiel #FFD166).</string>
+    <string name="config_widget_text_color_current">Aktuelle Textfarbe: %1$s</string>
+    <string name="config_widget_icon_color_label">Symbolfarbe</string>
+    <string name="config_widget_icon_color_original">Originalfarben des Pakets</string>
+    <string name="config_widget_icon_color_text">Wie Text</string>
+    <string name="config_widget_outline_label">Textkontur</string>
+    <string name="config_widget_outline_off">Aus</string>
+    <string name="config_widget_outline_shadow">Schatten</string>
+    <string name="config_widget_outline_outline">Kontur</string>
 
 </resources>

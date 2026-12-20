@@ -11,6 +11,28 @@
       "monospace": true,
       "file": "fonts/press_start_2p.ttf",
       "licenseFile": "fonts/PressStart2P-OFL.txt"
+    },
+    {
+      "id": "micro5",
+      "name": "Micro 5",
+      "license": "OFL-1.1",
+      "gridUnit": 150,
+      "upm": 1650,
+      "nativePx": 11,
+      "monospace": false,
+      "file": "fonts/micro5.ttf",
+      "licenseFile": "fonts/Micro5-OFL.txt"
+    },
+    {
+      "id": "jersey15",
+      "name": "Jersey 15",
+      "license": "OFL-1.1",
+      "gridUnit": 50,
+      "upm": 1350,
+      "nativePx": 27,
+      "monospace": false,
+      "file": "fonts/jersey15.ttf",
+      "licenseFile": "fonts/Jersey15-OFL.txt"
     }
   ]
 }

@@ -4,7 +4,10 @@ package org.upbox.weatherwidget
 
 import android.content.Context
 import android.view.View
+import android.widget.Button
+import android.widget.EditText
 import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
@@ -22,9 +25,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.upbox.weatherwidget.data.DetailMetric
+import org.upbox.weatherwidget.data.IconColorMode
 import org.upbox.weatherwidget.data.IconPackStore
+import org.upbox.weatherwidget.data.OutlineMode
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.WindUnit
+import org.upbox.weatherwidget.data.WidgetColor
 import org.upbox.weatherwidget.data.WidgetTextSize
 
 @RunWith(RobolectricTestRunner::class)
@@ -79,6 +85,62 @@ class WidgetConfigUiTest {
         activity.findViewById<RadioButton>(R.id.widget_text_size_large).performClick()
         assertEquals(WidgetTextSize.LARGE, settings.widgetTextSize)
 
+        // Text colour defaults and presets.
+        assertEquals(WidgetColor.WHITE, settings.widgetTextColor)
+        val colorPreset = activity.findViewById<Spinner>(R.id.widget_text_color_preset)
+        assertEquals(7, colorPreset.adapter.count)
+        val presetLabels = (0 until colorPreset.adapter.count).map { colorPreset.adapter.getItem(it).toString() }
+        assertEquals(
+            listOf("White", "Black", "Amber", "Green", "Cyan", "Pink", "Custom"),
+            presetLabels,
+        )
+        assertEquals(0, colorPreset.selectedItemPosition)
+        val hex = activity.findViewById<EditText>(R.id.widget_text_color_hex)
+        assertEquals("#FFFFFF", hex.text.toString())
+        assertTrue(
+            activity.findViewById<TextView>(R.id.widget_text_color_status).text.toString()
+                .contains("#FFFFFF"),
+        )
+        colorPreset.setSelection(1)
+        assertEquals(WidgetColor.BLACK, settings.widgetTextColor)
+        assertEquals("#000000", hex.text.toString())
+        colorPreset.setSelection(3)
+        assertEquals(0xFF4ADE80.toInt(), settings.widgetTextColor)
+        colorPreset.setSelection(4)
+        assertEquals(0xFF22D3EE.toInt(), settings.widgetTextColor)
+        colorPreset.setSelection(5)
+        assertEquals(0xFFF472B6.toInt(), settings.widgetTextColor)
+        colorPreset.setSelection(2)
+        assertEquals(0xFFFFD166.toInt(), settings.widgetTextColor)
+
+        // Hex entry validates and keeps the previous colour on invalid input.
+        hex.setText("#123ABC")
+        activity.findViewById<Button>(R.id.widget_text_color_apply).performClick()
+        assertEquals(0xFF123ABC.toInt(), settings.widgetTextColor)
+        assertEquals(6, colorPreset.selectedItemPosition)
+        hex.setText("not-a-colour")
+        activity.findViewById<Button>(R.id.widget_text_color_apply).performClick()
+        assertEquals(0xFF123ABC.toInt(), settings.widgetTextColor)
+        assertTrue(
+            activity.findViewById<TextView>(R.id.widget_text_color_status).text.toString()
+                .contains("Invalid hex colour"),
+        )
+
+        // Icon colour and outline controls persist.
+        assertTrue(activity.findViewById<RadioButton>(R.id.widget_icon_color_original).isChecked)
+        activity.findViewById<RadioButton>(R.id.widget_icon_color_text).performClick()
+        assertEquals(IconColorMode.TEXT, settings.widgetIconColorMode)
+        assertTrue(activity.findViewById<RadioButton>(R.id.widget_outline_shadow).isChecked)
+        activity.findViewById<RadioButton>(R.id.widget_outline_outline).performClick()
+        assertEquals(OutlineMode.OUTLINE, settings.widgetOutlineMode)
+        activity.findViewById<RadioButton>(R.id.widget_outline_off).performClick()
+        assertEquals(OutlineMode.OFF, settings.widgetOutlineMode)
+
+        val display = settings.widgetDisplaySettings()
+        assertEquals(0xFF123ABC.toInt(), display.textColor)
+        assertEquals(IconColorMode.TEXT, display.iconColorMode)
+        assertEquals(OutlineMode.OFF, display.outlineMode)
+
         controller.pause().stop().destroy()
     }
 
@@ -118,6 +180,42 @@ class WidgetConfigUiTest {
             "Groß",
             activity.findViewById<RadioButton>(R.id.widget_text_size_large).text.toString(),
         )
+        assertEquals(
+            "Textfarbe",
+            activity.findViewById<TextView>(R.id.widget_text_color_label).text.toString(),
+        )
+        val colorPreset = activity.findViewById<Spinner>(R.id.widget_text_color_preset)
+        assertEquals(
+            "Benutzerdefiniert",
+            colorPreset.adapter.getItem(6).toString(),
+        )
+        assertEquals(
+            "Originalfarben des Pakets",
+            activity.findViewById<RadioButton>(R.id.widget_icon_color_original).text.toString(),
+        )
+        assertEquals(
+            "Wie Text",
+            activity.findViewById<RadioButton>(R.id.widget_icon_color_text).text.toString(),
+        )
+        assertEquals(
+            "Aus",
+            activity.findViewById<RadioButton>(R.id.widget_outline_off).text.toString(),
+        )
+        assertEquals(
+            "Schatten",
+            activity.findViewById<RadioButton>(R.id.widget_outline_shadow).text.toString(),
+        )
+        assertEquals(
+            "Kontur",
+            activity.findViewById<RadioButton>(R.id.widget_outline_outline).text.toString(),
+        )
+        val packGroup = activity.findViewById<RadioGroup>(R.id.icon_pack_group)
+        val packLabels = (0 until packGroup.childCount)
+            .map { (packGroup.getChildAt(it) as RadioButton).text.toString() }
+        assertTrue(packLabels.any { it == "bitweather default (eingebaut)" })
+        assertTrue(packLabels.any { it == "bitweather mono (eingebaut)" })
+        assertTrue(packLabels.any { it == "bitweather dark mono (eingebaut)" })
+        assertTrue(packLabels.any { it == "Installiertes Icon-Paket: keines" })
         controller.pause().stop().destroy()
     }
 }

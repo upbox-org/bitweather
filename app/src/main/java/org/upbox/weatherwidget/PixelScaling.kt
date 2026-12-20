@@ -54,6 +54,22 @@ object PixelScaling {
         return out
     }
 
+    /**
+     * Recolours every non-transparent pixel to the RGB of [color] while keeping
+     * its original alpha channel (transparent pixels stay alpha 0, opaque stay
+     * 255). No new alpha values are introduced.
+     */
+    fun recolourOpaquePixels(pixels: IntArray, color: Int): IntArray {
+        val rgb = color and 0x00FFFFFF
+        val out = IntArray(pixels.size)
+        for (index in pixels.indices) {
+            val pixel = pixels[index]
+            val alpha = (pixel ushr 24) and 0xFF
+            out[index] = if (alpha == 0) 0 else (alpha shl 24) or rgb
+        }
+        return out
+    }
+
     /** Returns a nearest-neighbour upscaled copy of [source]; scale 1 returns [source]. */
     fun upscaleNearest(source: Bitmap, scale: Int): Bitmap {
         require(scale >= 1) { "scale must be at least 1" }

@@ -747,3 +747,65 @@ English and German system language (Standard text size, detail row on) are
 committed under `docs/screenshots/`, with per-screenshot size, language,
 visible text and clipping/mixed-language statements in
 `docs/screenshots/README.md`. Real-device verification remains manual.
+
+## 2026-12-20 - More checked fonts, built-in icon packs, widget colour/outline (0.7.0)
+
+**Checked fonts.** Micro 5 (`Micro5-Regular.ttf`, OFL 1.1, `unitsPerEm 1650`,
+grid 150, `nativePx 11`, proportional) and Jersey 15 (`Jersey15-Regular.ttf`,
+OFL 1.1, `unitsPerEm 1350`, grid 50, `nativePx 27`, proportional) from
+`github.com/google/fonts` (`ofl/micro5`, `ofl/jersey15`) were re-checked with
+the unchanged `scripts/check_font_grid.py` and `scripts/check_font_render.py`
+on 2026-12-20. Both passed grid (954/954 and 2032/2032 points) and render
+(native vs 4x nearest downsample: 0 mismatched pixels). Their OFL texts sit
+next to the TTFs and in `licenses/`; `snapshot.font.id`, `font.nativePx`,
+`font.monospace` and `/v1/font` follow the selected checked font. Press Start
+2P stays the default; no check was loosened and no new candidate failed.
+
+**Font-independent layout.** `WidgetLayoutPlanner` now takes a
+`WidgetTextMetrics` provider; the renderer supplies `AndroidTextMetrics` built
+from the same non-antialiased Paint/typeface used for drawing, so proportional
+advances, ascenders, descenders and negative left bearings (Micro 5 reaches
+-1 px left/below at nativePx 11; Jersey 15 descends 4 px at nativePx 27) are
+measured instead of assuming `length * px`. Text remains at whole multiples of
+`nativePx` and icons at integer nearest-neighbour scales. Candidate multiples
+step down (and the optional fifth detail slot hides) before anything clips.
+The sizing test covers every checked font × Compact/Standard/Large ×
+4x2/5x2/5x3 × English/German at canonical test sizes and actual launcher cell
+sizes (108 renders) with pixel scans proving alpha only 0/255 and no ink
+outside widget rows; step-down combinations are recorded in `docs/FONT.md`. Micro 5 never steps down on the canonical sizes; Jersey 15
+steps down on 4x2/5x2 and on 5x3 Large as tabulated; Press Start 2P only steps
+down on Large 4x2 (forecast 4→3 and the fifth detail slot hides).
+
+**Icon pack variants.** `scripts/gen_placeholder_icons.py` now writes three
+built-in packs from the exact same 39 shapes: colour `bitweather default`
+(`assets/iconpack`), white one-colour `bitweather mono` (`assets/iconpack-mono`)
+and outline-free dark `#0B1520` one-colour `bitweather dark mono`
+(`assets/iconpack-dark`). All pass `scripts/validate_iconpack.py` and the
+Kotlin validator; `scripts/check.sh` validates all three plus the example.
+`IconPackStore` selects built-in ids `default`/`mono`/`dark` or installed
+`custom` while keeping the installed folder on disk; legacy `default`/`custom`
+stored selections keep working and unknown ids fall back to default. Settings →
+Icon pack lists all built-in packs, the installed pack (or disabled "none") and
+Choose folder.
+
+**Widget colour and outline.** Settings persist text colour (presets white,
+black, amber, green, cyan, pink plus validated `#RRGGBB`; alpha forced 0xFF),
+icon colour (`original` or `text`, recolouring non-transparent icon pixels
+while preserving alpha), and outline (`off`, `shadow`, `outline`). Shadow and
+outline use exactly one scaled font cell (`textPx / nativePx` bitmap pixels)
+wide, hard-edged at alpha 0/255, with contrast colour chosen by relative
+luminance between black and white. Layout reserves one cell at right/bottom
+for shadow and one cell on all sides for outline, so decorations never clip.
+Default appearance remains white text, original icon colours and shadow.
+
+**Verification and screenshots.** Unit/Robolectric tests cover hex parsing and
+validation, presets, contrast choice for black/white text, alpha-preserving
+recolouring, exact one-cell outline/shadow geometry and pixels at every scale,
+zero anti-aliasing with outline on, UI persistence, built-in pack
+validation/selection and provider font switching. Eight emulator screenshots
+(three fonts × 4x2/5x2 English plus black text with outline on a light
+`#EEF2F6` wallpaper and white text with shadow on a dark `#0B1520` wallpaper)
+are committed with per-image visible texts and clipping/readability statements
+in `docs/screenshots/README.md`; all are legible and unclipped. Real-device
+verification remains manual. App version `0.7.0` (`versionCode = 8`), contract
+v1 unchanged otherwise.

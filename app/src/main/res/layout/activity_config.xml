@@ -441,6 +441,123 @@
         </RadioGroup>
 
         <TextView
+            android:id="@+id/widget_text_color_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/config_widget_text_color_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/widget_text_color_preset"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/widget_text_color_hex"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="@string/config_widget_text_color_hex_hint"
+                android:importantForAutofill="no"
+                android:inputType="textVisiblePassword|textNoSuggestions"
+                android:maxLength="7"
+                android:textColor="@color/app_text"
+                android:textColorHint="@color/app_muted" />
+
+            <Button
+                android:id="@+id/widget_text_color_apply"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:backgroundTint="@color/app_accent"
+                android:text="@string/config_widget_text_color_apply"
+                android:textColor="@color/app_background" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_text_color_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/app_muted"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/config_widget_icon_color_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/widget_icon_color_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/widget_icon_color_original"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/config_widget_icon_color_original"
+                android:textColor="@color/app_text" />
+
+            <RadioButton
+                android:id="@+id/widget_icon_color_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/config_widget_icon_color_text"
+                android:textColor="@color/app_text" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/config_widget_outline_label"
+            android:textColor="@color/app_text"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/widget_outline_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/widget_outline_off"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/config_widget_outline_off"
+                android:textColor="@color/app_text" />
+
+            <RadioButton
+                android:id="@+id/widget_outline_shadow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/config_widget_outline_shadow"
+                android:textColor="@color/app_text" />
+
+            <RadioButton
+                android:id="@+id/widget_outline_outline"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/config_widget_outline_outline"
+                android:textColor="@color/app_text" />
+        </RadioGroup>
+
+        <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
@@ -486,6 +603,13 @@
             android:textColor="@color/app_muted"
             android:textSize="12sp" />
 
+        <RadioGroup
+            android:id="@+id/icon_pack_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -498,14 +622,6 @@
                 android:layout_marginEnd="8dp"
                 android:backgroundTint="@color/app_accent"
                 android:text="@string/config_icon_pack_choose"
-                android:textColor="@color/app_background" />
-
-            <Button
-                android:id="@+id/reset_icon_pack_button"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:backgroundTint="@color/app_muted"
-                android:text="@string/config_icon_pack_reset"
                 android:textColor="@color/app_background" />
         </LinearLayout>
 

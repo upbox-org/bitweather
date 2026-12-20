@@ -212,6 +212,29 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             notifyChanged()
         }
 
+    var widgetTextColor: Int
+        get() = WidgetColor.opaque(prefs.getInt(KEY_WIDGET_TEXT_COLOR, WidgetColor.WHITE))
+        set(value) {
+            prefs.edit().putInt(KEY_WIDGET_TEXT_COLOR, WidgetColor.opaque(value)).apply()
+            notifyChanged()
+        }
+
+    var widgetIconColorMode: IconColorMode
+        get() = IconColorMode.fromKey(prefs.getString(KEY_WIDGET_ICON_COLOR, null))
+            ?: IconColorMode.ORIGINAL
+        set(value) {
+            prefs.edit().putString(KEY_WIDGET_ICON_COLOR, value.key).apply()
+            notifyChanged()
+        }
+
+    var widgetOutlineMode: OutlineMode
+        get() = OutlineMode.fromKey(prefs.getString(KEY_WIDGET_OUTLINE, null))
+            ?: OutlineMode.SHADOW
+        set(value) {
+            prefs.edit().putString(KEY_WIDGET_OUTLINE, value.key).apply()
+            notifyChanged()
+        }
+
     fun widgetDisplaySettings(): WidgetDisplaySettings = WidgetDisplaySettings.fromStored(
         detailEnabled = widgetDetailEnabled,
         slotKeys = List(WidgetDisplaySettings.SLOT_COUNT) { index ->
@@ -219,6 +242,9 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         },
         windUnitKey = prefs.getString(KEY_WIDGET_WIND_UNIT, null),
         textSizeKey = prefs.getString(KEY_WIDGET_TEXT_SIZE, null),
+        textColor = widgetTextColor,
+        iconColorKey = prefs.getString(KEY_WIDGET_ICON_COLOR, null),
+        outlineModeKey = prefs.getString(KEY_WIDGET_OUTLINE, null),
     )
 
     private fun widgetSlotKey(index: Int): String = "${KEY_WIDGET_SLOT_PREFIX}${index + 1}"
@@ -254,5 +280,8 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         private const val KEY_WIDGET_SLOT_PREFIX = "widget_slot_"
         private const val KEY_WIDGET_WIND_UNIT = "widget_wind_unit"
         private const val KEY_WIDGET_TEXT_SIZE = "widget_text_size"
+        private const val KEY_WIDGET_TEXT_COLOR = "widget_text_color"
+        private const val KEY_WIDGET_ICON_COLOR = "widget_icon_color"
+        private const val KEY_WIDGET_OUTLINE = "widget_outline"
     }
 }

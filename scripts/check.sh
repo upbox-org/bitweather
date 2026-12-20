@@ -34,7 +34,7 @@ if ! "$PYTHON_BIN" -c "import PIL" >/dev/null 2>&1; then
     exit 1
 fi
 
-for pack in app/src/main/assets/iconpack docs/examples/iconpack-example; do
+for pack in app/src/main/assets/iconpack app/src/main/assets/iconpack-mono app/src/main/assets/iconpack-dark docs/examples/iconpack-example; do
     if ! "$PYTHON_BIN" scripts/validate_iconpack.py "$pack"; then
         echo "FAIL"
         exit 1

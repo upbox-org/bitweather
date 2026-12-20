@@ -14,11 +14,14 @@ import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.DetailMetric
 import org.upbox.weatherwidget.data.FontEntry
 import org.upbox.weatherwidget.data.IconPackFormat
+import org.upbox.weatherwidget.data.IconColorMode
 import org.upbox.weatherwidget.data.IconPackStore
+import org.upbox.weatherwidget.data.OutlineMode
 import org.upbox.weatherwidget.data.PlaceDisplay
 import org.upbox.weatherwidget.data.Staleness
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherSnapshot
+import org.upbox.weatherwidget.data.WidgetColor
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
 import java.time.Instant
 import java.time.LocalDate
@@ -136,9 +139,8 @@ object WidgetStringsFactory {
 
 /** Draws the standalone widget into an exact-size, pixel-crisp ARGB_8888 bitmap. */
 object WidgetBitmapRenderer {
-    const val TEXT_COLOR = Color.WHITE
+    const val TEXT_COLOR = 0xFFFFFFFF.toInt()
     const val STALE_COLOR = 0xFFFFD166.toInt()
-    const val SHADOW_COLOR = 0xCC000000.toInt()
 
     private const val CURRENT_ICON_PLACEHOLDER = "weather/UNKNOWN_day.png"
 
@@ -230,6 +232,8 @@ object WidgetBitmapRenderer {
         }
 
         val staleText = if (state.stale) state.strings.stale else null
+        val typeface = loadTypeface(context, state.font.file)
+        val textMetrics = AndroidTextMetrics(typeface)
         val layoutInput = WidgetLayoutInput(
             widthPx = safeWidth,
             heightPx = safeHeight,
@@ -243,6 +247,8 @@ object WidgetBitmapRenderer {
             staleText = staleText,
             detailSlots = detailInputs,
             forecastColumns = forecastInputs,
+            outlineMode = state.display.outlineMode,
+            metrics = textMetrics,
         )
         val basePlan = WidgetLayoutPlanner.plan(layoutInput)
         val currentKey = if (snapshot != null) {
@@ -258,7 +264,6 @@ object WidgetBitmapRenderer {
         bitmap.eraseColor(Color.TRANSPARENT)
         val canvas = Canvas(bitmap)
 
-        val typeface = loadTypeface(context, state.font.file)
         val textPaint = Paint().apply {
             isAntiAlias = false
             isFilterBitmap = false
@@ -275,6 +280,10 @@ object WidgetBitmapRenderer {
         }
         val store = IconPackStore(context)
         val iconCache = HashMap<String, Bitmap?>()
+        val tintCache = HashMap<String, Bitmap>()
+        val textColor = WidgetColor.opaque(state.display.textColor)
+        val contrastColor = WidgetColor.contrastColor(textColor)
+        val outlineMode = state.display.outlineMode
 
         fun loadIcon(key: String?): Bitmap? {
             if (key == null) return null
@@ -295,45 +304,99 @@ object WidgetBitmapRenderer {
             return decoded
         }
 
+        fun tintIfNeeded(key: String, scaled: Bitmap): Bitmap {
+            if (state.display.iconColorMode != IconColorMode.TEXT) return scaled
+            val cacheKey = "$key@${scaled.width}x${scaled.height}@$textColor"
+            return tintCache.getOrPut(cacheKey) {
+                val pixels = IntArray(scaled.width * scaled.height)
+                scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+                val recoloured = PixelScaling.recolourOpaquePixels(pixels, textColor)
+                Bitmap.createBitmap(
+                    recoloured,
+                    scaled.width,
+                    scaled.height,
+                    Bitmap.Config.ARGB_8888,
+                )
+            }
+        }
+
         fun drawIcon(placement: WidgetIconPlacement) {
             val source = loadIcon(placement.key) ?: return
             val scaled = PixelScaling.upscaleNearest(source, placement.scale)
-            canvas.drawBitmap(scaled, placement.x.toFloat(), placement.y.toFloat(), iconPaint)
+            val key = placement.key ?: return
+            val drawn = tintIfNeeded(key, scaled)
+            canvas.drawBitmap(drawn, placement.x.toFloat(), placement.y.toFloat(), iconPaint)
         }
 
-        fun drawText(placement: WidgetTextPlacement, color: Int) {
+        fun drawText(placement: WidgetTextPlacement) {
             if (placement.text.isEmpty()) return
+            val cell = WidgetLayoutPlanner.cellPx(placement.multiple)
             textPaint.textSize = placement.textPx.toFloat()
-            textPaint.color = SHADOW_COLOR
-            canvas.drawText(
-                placement.text,
-                (placement.x + WidgetLayoutPlanner.SHADOW_PX).toFloat(),
-                (placement.baseline + WidgetLayoutPlanner.SHADOW_PX).toFloat(),
-                textPaint,
-            )
-            textPaint.color = color
-            canvas.drawText(
-                placement.text,
-                placement.x.toFloat(),
-                placement.baseline.toFloat(),
-                textPaint,
-            )
+            val originX = placement.originX
+            when (outlineMode) {
+                OutlineMode.OFF -> {
+                    textPaint.color = textColor
+                    canvas.drawText(
+                        placement.text,
+                        originX.toFloat(),
+                        placement.baseline.toFloat(),
+                        textPaint,
+                    )
+                }
+                OutlineMode.SHADOW -> {
+                    textPaint.color = contrastColor
+                    canvas.drawText(
+                        placement.text,
+                        (originX + cell).toFloat(),
+                        (placement.baseline + cell).toFloat(),
+                        textPaint,
+                    )
+                    textPaint.color = textColor
+                    canvas.drawText(
+                        placement.text,
+                        originX.toFloat(),
+                        placement.baseline.toFloat(),
+                        textPaint,
+                    )
+                }
+                OutlineMode.OUTLINE -> {
+                    textPaint.color = contrastColor
+                    for (dy in -1..1) {
+                        for (dx in -1..1) {
+                            if (dx == 0 && dy == 0) continue
+                            canvas.drawText(
+                                placement.text,
+                                (originX + dx * cell).toFloat(),
+                                (placement.baseline + dy * cell).toFloat(),
+                                textPaint,
+                            )
+                        }
+                    }
+                    textPaint.color = textColor
+                    canvas.drawText(
+                        placement.text,
+                        originX.toFloat(),
+                        placement.baseline.toFloat(),
+                        textPaint,
+                    )
+                }
+            }
         }
 
         plan.currentIcon?.let(::drawIcon)
         plan.detailSlots.forEach { slot ->
             slot.icon?.let(::drawIcon)
-            slot.text?.let { drawText(it, TEXT_COLOR) }
+            slot.text?.let(::drawText)
         }
         plan.forecastColumns.forEach { column ->
             column.icon?.let(::drawIcon)
-            drawText(column.label, TEXT_COLOR)
-            drawText(column.temperature, TEXT_COLOR)
+            drawText(column.label)
+            drawText(column.temperature)
         }
-        drawText(plan.clock, TEXT_COLOR)
-        plan.stale?.let { drawText(it, STALE_COLOR) }
-        drawText(plan.date, TEXT_COLOR)
-        drawText(plan.placeTemp, TEXT_COLOR)
+        drawText(plan.clock)
+        plan.stale?.let(::drawText)
+        drawText(plan.date)
+        drawText(plan.placeTemp)
 
         val accessibility = buildAccessibility(
             state = state,

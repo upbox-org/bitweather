@@ -28,6 +28,28 @@ Press Start 2P stays the default font.
       "monospace": true,
       "file": "fonts/press_start_2p.ttf",
       "licenseFile": "fonts/PressStart2P-OFL.txt"
+    },
+    {
+      "id": "micro5",
+      "name": "Micro 5",
+      "license": "OFL-1.1",
+      "gridUnit": 150,
+      "upm": 1650,
+      "nativePx": 11,
+      "monospace": false,
+      "file": "fonts/micro5.ttf",
+      "licenseFile": "fonts/Micro5-OFL.txt"
+    },
+    {
+      "id": "jersey15",
+      "name": "Jersey 15",
+      "license": "OFL-1.1",
+      "gridUnit": 50,
+      "upm": 1350,
+      "nativePx": 27,
+      "monospace": false,
+      "file": "fonts/jersey15.ttf",
+      "licenseFile": "fonts/Jersey15-OFL.txt"
     }
   ]
 }
@@ -36,7 +58,8 @@ Press Start 2P stays the default font.
 The `default` id must be in `fonts`. Each entry has `id`, `name`, `license`
 (an OFL or OSI SPDX id), `gridUnit`, `upm` (`unitsPerEm`), `nativePx`
 (`upm / gridUnit`), `monospace`, and the asset paths of the TTF and its OFL text
-in the same folder. The settings screen shows only this checked list.
+in the same folder. The settings screen shows only this checked list. Press
+Start 2P remains the default (`press-start-2p`).
 
 ## Current default: Press Start 2P Regular
 
@@ -57,6 +80,56 @@ in the same folder. The settings screen shows only this checked list.
   `/`, `-` (74 characters, 74 unique glyphs, 1388 outline points, all 1388 on
   grid; all 74 advance widths are multiples of 125)
 
+## Micro 5 Regular
+
+- Font file: `app/src/main/assets/fonts/micro5.ttf`
+- Licence text next to the font: `app/src/main/assets/fonts/Micro5-OFL.txt`
+  (identical copy in `licenses/Micro5-OFL.txt`)
+- Upstream: <https://github.com/google/fonts/tree/main/ofl/micro5>
+- Source file: `Micro5-Regular.ttf`
+  (<https://raw.githubusercontent.com/google/fonts/main/ofl/micro5/Micro5-Regular.ttf>)
+- SHA-256 font: `08a08c0d10129d2ecd869ff2f8914fcbf32487d3cbee3568b2a2957866dfdac8`
+- SHA-256 OFL text: `b4c75058634d557a621406c8eb5e243fe02d5ac9c49e0a4567eee8d65295fad8`
+- Licence: SIL Open Font License 1.1 (Copyright 2023 The Soft Type Project
+  Authors)
+- `unitsPerEm`: `1650`
+- Grid unit: `150` font units (954/954 outline points on grid = 100.0000%)
+- Native px size: `11` (`1650 / 150 = 11`)
+- Monospace: `false` (proportional; required advances range 300 to 900 font
+  units, all multiples of 150)
+- Required glyph set: 74/74 present, 74 unique glyphs, 0 empty, 954 points
+- `check_font_grid.py`: PASS; `check_font_render.py`: PASS at nativePx 11 and
+  4x (native 300x10 ink 648 px, 4x 1200x40 ink 10368 px, nearest downsample
+  mismatched pixels 0)
+- Font metrics: hhea ascent 1190 / descent -460 font units; glyph ink extends
+  to xMin -150 and yMin -150 (1 px left/below at nativePx 11), so the layout
+  planner reserves the real left overhang and descent.
+
+## Jersey 15 Regular
+
+- Font file: `app/src/main/assets/fonts/jersey15.ttf`
+- Licence text next to the font: `app/src/main/assets/fonts/Jersey15-OFL.txt`
+  (identical copy in `licenses/Jersey15-OFL.txt`)
+- Upstream: <https://github.com/google/fonts/tree/main/ofl/jersey15>
+- Source file: `Jersey15-Regular.ttf`
+  (<https://raw.githubusercontent.com/google/fonts/main/ofl/jersey15/Jersey15-Regular.ttf>)
+- SHA-256 font: `dbe00479d62bb3b9fcf0d28f88a021ffc4bd7b01d6ad5c6f74b5fa371bb210ed`
+- SHA-256 OFL text: `436d5836064cec796c7ddde6fb4faeabdb6f2f17443a24a30d0c38b75d13f922`
+- Licence: SIL Open Font License 1.1 (Copyright 2023 The Soft Type Project
+  Authors)
+- `unitsPerEm`: `1350`
+- Grid unit: `50` font units (2032/2032 outline points on grid = 100.0000%)
+- Native px size: `27` (`1350 / 50 = 27`)
+- Monospace: `false` (proportional; required advances range 250 to 850 font
+  units, all multiples of 50)
+- Required glyph set: 74/74 present, 74 unique glyphs, 0 empty, 2032 points
+- `check_font_grid.py`: PASS; `check_font_render.py`: PASS at nativePx 27 and
+  4x (native 861x26 ink 6352 px, 4x 3444x104 ink 101632 px, nearest downsample
+  mismatched pixels 0)
+- Font metrics: hhea ascent 1050 / descent -300 font units; glyph ink reaches
+  yMin -200 (4 px below baseline at nativePx 27), so the layout planner reserves
+  the real descent and never clips descenders.
+
 ## Candidate evaluation
 
 All candidates are OFL 1.1 fonts from `github.com/google/fonts` (`main`
@@ -73,6 +146,8 @@ rather than a pixel grid.
 | Silkscreen (`Silkscreen-Regular.ttf`) | static Regular | 1000 | 1228 | 1 | 1000 | 74/74 | 1228/1228 on trivial grid, no coarse grid | **FAIL** (grid unit 1, trivial integer lattice) | **FAIL** (stops at grid check) | not included |
 | VT323 (`VT323-Regular.ttf`) | static Regular | 1000 | 6794 | 1 | 1000 | 74/74 | 6794/6794 on trivial grid, no coarse grid | **FAIL** (grid unit 1, trivial integer lattice) | **FAIL** (stops at grid check) | not included |
 | **Press Start 2P** (`PressStart2P-Regular.ttf`) | static Regular | 1000 | 1388 | **125** | **8** | 74/74 | **1388/1388 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included (default)** |
+| **Micro 5** (`Micro5-Regular.ttf`) | static Regular | 1650 | 954 | **150** | **11** | 74/74 | **954/954 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included** |
+| **Jersey 15** (`Jersey15-Regular.ttf`) | static Regular | 1350 | 2032 | **50** | **27** | 74/74 | **2032/2032 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included** |
 
 Candidate hashes checked on 2026-12-17:
 
@@ -82,6 +157,15 @@ Candidate hashes checked on 2026-12-17:
 - VT323: `cf4de751ada78ceac033dbe16a687742939995b77bc2a052ae17a4957958594d`
   (failed: grid unit 1; render check also fails because it requires the grid
   check first)
+- Micro 5: `08a08c0d10129d2ecd869ff2f8914fcbf32487d3cbee3568b2a2957866dfdac8`
+  (OFL text `b4c75058634d557a621406c8eb5e243fe02d5ac9c49e0a4567eee8d65295fad8`;
+  passed both checks, included in 0.7.0)
+- Jersey 15: `dbe00479d62bb3b9fcf0d28f88a021ffc4bd7b01d6ad5c6f74b5fa371bb210ed`
+  (OFL text `436d5836064cec796c7ddde6fb4faeabdb6f2f17443a24a30d0c38b75d13f922`;
+  passed both checks, included in 0.7.0)
+
+No new candidate failed in 0.7.0: both Micro 5 and Jersey 15 passed the grid and
+render checks and their OFL texts sit next to the fonts.
 
 `scripts/check_font_grid.py` prints `grid unit`, `native px size
 (unitsPerEm / grid)` and `PASS` only when every required glyph is present, 100%
@@ -99,8 +183,9 @@ script refuses a font that fails the grid check; Pixelify Sans was the previous
 ```
 
 with FreeType 2.13.2 (freetype-py 2.5.1), hinting off
-(`FT_LOAD_NO_HINTING`) and antialiasing off (`FT_LOAD_TARGET_MONO`), at
-`nativePx = 8` and at `4x nativePx = 32`. The 4x render is downsampled by 4
+(`FT_LOAD_NO_HINTING`) and antialiasing off (`FT_LOAD_TARGET_MONO`), at each font's native pixel size
+(8 for Press Start 2P, 11 for Micro 5, 27 for Jersey 15) and at 4x that size.
+The 4x render is downsampled by 4
 with nearest-neighbour sampling and must equal the native render pixel for
 pixel. It also writes the readable 4x sample sheet
 [`docs/font-preview.png`](font-preview.png).
@@ -123,12 +208,75 @@ pass its path explicitly and run both scripts:
 ~/tools/fonttools-venv/bin/python scripts/check_font_render.py /path/to/Candidate.ttf
 ```
 
-All three scripts print `PASS` on the committed font. `scripts/check_fonts.py`
+All three scripts print `PASS` on the committed fonts. `scripts/check_fonts.py`
 also proves `fonts.json` matches the bundled TTF files, that each licence text
 is next to its font, and that `gridUnit`, `upm`, `nativePx` and `monospace`
 match the checker output. `scripts/check.sh` runs it. The venv contains
 fontTools 4.69.1, freetype-py 2.5.1 and Pillow 13.0.0 (all OSI-licensed;
 development-time tools only, not packaged in the APK).
+
+Per-font render check results on 2026-12-20 (FreeType 2.13.2 / freetype-py
+2.5.1, hinting off, antialias off):
+
+| Font | nativePx | Native render | 4x render | Downsample mismatches | Result |
+|---|---:|---|---|---:|---|
+| Press Start 2P | 8 | PASS | PASS | 0 | PASS |
+| Micro 5 | 11 | 300x10 px, 648 ink px | 1200x40 px, 10368 ink px | 0 | PASS |
+| Jersey 15 | 27 | 861x26 px, 6352 ink px | 3444x104 px, 101632 ink px | 0 | PASS |
+
+## Widget layout with nativePx 11 and 27 (0.7.0)
+
+The widget layout planner no longer assumes a monospace 8 px font. It measures
+every string with the active font's real advances and vertical ink metrics
+(`AndroidTextMetrics`, same non-antialiased Paint settings as drawing) and
+produces integer boxes for any positive `nativePx`. All text sizes remain whole
+multiples of the active font's `nativePx`; proportional glyph advances are never
+forced to a square cell. Outline decorations reserve exactly one scaled font
+cell (`multiple = textPx / nativePx` bitmap pixels): one cell on the right and
+bottom for a drop shadow, one cell on all four sides for an outline. The planner
+steps text down by whole `nativePx` multiples when needed and hides the optional
+fifth detail slot unless all five fit; it never clips or antialiases.
+
+The extended `WidgetFontSizingTest` renders and scans every combination of the
+three checked fonts x Compact/Standard/Large x 4x2/5x2/5x3 x English/German at
+both the canonical test sizes (864x420, 1080x420, 1080x630 at 2.75 density) and
+the actual launcher cell sizes from the committed screenshots (796x492,
+1003x492, 1003x754) — 108 combinations: every bitmap has only alpha 0/255,
+every text size is a positive multiple of the font's `nativePx`, and all
+placement boxes stay inside their rows and the bitmap. Step-downs are reported
+here (role actual/preferred, detail slots visible; fixture detail strings are
+`3°`, `77%`, `SW 19`, `2%`, `1013`):
+
+| Font | Text size | Widgets | Locale | Step-downs |
+|---|---|---|---|---|
+| Press Start 2P | Large | 4x2 | en | clock 8/8, row2 5/5, detail 4/4, forecast 3/4, detail slots 4/5 |
+| Press Start 2P | Large | 4x2 | de | clock 8/8, row2 4/5, detail 4/4, forecast 3/4, detail slots 4/5 |
+| Press Start 2P | Standard | 4x2-launcher (796x492) | en, de | clock 6/6, row2 4/4, detail 3/3, forecast 3/3, detail slots 4/5 |
+| Press Start 2P | Large | 4x2-launcher (796x492) | en, de | clock 8/8, row2 4/5, detail 4/4, forecast 3/4, detail slots 4/5 |
+| Press Start 2P | Large | 5x2-launcher (1003x492), 5x3-launcher (1003x754) | en, de | clock 8/8, row2 5/5, detail 4/4, forecast 3/4, detail slots 4/5 |
+| Press Start 2P | Compact, Standard, Large | all remaining combinations not listed above | en, de | none; all preferred multiples and 5/5 detail slots fit |
+| Micro 5 | any | any | en, de | none; all preferred scales and 5/5 detail slots fit |
+| Jersey 15 | Compact | 4x2, 5x2 | en, de | clock 4/5, row2 2/3, detail 2/2, forecast 1/2, detail slots 5/5 |
+| Jersey 15 | Compact | 5x3 and all launcher sizes | en, de | none |
+| Jersey 15 | Standard | 4x2, 5x2 | en, de | clock 4/6, row2 2/4, detail 2/3, forecast 1/3, detail slots 5/5 |
+| Jersey 15 | Standard | 4x2-launcher (796x492), 5x2-launcher (1003x492) | en, de | clock 5/6, row2 3/4, detail 2/3, forecast 2/3, detail slots 5/5 |
+| Jersey 15 | Standard | 5x3-launcher (1003x754) | en, de | clock 6/6, row2 4/4, detail 3/3, forecast 3/3, detail slots 4/5 |
+| Jersey 15 | Standard | 5x3 canonical | en, de | none |
+| Jersey 15 | Large | 4x2, 5x2 | en, de | clock 4/8, row2 2/5, detail 2/4, forecast 1/4, detail slots 5/5 |
+| Jersey 15 | Large | 4x2-launcher, 5x2-launcher | en, de | clock 5/8, row2 3/5, detail 2/4, forecast 2/4, detail slots 5/5 |
+| Jersey 15 | Large | 5x3 | en, de | clock 6/8, row2 4/5, detail 3/4, forecast 3/4, detail slots 5/5 |
+| Jersey 15 | Large | 5x3-launcher (1003x754) | en, de | clock 7/8, row2 5/5, detail 3/4, forecast 3/4, detail slots 4/5 |
+
+In the emitted emulator screenshots at 4x2/5x2 the cached fixture has shorter
+detail strings (`S 3`, `12%`, `999`), so the committed Press Start 2P 4x2
+screenshot shows all five detail slots; the launcher-size test above uses the
+longer `SW 19`/`1013` items and hides the optional fifth slot rather than
+clipping. Jersey 15's 27 px native cell means its preferred scales step down on shorter
+widgets; on 5x3 its Compact and Standard text keep the full preferred sizes.
+No combination of the checked fonts, sizes, widgets and locales hides the fifth
+detail slot except Press Start 2P Large 4x2, and none clips text or introduces
+partial alpha. Emulator screenshots for each font at 4x2 and 5x2 are recorded
+in [`screenshots/README.md`](screenshots/README.md).
 
 ## Adding a checked font (maintainers only)
 

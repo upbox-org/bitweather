@@ -25,12 +25,49 @@ SDKs.
 
 ## Status
 
-`0.6.1` (versionCode `7`) aligns the documentation with the standalone widget,
-adds localized English/German accessibility descriptions for the widget root and
-every tap zone, and commits emulator screenshots at 4x2, 5x2 and 5x3 in both
-languages (Standard text size, detail row on). The contract v1
-`ContentProvider` is unchanged and remains an optional interface for
-third-party apps.
+`0.7.0` (versionCode `8`) adds two more checked pixel fonts, built-in icon pack
+variants, and widget text colour/icon colour/outline settings:
+
+- **Checked fonts (default stays Press Start 2P):** `app/src/main/assets/fonts.json`
+  now lists `press-start-2p` (`nativePx = 8`, monospace), `micro5`
+  (`nativePx = 11`, proportional) and `jersey15` (`nativePx = 27`,
+  proportional). Micro 5 and Jersey 15 passed both `scripts/check_font_grid.py`
+  and `scripts/check_font_render.py` and ship with their OFL texts next to the
+  TTFs. Provider contract v1 is unchanged: its font bytes and `snapshot.font`
+  `id`/`nativePx`/`monospace` follow the active checked font.
+- **Font-independent widget layout:** text is measured with the active font's
+  real advances and vertical ink metrics; sizes stay whole multiples of
+  `nativePx`. It handles arbitrary integer `nativePx` (11 and 27 included),
+  proportional fonts, descenders and negative left bearings. It steps down by
+  whole multiples and hides the optional fifth detail slot when needed, never
+  clips, and never antialiases.
+- **Built-in icon packs:** `scripts/gen_placeholder_icons.py` generates three
+  built-in packs from the same 39 shapes: colour default (`iconpack/`), white
+  mono (`iconpack-mono/`) and outline-free dark mono (`iconpack-dark/`), each
+  validated by `scripts/validate_iconpack.py`. **Settings → Icon pack** lists
+  the built-ins, the installed user pack and **Choose folder…**; existing
+  stored selections keep working. See [`docs/ICONS.md`](docs/ICONS.md).
+- **Widget colours and outline:** settings choose widget **Text colour**
+  (presets white, black, amber, green, cyan, pink plus validated `#RRGGBB`),
+  **Icon colour** (original or same as text by recolouring opaque pixels while
+  keeping alpha) and **Text outline** (off, shadow, outline). Shadow and
+  outline are exactly one scaled font cell (`textPx / nativePx`) wide,
+  hard-edged with alpha only 0 or 255, use an automatically chosen black/white
+  contrast colour, and reserve their width in the layout so nothing clips.
+- **Tests and evidence:** unit/Robolectric tests cover colour parsing and
+  validation, contrast choice, alpha-preserving recolouring, one-cell outline
+  and shadow geometry at every scale, zero anti-aliasing with outline on,
+  every font × Compact/Standard/Large × 4x2/5x2/5x3 × English/German, built-in
+  pack validation/selection and provider font switching. Emulator screenshots
+  per font (4x2/5x2 English) and for black text with outline on a light
+  wallpaper and white text with shadow on a dark wallpaper are committed with
+  per-image visible-text/clipping statements in
+  [`docs/screenshots/README.md`](docs/screenshots/README.md).
+
+The previous `0.6.1` (versionCode `7`) aligned docs with the standalone widget
+and added localized English/German accessibility descriptions for the widget
+root and every tap zone. The contract v1 `ContentProvider` remains unchanged
+and optional for third-party apps.
 
 `0.6.0` (versionCode `6`) added the standalone widget without changing contract
 v1 in any way:
@@ -44,8 +81,9 @@ v1 in any way:
   has five forecast columns (today + localized weekdays, 16x16 icons, high/low,
   skipping past dates).
 - **Strict pixel grid:** all text uses whole multiples of the active font's
-  `nativePx` (`Press Start 2P`, `nativePx = 8`) with antialiasing off, and
-  weather/metric icons are scaled by nearest-neighbour integer factors.
+  `nativePx` (Press Start 2P 8, Micro 5 11, Jersey 15 27) with antialiasing
+  off, and weather/metric icons are scaled by nearest-neighbour integer
+  factors.
 - **Readable text scales:** **Text size** setting (`Compact` / `Standard` /
   `Large`) in bitweather settings. Standard uses larger defaults than the old
   launcher view, especially the detail row at 3x `nativePx` (24 px) with 16 or
@@ -137,12 +175,15 @@ The previous `0.4.0` (versionCode `4`) cleanup remains:
   published by pushing to `main`; only a pushed `v*` tag builds a signed APK
   `bitweather-<version>.apk` and attaches it to a draft release.
 
-The built-in weather and metric icons are generated placeholders in the
-default icon pack under `app/src/main/assets/iconpack/` (see
-[`docs/ICONS.md`](docs/ICONS.md)); the settings screen can validate and install
-a user icon pack folder (pure PNG/JSON data) and switch back to the default
-pack. The contact sheet is
-[`docs/screenshots/icons_placeholder_preview.png`](docs/screenshots/icons_placeholder_preview.png).
+The built-in weather and metric icons are generated placeholders in three
+built-in packs under `app/src/main/assets/` (`iconpack/` colour, `iconpack-mono/`
+white mono and `iconpack-dark/` outline-free dark mono; see
+[`docs/ICONS.md`](docs/ICONS.md)); the settings screen lists those built-ins,
+any installed user pack folder (pure PNG/JSON data) and **Choose folder…**.
+Contact sheets are
+[`docs/screenshots/icons_placeholder_preview.png`](docs/screenshots/icons_placeholder_preview.png),
+[`icons_placeholder_preview_mono.png`](docs/screenshots/icons_placeholder_preview_mono.png)
+and [`icons_placeholder_preview_dark.png`](docs/screenshots/icons_placeholder_preview_dark.png).
 The validated example pack lives in `docs/examples/iconpack-example/`.
 
 ### Packs: documentation
@@ -257,7 +298,7 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Java / Kotlin bytecode target | 17 |
-| App version | 0.6.1 (versionCode 7) |
+| App version | 0.7.0 (versionCode 8) |
 
 ### Continuous integration
 
@@ -295,14 +336,20 @@ font catalog/check-script consistency tests, icon pack validator/store tests,
 geocoding fixture parsing, settings migration, the default/example pack
 validation and the doc-to-example-pack check in `scripts/check.sh`, plus widget
 tests for integer nearest-neighbour scaling, exact-size bitmap rendering with
-zero antialiasing, zero clipping at 4x2/5x2/5x3 in Compact/Standard/Large and
-English/German, widget display settings, localized plain-text content
-descriptions on the widget root and every tap zone in English and German,
-Breezy `DAILY_INDEX` mapping and tap intents, clock ticker scheduling and the
-unchanged v1 provider contract. Six emulator home-screen screenshots with real
-weather data are committed under [`docs/screenshots/`](docs/screenshots/README.md)
-(4x2, 5x2 and 5x3 in English and German, Standard text size, detail row on)
-with per-screenshot visible-text and clipping/mixed-language statements.
+zero antialiasing, zero clipping at 4x2/5x2/5x3 for every checked font (Press
+Start 2P, Micro 5, Jersey 15) × Compact/Standard/Large × English/German, colour
+parsing/validation, contrast choice, alpha-preserving icon recolouring,
+one-cell outline/shadow geometry at every scale, zero clipping with outline on,
+built-in icon pack validation/selection, widget display settings, localized
+plain-text content descriptions on the widget root and every tap zone in
+English and German, provider font switching, Breezy `DAILY_INDEX` mapping and
+tap intents, clock ticker scheduling and the unchanged v1 provider contract.
+Fourteen emulator home-screen screenshots with real weather data are committed
+under [`docs/screenshots/`](docs/screenshots/README.md): the 0.6.1 set (4x2,
+5x2 and 5x3 in English and German), per-font 4x2/5x2 English captures for all
+three checked fonts, and black text with outline on a light wallpaper plus
+white text with shadow on a dark wallpaper, each with per-screenshot
+visible-text, readability and clipping/mixed-language statements.
 Real-device provider permission, geocoding search network calls, third-party
 client font/icon rendering and release signing with the real keystore are not
 verified on a physical device in this repository run.
@@ -317,9 +364,11 @@ app/                         Android application module
   src/main/java/...          MainActivity, ConfigActivity, WeatherIcons, standalone
                               widget provider, bitmap renderer, layout planner,
                               labels, Breezy forecast intents and clock ticker
-  src/main/assets/iconpack/  Built-in default icon pack (pack.json, 16x16 weather, 8x8 metric PNGs)
-  src/main/assets/fonts.json Fixed list of checked pixel fonts (default: press-start-2p)
-  src/main/assets/fonts/     Checked Press Start 2P TTF and OFL text next to it
+  src/main/assets/fonts.json Fixed list of checked pixel fonts (default: press-start-2p; micro5, jersey15)
+  src/main/assets/fonts/     Checked Press Start 2P, Micro 5, Jersey 15 TTFs and OFL texts
+  src/main/assets/iconpack/  Built-in colour placeholder pack (generated)
+  src/main/assets/iconpack-mono/ Built-in white mono placeholder pack (generated)
+  src/main/assets/iconpack-dark/ Built-in outline-free dark mono pack (generated)
   src/main/res/layout/       Config/debug, main and standalone widget layout
   src/main/res/xml/          AppWidget provider info (resizable 4x2 default)
   src/test/java/...          JVM + Robolectric tests (data, provider, icon packs,
@@ -336,10 +385,10 @@ docs/font-preview.png        FreeType 4x sample sheet of the placeholder pixel f
 docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup decisions
 docs/ICONS.md                Icon pack format v1, validation, placeholders and replacement guide
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
-docs/screenshots/            Placeholder icon contact sheet and six widget screenshots
-CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.6.1
+docs/screenshots/            Placeholder icon contact sheets and fourteen widget screenshots
+CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.7.0
 gradle/libs.versions.toml    Version catalog
-licenses/                    Third-party licence texts (Press Start 2P OFL, Robolectric)
+licenses/                    Third-party licence texts (Press Start 2P, Micro 5, Jersey 15 OFL, Robolectric)
 scripts/env.sh               Toolchain discovery environment
 scripts/check.sh             Lint + tests + assemble debug gate
 scripts/extract_changelog.py Release notes extraction for the release workflow
@@ -359,10 +408,12 @@ bitweather is free software licensed under the **GNU General Public License,
 version 3 or (at your option) any later version** (`GPL-3.0-or-later`). See
 [`LICENSE`](LICENSE). Source files carry SPDX licence identifiers.
 
-The bundled **Press Start 2P** placeholder font is licensed under the SIL Open
-Font License 1.1; its licence text is next to the font at
-`app/src/main/assets/fonts/PressStart2P-OFL.txt` (identical copy in
-[`licenses/PressStart2P-OFL.txt`](licenses/PressStart2P-OFL.txt)). Pixelify
+The bundled **Press Start 2P**, **Micro 5** and **Jersey 15** placeholder fonts
+are licensed under the SIL Open Font License 1.1; each licence text is next to
+the font at `app/src/main/assets/fonts/PressStart2P-OFL.txt`,
+`Micro5-OFL.txt` and `Jersey15-OFL.txt` (identical copies in
+[`licenses/`](licenses/): `PressStart2P-OFL.txt`, `Micro5-OFL.txt`,
+`Jersey15-OFL.txt`). Pixelify
 Sans (0.2.0) was removed in 0.3.0, and Silkscreen and VT323 were rejected in
 0.5.0, because they failed the pixel-grid check (grid unit 1).
 Test-only Robolectric is distributed under the MIT License (with
@@ -374,6 +425,9 @@ Apache-2.0-licensed portions); see [`licenses/README.md`](licenses/README.md).
 - **Press Start 2P** by CodeMan38 / The Press Start 2P Project Authors,
   distributed via
   [google/fonts](https://github.com/google/fonts/tree/main/ofl/pressstart2p)
-  under the SIL Open Font License 1.1. It is a placeholder until replaced by
-  the project's own pixel-grid font (see [`docs/FONT.md`](docs/FONT.md)).
+  under the SIL Open Font License 1.1. It is the default placeholder font.
+- **Micro 5** and **Jersey 15** by The Soft Type Project Authors, distributed
+  via [google/fonts](https://github.com/google/fonts) (`ofl/micro5`,
+  `ofl/jersey15`) under the SIL Open Font License 1.1. They are placeholder
+  fonts in the fixed checked list (see [`docs/FONT.md`](docs/FONT.md)).
 - Built with the Android Open Source Project SDK, Kotlin and Gradle.

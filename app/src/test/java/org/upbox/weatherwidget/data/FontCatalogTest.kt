@@ -63,6 +63,27 @@ class FontCatalogTest {
         assertEquals(8, pressStart.nativePx)
         assertTrue(pressStart.monospace)
         assertEquals(FontCatalog.DEFAULT_FONT_ID, catalog.resolve("unknown-id").id)
+
+        val micro5 = catalog.resolve("micro5")
+        assertEquals("Micro 5", micro5.name)
+        assertEquals("OFL-1.1", micro5.license)
+        assertEquals(150, micro5.gridUnit)
+        assertEquals(1650, micro5.upm)
+        assertEquals(11, micro5.nativePx)
+        assertFalse(micro5.monospace)
+
+        val jersey15 = catalog.resolve("jersey15")
+        assertEquals("Jersey 15", jersey15.name)
+        assertEquals("OFL-1.1", jersey15.license)
+        assertEquals(50, jersey15.gridUnit)
+        assertEquals(1350, jersey15.upm)
+        assertEquals(27, jersey15.nativePx)
+        assertFalse(jersey15.monospace)
+
+        assertEquals(
+            listOf("press-start-2p", "micro5", "jersey15"),
+            catalog.fonts.map { it.id },
+        )
     }
 
     @Test
