@@ -8,9 +8,12 @@ usage() {
     cat <<'EOF'
 Usage: scripts/screenshots.sh record|verify [gradle arguments]
 
-record  Render the Roborazzi screenshot tests into screenshots/roborazzi.
+record  Render the Roborazzi screenshot tests into screenshots/roborazzi and
+        refresh the small Maestro home-screen goldens from out/maestro/screens.
 verify  Render and compare all Roborazzi screenshots against the committed
-        goldens; mismatch images are written to out/screenshots. Run
+        goldens; mismatch images are written to out/screenshots. When
+        out/maestro/screens has Maestro screenshots, compare the home-screen
+        goldens in screenshots/maestro with the perceptual diff as well. Run
         scripts/check.sh or ./gradlew once first.
 EOF
 }
@@ -43,13 +46,23 @@ if ! source "$ROOT_DIR/scripts/env.sh"; then
 fi
 
 goldens="$ROOT_DIR/screenshots/roborazzi"
+maestro_goldens="$ROOT_DIR/screenshots/maestro"
+maestro_source="$ROOT_DIR/out/maestro/screens"
+maestro_list="$ROOT_DIR/scripts/maestro-goldens.txt"
 out_dir="$ROOT_DIR/out/screenshots"
 
 rm -rf -- "$out_dir"
 mkdir -p "$out_dir"
 if [[ $mode == record ]]; then
-    mkdir -p "$goldens"
+    mkdir -p "$goldens" "$maestro_goldens"
 fi
+
+MAESTRO_GOLDENS=()
+while IFS= read -r line; do
+    line=${line%%#*}
+    line=${line//[[:space:]]/}
+    [[ -n $line ]] && MAESTRO_GOLDENS+=("$line")
+done <"$maestro_list"
 
 props=(
     "-PbitweatherScreenshotMode=$mode"
@@ -66,7 +79,22 @@ cd "$ROOT_DIR"
     "${props[@]}" "$@"
 
 if [[ $mode == record ]]; then
-    echo "PASS: recorded Roborazzi screenshots"
+    echo "==> Maestro home-screen goldens (record)"
+    python3 "$ROOT_DIR/scripts/screenshots_diff.py" record \
+        --goldens "$maestro_goldens" \
+        --source "$maestro_source" \
+        "${MAESTRO_GOLDENS[@]}"
+    echo "PASS: recorded Roborazzi and Maestro screenshots"
 else
+    if [[ -d $maestro_source ]]; then
+        echo "==> Maestro home-screen golden comparison (verify)"
+        python3 "$ROOT_DIR/scripts/screenshots_diff.py" verify \
+            --goldens "$maestro_goldens" \
+            --source "$maestro_source" \
+            --out "$out_dir" \
+            "${MAESTRO_GOLDENS[@]}"
+    else
+        echo "SKIP: Maestro home-screen golden comparison (out/maestro/screens is absent)"
+    fi
     echo "PASS: screenshot verification"
 fi

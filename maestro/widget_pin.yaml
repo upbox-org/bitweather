@@ -1,0 +1,7 @@
+appId: org.upbox.weatherwidget
+---
+- runFlow: _pin_widget.yaml
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/tap_clock_d"
+- assertVisible: "Weather widget\\. Time .*\\. Date .*\\. Berlin, 8 degrees, partly cloudy\\..*"
+- takeScreenshot: widget_pin_home

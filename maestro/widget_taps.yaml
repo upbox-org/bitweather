@@ -1,0 +1,51 @@
+appId: org.upbox.weatherwidget
+---
+- runFlow: _pin_widget.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/tap_clock_d"
+    waitToSettleTimeoutMs: 1000
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_taps_clock"
+      EXPECT: "com.android.deskclock/.DeskClock"
+- takeScreenshot: widget_taps_clock
+- pressKey: HOME
+- runFlow: _ensure_widget_page.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/tap_date_d"
+    waitToSettleTimeoutMs: 1000
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_taps_date"
+      EXPECT: "com.android.calendar/.AllInOneActivity"
+- takeScreenshot: widget_taps_date
+- pressKey: HOME
+- runFlow: _ensure_widget_page.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/tap_weather_place_d"
+    waitToSettleTimeoutMs: 1000
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_taps_place"
+      EXPECT: "org.upbox.weatherwidget/.ConfigActivity"
+- takeScreenshot: widget_taps_place
+- pressKey: HOME
+- runFlow: _ensure_widget_page.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/tap_forecast_d0"
+    waitToSettleTimeoutMs: 1000
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_taps_forecast"
+      EXPECT: "org.breezyweather/.ui.details.DetailsActivity"
+      WAIT: "30000"
+- extendedWaitUntil:
+    visible: "Bedingungen|Heute|Vorhersage|Aktuell"
+    timeout: 120000
+- takeScreenshot: widget_taps_forecast
+- pressKey: HOME
+- runFlow: _ensure_widget_page.yaml

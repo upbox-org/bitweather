@@ -1,0 +1,29 @@
+# Home-screen Maestro screenshots compared with screenshots_diff.py.
+# One path per line, relative to screenshots/maestro and out/maestro/screens:
+# <flow>/<takeScreenshot name>.png
+widget_pin/widget_pin_home.png
+fonts_and_packs/fonts_and_packs_font_press_start_2p.png
+fonts_and_packs/fonts_and_packs_font_micro5.png
+fonts_and_packs/fonts_and_packs_font_jersey15.png
+fonts_and_packs/fonts_and_packs_pack_default.png
+fonts_and_packs/fonts_and_packs_pack_mono.png
+fonts_and_packs/fonts_and_packs_pack_dark.png
+style_settings/style_settings_preset_amber.png
+style_settings/style_settings_invalid_kept.png
+style_settings/style_settings_hex_123abc.png
+style_settings/style_settings_outline.png
+style_settings/style_settings_outline_off.png
+style_settings/style_settings_reset.png
+rows_and_formats/rows_and_formats_rows_forecast_off.png
+rows_and_formats/rows_and_formats_rows_all_off.png
+rows_and_formats/rows_and_formats_rows_all_on.png
+rows_and_formats/rows_and_formats_forecast_3.png
+rows_and_formats/rows_and_formats_forecast_4.png
+rows_and_formats/rows_and_formats_forecast_5.png
+rows_and_formats/rows_and_formats_date_numeric.png
+rows_and_formats/rows_and_formats_date_day_month.png
+rows_and_formats/rows_and_formats_time_12h.png
+rows_and_formats/rows_and_formats_time_24h.png
+rows_and_formats/rows_and_formats_pressure_inhg.png
+rows_and_formats/rows_and_formats_pressure_mmhg.png
+offline/offline_stale_home.png

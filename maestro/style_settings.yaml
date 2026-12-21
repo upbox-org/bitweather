@@ -1,0 +1,184 @@
+appId: org.upbox.weatherwidget
+---
+- runFlow: _pin_widget.yaml
+- runFlow: _open_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Black"
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Black"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Amber"
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Amber"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Green"
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Green"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Cyan"
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Cyan"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Pink"
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Pink"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "White"
+    waitToSettleTimeoutMs: 100
+- assertVisible: "White"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Amber"
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Amber"
+- runFlow: _home_widget.yaml
+- takeScreenshot: style_settings_preset_amber
+- runFlow: _resume_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_text_color_hex"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_hex"
+    waitToSettleTimeoutMs: 100
+- eraseText: 20
+- inputText: "ZZZZZZ"
+- hideKeyboard
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_apply"
+    waitToSettleTimeoutMs: 100
+- scrollUntilVisible:
+    element:
+      text: "Invalid hex colour\\. Use #RRGGBB \\(for example #FFD166\\)\\."
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible: "Invalid hex colour\\. Use #RRGGBB \\(for example #FFD166\\)\\."
+- runFlow: _home_widget.yaml
+- takeScreenshot: style_settings_invalid_kept
+- runFlow: _resume_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_text_color_hex"
+    direction: UP
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_hex"
+    waitToSettleTimeoutMs: 100
+- eraseText: 20
+- inputText: "#123ABC"
+- hideKeyboard
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_apply"
+    waitToSettleTimeoutMs: 100
+- scrollUntilVisible:
+    element:
+      text: "Current text colour: #123ABC"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible: "Current text colour: #123ABC"
+- runFlow: _home_widget.yaml
+- takeScreenshot: style_settings_hex_123abc
+- runFlow: _resume_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_outline_outline"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_outline_outline"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_outline_outline"
+    checked: true
+- runFlow: _home_widget.yaml
+- takeScreenshot: style_settings_outline
+- runFlow: _resume_settings.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_outline_off"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_outline_off"
+    checked: true
+- runFlow: _home_widget.yaml
+- takeScreenshot: style_settings_outline_off
+- runFlow: _resume_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/reset_widget_display_button"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/reset_widget_display_button"
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Reset display settings\\?"
+- tapOn:
+    id: "android:id/button2"
+    waitToSettleTimeoutMs: 100
+- assertNotVisible: "Reset display settings\\?"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/reset_widget_display_button"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/reset_widget_display_button"
+    waitToSettleTimeoutMs: 100
+- assertVisible: "Reset display settings\\?"
+- tapOn:
+    id: "android:id/button1"
+    waitToSettleTimeoutMs: 100
+- scrollUntilVisible:
+    element:
+      text: "Current text colour: #FFFFFF"
+    direction: UP
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible: "White"
+- runFlow: _home_widget.yaml
+- takeScreenshot: style_settings_reset

@@ -1,0 +1,33 @@
+appId: org.upbox.weatherwidget
+---
+- setAirplaneMode: enabled
+- runFlow: _pin_widget.yaml
+- assertVisible: ".*Weather widget\\..*"
+- assertVisible: ".*Weather data is stale.*"
+- takeScreenshot: offline_stale_home
+- runFlow: _open_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/refresh_now_button"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/refresh_now_button"
+    waitToSettleTimeoutMs: 100
+- extendedWaitUntil:
+    notVisible: "Refreshing…|Wird aktualisiert…"
+    timeout: 120000
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/updated_at"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible: ".*STALE.*3 h.*"
+- takeScreenshot: offline_refresh_failed
+- setAirplaneMode: disabled

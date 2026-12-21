@@ -55,5 +55,15 @@
             android:text="@string/main_open_config_button"
             android:textColor="@color/app_background" />
 
+        <Button
+            android:id="@+id/pin_widget_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:backgroundTint="@color/app_accent"
+            android:minHeight="48dp"
+            android:text="@string/main_pin_widget_button"
+            android:textColor="@color/app_background" />
+
     </LinearLayout>
 </ScrollView>

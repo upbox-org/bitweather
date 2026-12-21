@@ -1,0 +1,19 @@
+appId: org.upbox.weatherwidget
+---
+- launchApp
+- tapOn:
+    id: "org.upbox.weatherwidget:id/pin_widget_button"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "ADD TO HOME SCREEN|ZUM STARTBILDSCHIRM HINZUFÜGEN"
+    timeout: 120000
+- tapOn:
+    text: "ADD TO HOME SCREEN|ZUM STARTBILDSCHIRM HINZUFÜGEN"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "CREATE|ERSTELLEN|ALLOW"
+    timeout: 120000
+- tapOn:
+    text: "CREATE|ERSTELLEN|ALLOW"
+    waitToSettleTimeoutMs: 1000
+- runFlow: _home_widget.yaml
