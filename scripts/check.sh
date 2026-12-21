@@ -61,6 +61,12 @@ if ! "$FONT_PYTHON" scripts/check_fonts.py; then
     exit 1
 fi
 
+# Robot-generated screenshot goldens (widget bitmaps and settings screens).
+if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then
+    echo "FAIL"
+    exit 1
+fi
+
 set +e
 ./gradlew --no-daemon lint testDebugUnitTest assembleDebug
 status=$?

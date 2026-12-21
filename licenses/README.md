@@ -49,6 +49,14 @@ font list and rejected because they also failed the pixel-grid check (grid unit
 - Licence text: [`Robolectric-LICENSE.txt`](Robolectric-LICENSE.txt), copied
   from the upstream `LICENSE` file at tag `robolectric-4.16`.
 
+## Roborazzi (test dependency only)
+
+- Source: <https://github.com/takahirom/roborazzi>
+- Version: 1.82.0 (`testImplementation` in `app/build.gradle.kts`; not packaged
+  into the APK)
+- Licence: Apache License 2.0
+- Licence text: [`Roborazzi-LICENSE.txt`](Roborazzi-LICENSE.txt)
+
 ## Other test-only transitive dependencies
 
 Robolectric and the Android Gradle plugin resolve their own open-source test

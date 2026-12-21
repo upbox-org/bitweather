@@ -133,4 +133,46 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+}
+
+// Screenshot regression tests are driven by scripts/screenshots.sh. Gradle
+// properties select Roborazzi record/verify mode and point the tests at the
+// committed goldens and the mismatch output directory.
+val screenshotMode = providers.gradleProperty("bitweatherScreenshotMode").orNull
+val screenshotGoldens = providers.gradleProperty("bitweatherScreenshotGoldens").orNull
+val screenshotOut = providers.gradleProperty("bitweatherScreenshotOut").orNull
+val roborazziPropertyNames = listOf(
+    "roborazzi.test.record",
+    "roborazzi.test.verify",
+    "roborazzi.test.compare",
+    "roborazzi.output.dir",
+    "roborazzi.compare.output.dir",
+)
+val roborazziProperties = roborazziPropertyNames.associateWith { key ->
+    providers.gradleProperty(key).orNull
+}
+tasks.withType<Test>().configureEach {
+    if (screenshotMode == "record") {
+        systemProperty("roborazzi.test.record", "true")
+    } else if (screenshotMode == "verify") {
+        systemProperty("roborazzi.test.verify", "true")
+    }
+    if (screenshotGoldens != null) {
+        systemProperty("bitweather.screenshot.goldens", screenshotGoldens)
+    }
+    if (screenshotOut != null) {
+        systemProperty("bitweather.screenshot.out", screenshotOut)
+        systemProperty("roborazzi.compare.output.dir", screenshotOut)
+    }
+    roborazziProperties.forEach { (key, value) ->
+        if (value != null) systemProperty(key, value)
+    }
+    inputs.property("bitweatherScreenshotMode", screenshotMode ?: "none")
+    inputs.property("bitweatherScreenshotGoldens", screenshotGoldens ?: "")
+    if (screenshotMode != null) {
+        // Golden images and test outputs are not task inputs; always run the
+        // explicit record/verify invocation instead of reusing a cached pass.
+        outputs.upToDateWhen { false }
+    }
 }
