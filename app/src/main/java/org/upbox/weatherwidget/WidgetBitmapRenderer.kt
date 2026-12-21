@@ -293,6 +293,8 @@ object WidgetBitmapRenderer {
         val contrastColor = WidgetColor.contrastColor(textColor)
         val outlineMode = state.display.outlineMode
 
+        val iconDecorationCache = HashMap<String, Pair<Int, Bitmap>>()
+
         fun loadIcon(key: String?): Bitmap? {
             if (key == null) return null
             if (iconCache.containsKey(key)) return iconCache[key]
@@ -328,11 +330,65 @@ object WidgetBitmapRenderer {
             }
         }
 
+        fun decorationFor(key: String, drawn: Bitmap): Pair<Int, Bitmap> {
+            val cacheKey = "$key@${drawn.width}x${drawn.height}@$textColor@${state.display.iconColorMode}"
+            return iconDecorationCache.getOrPut(cacheKey) {
+                val pixels = IntArray(drawn.width * drawn.height)
+                drawn.getPixels(pixels, 0, drawn.width, 0, 0, drawn.width, drawn.height)
+                val opaqueColors = HashSet<Int>()
+                for (pixel in pixels) {
+                    if (((pixel ushr 24) and 0xFF) != 0) {
+                        opaqueColors.add(0xFF000000.toInt() or (pixel and 0x00FFFFFF))
+                    }
+                }
+                val contrast = WidgetColor.contrastColorFor(opaqueColors)
+                val mask = IntArray(pixels.size)
+                for (index in pixels.indices) {
+                    if (((pixels[index] ushr 24) and 0xFF) != 0) {
+                        mask[index] = contrast
+                    }
+                }
+                contrast to Bitmap.createBitmap(
+                    mask,
+                    drawn.width,
+                    drawn.height,
+                    Bitmap.Config.ARGB_8888,
+                )
+            }
+        }
+
         fun drawIcon(placement: WidgetIconPlacement) {
             val source = loadIcon(placement.key) ?: return
             val scaled = PixelScaling.upscaleNearest(source, placement.scale)
             val key = placement.key ?: return
             val drawn = tintIfNeeded(key, scaled)
+            val cell = placement.decoration
+            when {
+                placement.decorationMode == OutlineMode.OFF || cell <= 0 -> Unit
+                placement.decorationMode == OutlineMode.SHADOW -> {
+                    val mask = decorationFor(key, drawn).second
+                    canvas.drawBitmap(
+                        mask,
+                        (placement.x + cell).toFloat(),
+                        (placement.y + cell).toFloat(),
+                        iconPaint,
+                    )
+                }
+                placement.decorationMode == OutlineMode.OUTLINE -> {
+                    val mask = decorationFor(key, drawn).second
+                    for (dy in -1..1) {
+                        for (dx in -1..1) {
+                            if (dx == 0 && dy == 0) continue
+                            canvas.drawBitmap(
+                                mask,
+                                (placement.x + dx * cell).toFloat(),
+                                (placement.y + dy * cell).toFloat(),
+                                iconPaint,
+                            )
+                        }
+                    }
+                }
+            }
             canvas.drawBitmap(drawn, placement.x.toFloat(), placement.y.toFloat(), iconPaint)
         }
 

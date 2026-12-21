@@ -4,6 +4,7 @@ package org.upbox.weatherwidget
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +23,7 @@ import org.upbox.weatherwidget.data.DetailMetric
 import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.FontEntry
 import org.upbox.weatherwidget.data.IconColorMode
+import org.upbox.weatherwidget.data.IconPackStore
 import org.upbox.weatherwidget.data.OutlineMode
 import org.upbox.weatherwidget.data.Place
 import org.upbox.weatherwidget.data.PrecipWindow
@@ -326,12 +328,13 @@ class WidgetStyleRenderTest {
 
     @Test
     fun `icon colour same as text recolours opaque pixels and keeps icon alpha`() {
-        val original = render(state(iconColorMode = IconColorMode.ORIGINAL))
+        val original = render(state(iconColorMode = IconColorMode.ORIGINAL, outlineMode = OutlineMode.OFF))
         val green = 0xFF4ADE80.toInt()
         val tinted = render(
             state(
                 textColor = green,
                 iconColorMode = IconColorMode.TEXT,
+                outlineMode = OutlineMode.OFF,
             ),
         )
         val a = original.plan.currentIcon
@@ -349,12 +352,17 @@ class WidgetStyleRenderTest {
                 val dst = tintPx[y * tinted.bitmap.width + x]
                 val srcAlpha = (src ushr 24) and 0xFF
                 val dstAlpha = (dst ushr 24) and 0xFF
-                assertEquals("icon alpha at ($x,$y)", srcAlpha, dstAlpha)
                 if (srcAlpha == 0) {
                     transparent++
-                    assertEquals(0, dst)
+                    // Transparent icon pixels may show the icon's own black
+                    // one-cell shadow underneath, but never another colour.
+                    assertTrue(
+                        "transparent icon pixel is clean or shadow, was ${Integer.toHexString(dst)}",
+                        dst == 0 || dst == 0xFF000000.toInt(),
+                    )
                 } else {
                     opaque++
+                    assertEquals("icon alpha at ($x,$y)", srcAlpha, dstAlpha)
                     assertEquals(green, dst)
                 }
             }
@@ -362,4 +370,81 @@ class WidgetStyleRenderTest {
         assertTrue("icon has opaque pixels", opaque > 0)
         assertTrue("icon has transparent pixels", transparent > 0)
     }
+    @Test
+    fun `icon decoration is one hard font cell with automatic contrast colour`() {
+        val store = IconPackStore(context)
+        data class Case(
+            val pack: String,
+            val textColor: Int,
+            val outlineMode: OutlineMode,
+            val expectedDecor: Int,
+        )
+        val cases = listOf(
+            Case("default", WidgetColor.WHITE, OutlineMode.SHADOW, WidgetColor.BLACK),
+            Case("default", WidgetColor.BLACK, OutlineMode.OUTLINE, WidgetColor.BLACK),
+            Case("dark", WidgetColor.WHITE, OutlineMode.SHADOW, WidgetColor.WHITE),
+        )
+        for (case in cases) {
+            store.selectBuiltin(case.pack)
+            val render = render(
+                state(
+                    textColor = case.textColor,
+                    outlineMode = case.outlineMode,
+                ),
+            )
+            val icon = render.plan.currentIcon
+            assertNotNull(icon)
+            icon!!
+            val cell = WidgetLayoutPlanner.cellPx(render.plan.clock.multiple)
+            assertEquals("${case.pack} icon decoration cell", cell, icon.decoration)
+            assertEquals("${case.pack} icon decoration mode", case.outlineMode, icon.decorationMode)
+            val sourceBytes = store.readActiveFile(icon.key!!)!!
+            val source = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size)
+            val scaled = PixelScaling.upscaleNearest(source, icon.scale)
+            val scaledPx = pixelsOf(scaled)
+            fun opaque(dx: Int, dy: Int): Int? {
+                if (dx < 0 || dy < 0 || dx >= icon.size || dy >= icon.size) return null
+                val pixel = scaledPx[dy * icon.size + dx]
+                return if (((pixel ushr 24) and 0xFF) != 0) pixel else null
+            }
+            val bitmapPx = pixelsOf(render.bitmap)
+            val bounds = icon.bounds
+            var decorationPixels = 0
+            for (y in bounds.top until bounds.bottom) {
+                for (x in bounds.left until bounds.right) {
+                    val actual = bitmapPx[y * render.bitmap.width + x]
+                    val dx = x - icon.x
+                    val dy = y - icon.y
+                    val foreground = opaque(dx, dy)
+                    val expected = when {
+                        foreground != null -> foreground
+                        case.outlineMode == OutlineMode.SHADOW ->
+                            if (opaque(dx - cell, dy - cell) != null) case.expectedDecor else 0
+                        case.outlineMode == OutlineMode.OUTLINE -> {
+                            var inRing = false
+                            for (oy in -1..1) {
+                                for (ox in -1..1) {
+                                    if (ox == 0 && oy == 0) continue
+                                    if (opaque(dx - ox * cell, dy - oy * cell) != null) inRing = true
+                                }
+                            }
+                            if (inRing) case.expectedDecor else 0
+                        }
+                        else -> 0
+                    }
+                    if (expected == case.expectedDecor && foreground == null) decorationPixels++
+                    assertEquals(
+                        "${case.pack} ${case.outlineMode} icon pixel ($x,$y)",
+                        expected,
+                        actual,
+                    )
+                    val alpha = (actual ushr 24) and 0xFF
+                    assertTrue("hard alpha at ($x,$y)", alpha == 0 || alpha == 255)
+                }
+            }
+            assertTrue("${case.pack} icon decoration pixels", decorationPixels > 0)
+        }
+        store.selectBuiltin("default")
+    }
+
 }

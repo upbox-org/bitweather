@@ -67,6 +67,13 @@ if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then
     exit 1
 fi
 
+# Hard readability gate: text and icons must reach contrast 3.0 against the
+# background or their own outline/shadow in every committed golden.
+if ! "$PYTHON_BIN" scripts/readability_report.py; then
+    echo "FAIL"
+    exit 1
+fi
+
 set +e
 ./gradlew --no-daemon lint testDebugUnitTest assembleDebug
 status=$?

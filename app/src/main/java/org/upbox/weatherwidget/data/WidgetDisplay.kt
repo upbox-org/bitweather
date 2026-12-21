@@ -183,6 +183,24 @@ object WidgetColor {
         val contrastWithBlack = (luminance + 0.05) / 0.05
         return if (contrastWithWhite >= contrastWithBlack) WHITE else BLACK
     }
+
+    /**
+     * Picks pure white or pure black that maximises the worst-case WCAG
+     * contrast over all opaque [colors] of a multi-colour icon.
+     */
+    fun contrastColorFor(colors: Collection<Int>): Int {
+        if (colors.isEmpty()) return BLACK
+        var worstWithWhite = Double.MAX_VALUE
+        var worstWithBlack = Double.MAX_VALUE
+        for (color in colors) {
+            val luminance = relativeLuminance(color)
+            val contrastWithWhite = 1.05 / (luminance + 0.05)
+            val contrastWithBlack = (luminance + 0.05) / 0.05
+            if (contrastWithWhite < worstWithWhite) worstWithWhite = contrastWithWhite
+            if (contrastWithBlack < worstWithBlack) worstWithBlack = contrastWithBlack
+        }
+        return if (worstWithWhite >= worstWithBlack) WHITE else BLACK
+    }
 }
 
 val WIDGET_DEFAULT_SLOTS: List<DetailMetric> = listOf(

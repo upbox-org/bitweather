@@ -5,6 +5,43 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1] - 2026-12-21
+
+### Added
+
+- Hard readability gate: `scripts/readability_report.py` now exits non-zero if
+  any golden's text or icon element is below WCAG contrast 3.0, and
+  `scripts/check.sh` runs it. The contrast of an element is the better of its
+  contrast against the background and against its own outline or shadow
+  (defined in `docs/TESTING.md`). Eighteen new default-settings goldens cover
+  black, white and mid-grey (`#808080`) backgrounds for Press Start 2P,
+  Micro 5 and Jersey 15 at 4x2 and 5x3.
+- Widget icons now receive the same one-font-cell hard-edged shadow or outline
+  as text, with an automatically chosen black/white contrast colour based on
+  the icon's own colours; `icon colour = same as text` keeps working and uses
+  the tinted icon's contrast colour. Icon decoration reserves layout space and
+  is covered by pixel-exact geometry tests for default, dark and tinted packs.
+- Planner tests for every row combination at 4x2, 5x2 and 5x3 across all three
+  fonts, asserting equal gaps between visible rows and that rows do not touch
+  the bitmap edge unless the layout is full.
+- Micro 5 line-pitch test: stacked forecast label/temperature lines keep at
+  least the measured ink height plus one font cell at 4x2, 5x2 and 5x3.
+
+### Changed
+
+- Planner vertical layout: visible row blocks are tightened to their rendered
+  content and all free height is distributed as equal gaps above, between and
+  below the rows (with any integer remainder split between the outer margins).
+  Hidden rows no longer stretch proportional row boxes into uneven visual gaps;
+  when no free height remains the layout is full and rows may touch the edge.
+- Default outline mode for new installs is Shadow; users who already stored an
+  outline choice (Off, Shadow or Outline) keep it, covered by a migration test.
+- Re-recorded affected widget goldens for the new equal-gap layout and icon
+  decorations; updated `docs/screenshots/widget-black-outline-light.png`,
+  `widget-4x2-de.png`, `widget-080-forecast-row-off.png` and
+  `widget-micro5-4x2-en.png` with per-image statements that include icons.
+- App version `0.8.1` (`versionCode = 10`).
+
 ## [0.8.0] - 2026-12-20
 
 ### Added

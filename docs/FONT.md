@@ -278,6 +278,27 @@ detail slot except Press Start 2P Large 4x2, and none clips text or introduces
 partial alpha. Emulator screenshots for each font at 4x2 and 5x2 are recorded
 in [`screenshots/README.md`](screenshots/README.md).
 
+
+## Micro 5 line pitch and equal row gaps (0.8.1)
+
+The layout planner now tightens every visible row rectangle to its rendered
+content (text plus icon decoration) and distributes all remaining vertical
+height as equal gaps above, between and below the rows; any odd integer pixel
+is split between the outer margins. Rows therefore never touch the bitmap edge
+unless the layout is full, and hiding a row produces evenly spaced remaining
+rows instead of stretched proportional boxes. `WidgetRowsTest` verifies every
+row combination at 4x2, 5x2 and 5x3 across all three fonts.
+
+Micro 5's measured ink height can exceed one em cell (`ascent + descent = 34`
+at textPx 33 where `nativePx * 3 = 33`, for example), so stacked forecast
+label/temperature lines use a line pitch of at least the measured ink height
+plus one font cell (`cell = textPx / nativePx`); the same minimum applies when
+no forecast icon sits between the two text lines. `WidgetRowsTest` checks every
+row combination at 4x2, 5x2 and 5x3 plus the no-icon case. Micro 5 stays small
+and dense at 4x2 by its glyph design, but no longer has cramped line spacing:
+labels, icons and temperatures keep the minimum pitch and the row gaps are
+equal. The before/after emulator captures are in `docs/REPORT-0.8.1.md`.
+
 ## Adding a checked font (maintainers only)
 
 Dennis owns the final pixel font. Until then, the fixed list stays small and

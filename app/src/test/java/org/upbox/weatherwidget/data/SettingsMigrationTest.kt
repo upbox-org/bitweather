@@ -66,4 +66,20 @@ class SettingsMigrationTest {
         assertEquals("Berlin", settings.manualName)
         assertEquals("Germany", settings.manualCountry)
     }
+    @Test
+    fun `new installs default to shadow outline and stored outline choices are preserved`() {
+        legacyPrefs().edit().clear().commit()
+        val fresh = SharedPrefsWeatherSettings(context)
+        assertEquals(OutlineMode.SHADOW, fresh.widgetOutlineMode)
+
+        // A user who already chose Outline keeps it after the default changes.
+        fresh.widgetOutlineMode = OutlineMode.OUTLINE
+        assertEquals(OutlineMode.OUTLINE, SharedPrefsWeatherSettings(context).widgetOutlineMode)
+        fresh.widgetOutlineMode = OutlineMode.OFF
+        assertEquals(OutlineMode.OFF, SharedPrefsWeatherSettings(context).widgetOutlineMode)
+        fresh.widgetOutlineMode = OutlineMode.SHADOW
+        assertEquals(OutlineMode.SHADOW, SharedPrefsWeatherSettings(context).widgetOutlineMode)
+        legacyPrefs().edit().clear().commit()
+    }
+
 }
