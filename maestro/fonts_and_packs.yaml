@@ -1,0 +1,81 @@
+appId: org.upbox.weatherwidget
+---
+- runFlow: _pin_widget.yaml
+- runFlow: _open_settings.yaml
+- scrollUntilVisible:
+    element:
+      text: "Press Start 2P"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible: "Press Start 2P"
+- assertVisible: "Micro 5"
+- assertVisible: "Jersey 15"
+- tapOn:
+    text: "Press Start 2P"
+    waitToSettleTimeoutMs: 100
+- runFlow: _home_widget.yaml
+- takeScreenshot: fonts_and_packs_font_press_start_2p
+- runFlow: _resume_settings.yaml
+- tapOn:
+    text: "Micro 5"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    text: "Micro 5"
+    checked: true
+- runFlow: _home_widget.yaml
+- takeScreenshot: fonts_and_packs_font_micro5
+- runFlow: _resume_settings.yaml
+- tapOn:
+    text: "Jersey 15"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    text: "Jersey 15"
+    checked: true
+- takeScreenshot: fonts_and_packs_settings_font
+- runFlow: _home_widget.yaml
+- takeScreenshot: fonts_and_packs_font_jersey15
+- runFlow: _resume_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/icon_pack_status"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible: ".*Active: bitweather default.*built-in pack.*"
+- scrollUntilVisible:
+    element:
+      text: ".*bitweather dark mono.*built-in.*"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible: ".*bitweather default.*built-in.*"
+- assertVisible: ".*bitweather mono.*built-in.*"
+- assertVisible: ".*bitweather dark mono.*built-in.*"
+- tapOn:
+    text: ".*bitweather default.*built-in.*"
+    waitToSettleTimeoutMs: 100
+- assertVisible: ".*Active: bitweather default.*built-in pack.*"
+- takeScreenshot: fonts_and_packs_settings_packs
+- runFlow: _home_widget.yaml
+- takeScreenshot: fonts_and_packs_pack_default
+- runFlow: _resume_settings.yaml
+- tapOn:
+    text: ".*bitweather mono.*built-in.*"
+    waitToSettleTimeoutMs: 100
+- assertVisible: ".*Active: bitweather mono.*built-in pack.*"
+- runFlow: _home_widget.yaml
+- takeScreenshot: fonts_and_packs_pack_mono
+- runFlow: _resume_settings.yaml
+- tapOn:
+    text: ".*bitweather dark mono.*built-in.*"
+    waitToSettleTimeoutMs: 100
+- assertVisible: ".*Active: bitweather dark mono.*built-in pack.*"
+- runFlow: _home_widget.yaml
+- takeScreenshot: fonts_and_packs_pack_dark

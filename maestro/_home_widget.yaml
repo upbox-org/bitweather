@@ -1,0 +1,7 @@
+appId: org.upbox.weatherwidget
+---
+- runScript: home_widget.js
+- extendedWaitUntil:
+    visible:
+      id: "org.upbox.weatherwidget:id/widget_root"
+    timeout: 20000

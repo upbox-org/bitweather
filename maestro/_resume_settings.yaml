@@ -1,0 +1,3 @@
+appId: org.upbox.weatherwidget
+---
+- runScript: resume_config.js

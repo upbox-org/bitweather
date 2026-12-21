@@ -3,6 +3,8 @@
 package org.upbox.weatherwidget
 
 import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
@@ -20,6 +22,18 @@ class MainActivity : Activity() {
 
         findViewById<Button>(R.id.open_config_button).setOnClickListener {
             startActivity(Intent(this, ConfigActivity::class.java))
+        }
+        val pinButton = findViewById<Button>(R.id.pin_widget_button)
+        val appWidgetManager = AppWidgetManager.getInstance(this)
+        pinButton.isEnabled = appWidgetManager.isRequestPinAppWidgetSupported
+        pinButton.setOnClickListener {
+            if (appWidgetManager.isRequestPinAppWidgetSupported) {
+                appWidgetManager.requestPinAppWidget(
+                    ComponentName(this, BitweatherWidgetProvider::class.java),
+                    null,
+                    null,
+                )
+            }
         }
     }
 }

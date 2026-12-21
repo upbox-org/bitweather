@@ -1,0 +1,543 @@
+#!/usr/bin/env bash
+# Run bitweather Maestro UI flows on the upbox-nogms emulator.
+set -euo pipefail
+
+ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+OUT_DIR=${BITWEATHER_OUT_DIR:-"$ROOT_DIR/out"}
+MAESTRO_OUT="$OUT_DIR/maestro"
+MAESTRO_BIN=${MAESTRO_BIN:-"$HOME/.maestro/bin/maestro"}
+AVD_NAME=${BITWEATHER_AVD:-upbox-nogms}
+AVD_PORT=${BITWEATHER_AVD_PORT:-5556}
+SERIAL="emulator-$AVD_PORT"
+PACKAGE=org.upbox.weatherwidget
+APK="$ROOT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+GOLDENS="$ROOT_DIR/screenshots/maestro"
+GOLDENS_LIST="$ROOT_DIR/scripts/maestro-goldens.txt"
+HELPER_PORT=18765
+
+FLOWS=(
+    settings_en_de
+    fonts_and_packs
+    style_settings
+    rows_and_formats
+    widget_pin
+    widget_taps
+    offline
+)
+
+say() { printf '%s\n' "$*"; }
+pass() { printf 'PASS: %s\n' "$*"; }
+warn() { printf 'WARN: %s\n' "$*" >&2; }
+fail() {
+    printf 'FAIL: %s\n' "$*" >&2
+    exit 1
+}
+
+usage() {
+    cat <<'EOF'
+usage: scripts/ui-test.sh [flow]
+
+Runs the Maestro UI flows in maestro/ against the upbox-nogms emulator.
+It boots the AVD, installs a fresh debug APK per flow with a debug-only
+deterministic weather fixture, runs the flows, writes JUnit XML and screenshots
+to out/maestro/ and prints PASS or FAIL per flow. It keeps going after a flow
+failure and stops the emulator on exit.
+
+Flows: settings_en_de, fonts_and_packs, style_settings, rows_and_formats,
+       widget_pin, widget_taps, offline
+       (a flow name may be passed with or without .yaml; no argument runs all)
+
+Output:
+  out/maestro/junit-<flow>.xml          Maestro JUnit XML per flow
+  out/maestro/logs/<flow>.log           Maestro output per flow
+  out/maestro/screens/<flow>/*.png      normalized screenshots per flow
+  out/maestro/artifacts/<flow>/         raw Maestro artifacts
+  out/maestro/logs/widget_taps_*.dumpsys.txt  adb dumpsys evidence
+  out/screenshots/                      golden mismatch diff images
+
+Environment:
+  BITWEATHER_OUT_DIR       output directory (default: <repo>/out)
+  BITWEATHER_AVD           AVD name (default: upbox-nogms)
+  BITWEATHER_AVD_PORT      emulator port (default: 5556)
+  BITWEATHER_UI_SKIP_BUILD set to 1 to use an existing debug APK
+  MAESTRO_BIN              Maestro CLI binary (default: ~/.maestro/bin/maestro)
+
+Maestro analytics is disabled with MAESTRO_CLI_NO_ANALYTICS=1. The script is
+intentionally not part of scripts/check.sh because it takes several minutes.
+EOF
+}
+
+flow_arg=
+while (( $# > 0 )); do
+    case $1 in
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        -*)
+            fail "unknown option: $1"
+            ;;
+        *)
+            [[ -z $flow_arg ]] || fail "only one flow can be selected"
+            flow_arg=${1%.yaml}
+            flow_arg=${flow_arg##*/}
+            shift
+            ;;
+    esac
+done
+
+[[ -x $MAESTRO_BIN ]] || fail "Maestro CLI not found at $MAESTRO_BIN (install it into ~/.maestro)"
+if [[ -n $flow_arg ]]; then
+    found=0
+    for candidate in "${FLOWS[@]}"; do
+        [[ $candidate == "$flow_arg" ]] && found=1
+    done
+    (( found )) || fail "unknown flow '$flow_arg' (available: ${FLOWS[*]})"
+    FLOWS=("$flow_arg")
+fi
+for flow in "${FLOWS[@]}"; do
+    [[ -f "$ROOT_DIR/maestro/$flow.yaml" ]] || fail "missing flow file: maestro/$flow.yaml"
+done
+[[ -f $GOLDENS_LIST ]] || fail "missing golden list: scripts/maestro-goldens.txt"
+
+if ! source "$ROOT_DIR/scripts/env.sh"; then
+    fail "could not source scripts/env.sh"
+fi
+ADB="$ANDROID_HOME/platform-tools/adb"
+EMU="$ANDROID_HOME/emulator/emulator"
+[[ -x $ADB ]] || fail "adb missing: $ADB"
+[[ -x $EMU ]] || fail "emulator missing: $EMU"
+export ANDROID_HOME ANDROID_SDK_ROOT
+export PATH="$HOME/.maestro/bin:$PATH"
+export MAESTRO_CLI_NO_ANALYTICS=1
+export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
+MAESTRO_VERSION=$("$MAESTRO_BIN" --version 2>/dev/null | tail -n1 | tr -d '\r') || true
+
+needs_build=0
+if [[ ${BITWEATHER_UI_SKIP_BUILD:-0} != 1 ]]; then
+    if [[ ! -f $APK ]]; then
+        needs_build=1
+    elif [[ -n $(find \
+        "$ROOT_DIR/app/src" \
+        "$ROOT_DIR/app/build.gradle.kts" \
+        "$ROOT_DIR/build.gradle.kts" \
+        "$ROOT_DIR/settings.gradle.kts" \
+        "$ROOT_DIR/gradle/libs.versions.toml" \
+        -newer "$APK" -print -quit 2>/dev/null) ]]; then
+        needs_build=1
+    fi
+fi
+if (( needs_build )); then
+    say "==> building debug APK"
+    (cd "$ROOT_DIR" && ./gradlew --no-daemon --max-workers=2 --console=plain assembleDebug) ||
+        fail "building the debug APK failed"
+fi
+[[ -f $APK ]] || fail "debug APK not found: $APK (run scripts/check.sh or omit BITWEATHER_UI_SKIP_BUILD)"
+
+emu_pids() {
+    pgrep -f -- "qemu-system.*-avd ${AVD_NAME}( |\$)" 2>/dev/null || true
+}
+
+is_running() {
+    [[ -n $(emu_pids) ]]
+}
+
+is_booted() {
+    [[ $("$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]
+}
+
+stop_emulator() {
+    local pids deadline
+    if ! is_running; then
+        return 0
+    fi
+    if "$ADB" -s "$SERIAL" get-state >/dev/null 2>&1; then
+        "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
+    fi
+    deadline=$((SECONDS + 60))
+    while (( SECONDS < deadline )) && is_running; do
+        sleep 1
+    done
+    pids=$(emu_pids)
+    if [[ -n $pids ]]; then
+        warn "emulator did not exit, sending TERM: $pids"
+        # shellcheck disable=SC2086
+        kill -TERM $pids 2>/dev/null || true
+        sleep 5
+        pids=$(emu_pids)
+        if [[ -n $pids ]]; then
+            warn "emulator still running, sending KILL: $pids"
+            # shellcheck disable=SC2086
+            kill -KILL $pids 2>/dev/null || true
+            sleep 2
+        fi
+    fi
+    rm -f "$OUT_DIR/emulator-ui.pid"
+    find "$HOME/.android/avd/$AVD_NAME.avd" -maxdepth 1 -name '*.lock' -type d -exec rm -rf {} + 2>/dev/null || true
+    ! is_running
+}
+
+boot_emulator() {
+    local i focus home_pkg
+    mkdir -p "$OUT_DIR"
+    if ! is_running; then
+        if "$ADB" devices | grep -q "^${SERIAL}[[:space:]]"; then
+            fail "$SERIAL is occupied although no $AVD_NAME process is running (set BITWEATHER_AVD_PORT)"
+        fi
+        say "==> starting $AVD_NAME (port $AVD_PORT, headless)"
+        setsid nohup "$EMU" \
+            -avd "$AVD_NAME" \
+            -port "$AVD_PORT" \
+            -no-window -no-audio -no-boot-anim \
+            -no-snapshot-save -no-metrics \
+            -gpu swiftshader_indirect \
+            >>"$OUT_DIR/emulator-ui.log" 2>&1 &
+        printf '%s\n' "$!" >"$OUT_DIR/emulator-ui.pid"
+    else
+        say "==> using running $AVD_NAME (port $AVD_PORT)"
+    fi
+    AVD_PREPARED=1
+    if ! "$ADB" -s "$SERIAL" wait-for-device >/dev/null 2>&1; then
+        # wait-for-device can race with emulator startup; poll instead.
+        :
+    fi
+    local deadline=$((SECONDS + 300))
+    while (( SECONDS < deadline )); do
+        if [[ $("$ADB" -s "$SERIAL" get-state 2>/dev/null || true) == device ]] && is_booted; then
+            break
+        fi
+        sleep 2
+    done
+    is_booted || {
+        tail -n 30 "$OUT_DIR/emulator-ui.log" >&2 || true
+        fail "$AVD_NAME did not boot within 300s"
+    }
+    "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell svc power stayon true >/dev/null 2>&1 || true
+    # Hosted emulator runs can be CPU-starved; keep animations off and prevent
+    # system ANR dialogs from covering the UI under test.
+    "$ADB" -s "$SERIAL" shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
+    home_pkg=$("$ADB" -s "$SERIAL" shell cmd package resolve-activity --brief \
+        -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null |
+        tr -d '\r' | tail -n1 | cut -d/ -f1 || true)
+    for ((i = 0; i < 30; i++)); do
+        focus=$("$ADB" -s "$SERIAL" shell dumpsys window 2>/dev/null |
+            tr -d '\r' | grep 'mCurrentFocus=' || true)
+        if [[ -n $home_pkg && $focus == *"$home_pkg/"* ]]; then
+            break
+        fi
+        "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
+        sleep 2
+    done
+    pass "$AVD_NAME booted (${home_pkg:-unknown launcher})"
+}
+
+HELPER_PID=
+AVD_PREPARED=0
+cleanup() {
+    local rc=$?
+    trap - EXIT
+    if [[ -n ${HELPER_PID:-} ]]; then
+        kill "$HELPER_PID" >/dev/null 2>&1 || true
+        wait "$HELPER_PID" >/dev/null 2>&1 || true
+    fi
+    if [[ -x ${ADB:-} && -d ${OUT_DIR:-} ]]; then
+        if [[ -n ${SERIAL:-} && $("$ADB" -s "$SERIAL" get-state 2>/dev/null || true) == device ]]; then
+            "$ADB" -s "$SERIAL" shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+            "$ADB" -s "$SERIAL" shell settings put global airplane_mode_on 0 >/dev/null 2>&1 || true
+        fi
+    fi
+    if (( AVD_PREPARED )); then
+        stop_emulator >/dev/null 2>&1 || warn "could not stop $AVD_NAME"
+    fi
+    exit "$rc"
+}
+trap cleanup EXIT
+
+start_helper() {
+    mkdir -p "$MAESTRO_OUT/logs" "$MAESTRO_OUT/screens" "$MAESTRO_OUT/artifacts" "$OUT_DIR/screenshots"
+    python3 "$ROOT_DIR/scripts/maestro_helper.py" \
+        --port "$HELPER_PORT" \
+        --serial "$SERIAL" \
+        --adb "$ADB" \
+        --log-dir "$MAESTRO_OUT/logs" \
+        >"$MAESTRO_OUT/logs/helper.log" 2>&1 &
+    HELPER_PID=$!
+    local i ready=0
+    for ((i = 0; i < 50; i++)); do
+        if python3 - "$HELPER_PORT" <<'PY' >/dev/null 2>&1
+import sys, urllib.request
+urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/health", timeout=1).read()
+PY
+        then
+            ready=1
+            break
+        fi
+        kill -0 "$HELPER_PID" 2>/dev/null || break
+        sleep 0.2
+    done
+    if (( ! ready )); then
+        tail -n 20 "$MAESTRO_OUT/logs/helper.log" >&2 || true
+        fail "Maestro helper server did not start on port $HELPER_PORT"
+    fi
+}
+
+prepare_flow() {
+    local flow=$1 stale=false out
+    [[ $flow == offline ]] && stale=true
+    "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell settings put global airplane_mode_on 0 >/dev/null 2>&1 || true
+    if "$ADB" -s "$SERIAL" shell pm path "$PACKAGE" 2>/dev/null | grep -q '^package:'; then
+        if ! out=$("$ADB" -s "$SERIAL" uninstall "$PACKAGE" 2>&1); then
+            printf 'uninstall failed: %s\n' "$out" >&2
+            return 1
+        fi
+    fi
+    if "$ADB" -s "$SERIAL" shell pm path "$PACKAGE" 2>/dev/null | grep -q '^package:'; then
+        printf 'package still installed after uninstall\n' >&2
+        return 1
+    fi
+    if ! out=$("$ADB" -s "$SERIAL" install "$APK" 2>&1); then
+        printf '%s\n' "$out" >&2
+        return 1
+    fi
+    "$ADB" -s "$SERIAL" shell cmd locale set-app-locales "$PACKAGE" --locales en-US >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell pm revoke "$PACKAGE" org.breezyweather.READ_PROVIDER >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell pm revoke "$PACKAGE" org.breezyweather.debug.READ_PROVIDER >/dev/null 2>&1 || true
+    if [[ $flow == settings_en_de ]]; then
+        "$ADB" -s "$SERIAL" shell am force-stop com.android.settings >/dev/null 2>&1 || true
+        "$ADB" -s "$SERIAL" shell am force-stop com.android.settings.intelligence >/dev/null 2>&1 || true
+    fi
+    out=$("$ADB" -s "$SERIAL" shell am broadcast \
+        -n "$PACKAGE/.debug.FixtureReceiver" \
+        -a org.upbox.weatherwidget.debug.FIXTURE \
+        --ez stale "$stale" \
+        --include-stopped-packages 2>&1) || {
+        printf '%s\n' "$out" >&2
+        return 1
+    }
+    [[ $out == *"Broadcast completed"* ]] || {
+        printf '%s\n' "$out" >&2
+        return 1
+    }
+    return 0
+}
+
+flow_goldens() {
+    local flow=$1 line
+    while IFS= read -r line; do
+        line=${line%%#*}
+        line=${line//[[:space:]]/}
+        [[ -n $line && $line == "$flow/"* ]] && printf '%s\n' "$line"
+    done <"$GOLDENS_LIST"
+}
+
+check_different() {
+    local flow=$1 a=$2 b=$3
+    local pa="$MAESTRO_OUT/screens/$flow/$a" pb="$MAESTRO_OUT/screens/$flow/$b"
+    local out
+    if ! out=$(python3 "$ROOT_DIR/scripts/screenshots_diff.py" different --a "$pa" --b "$pb" 2>&1); then
+        POST_DETAIL="$out"
+        return 1
+    fi
+    return 0
+}
+
+post_check() {
+    local flow=$1
+    POST_DETAIL=
+    local expected=() line
+    while IFS= read -r line; do
+        expected+=("$line")
+    done < <(flow_goldens "$flow")
+    if (( ${#expected[@]} > 0 )); then
+        for line in "${expected[@]}"; do
+            if [[ ! -f "$MAESTRO_OUT/screens/$line" ]]; then
+                POST_DETAIL="missing home screenshot $line"
+                return 1
+            fi
+        done
+        if ! python3 "$ROOT_DIR/scripts/screenshots_diff.py" verify \
+            --goldens "$GOLDENS" \
+            --source "$MAESTRO_OUT/screens" \
+            --out "$OUT_DIR/screenshots" \
+            "${expected[@]}" >"$MAESTRO_OUT/logs/${flow}_goldens.log" 2>&1; then
+            POST_DETAIL=$(grep -m1 '^FAIL' "$MAESTRO_OUT/logs/${flow}_goldens.log" || true)
+            [[ -n $POST_DETAIL ]] || POST_DETAIL="Maestro golden mismatch; see ${MAESTRO_OUT#"$ROOT_DIR"/}/logs/${flow}_goldens.log"
+            return 1
+        fi
+    fi
+    case $flow in
+        settings_en_de)
+            for line in settings_en_de_main_en settings_en_de_settings_en settings_en_de_main_de settings_en_de_settings_de settings_en_de_main_restored; do
+                if [[ ! -f "$MAESTRO_OUT/screens/$flow/$line.png" ]]; then
+                    POST_DETAIL="missing screenshot $line.png"
+                    return 1
+                fi
+            done
+            ;;
+        fonts_and_packs)
+            check_different "$flow" fonts_and_packs_font_press_start_2p.png fonts_and_packs_font_micro5.png || return 1
+            check_different "$flow" fonts_and_packs_font_press_start_2p.png fonts_and_packs_font_jersey15.png || return 1
+            check_different "$flow" fonts_and_packs_pack_default.png fonts_and_packs_pack_mono.png || return 1
+            check_different "$flow" fonts_and_packs_pack_default.png fonts_and_packs_pack_dark.png || return 1
+            ;;
+        style_settings)
+            check_different "$flow" style_settings_preset_amber.png style_settings_hex_123abc.png || return 1
+            check_different "$flow" style_settings_outline.png style_settings_outline_off.png || return 1
+            ;;
+        rows_and_formats)
+            check_different "$flow" rows_and_formats_rows_all_off.png rows_and_formats_rows_all_on.png || return 1
+            check_different "$flow" rows_and_formats_forecast_3.png rows_and_formats_forecast_5.png || return 1
+            check_different "$flow" rows_and_formats_date_numeric.png rows_and_formats_date_day_month.png || return 1
+            check_different "$flow" rows_and_formats_time_12h.png rows_and_formats_time_24h.png || return 1
+            check_different "$flow" rows_and_formats_pressure_inhg.png rows_and_formats_pressure_mmhg.png || return 1
+            ;;
+        widget_taps)
+            local entry name expect log
+            for entry in \
+                "clock:com.android.deskclock/.DeskClock" \
+                "date:com.android.calendar/.AllInOneActivity" \
+                "place:org.upbox.weatherwidget/.ConfigActivity" \
+                "forecast:org.breezyweather/.ui.details.DetailsActivity"; do
+                name=${entry%%:*}
+                expect=${entry#*:}
+                log="$MAESTRO_OUT/logs/widget_taps_${name}.dumpsys.txt"
+                if [[ ! -f $log ]]; then
+                    POST_DETAIL="missing dumpsys evidence $log"
+                    return 1
+                fi
+                if ! grep -Eq "(topResumedActivity=|ResumedActivity:).*${expect//./\\.}" "$log"; then
+                    POST_DETAIL="dumpsys activity check for $name missing top resumed $expect"
+                    return 1
+                fi
+            done
+            ;;
+    esac
+    return 0
+}
+
+FAILURES=()
+run_flow() {
+    local flow=$1
+    local flow_file="$ROOT_DIR/maestro/$flow.yaml"
+    local flow_art="$MAESTRO_OUT/artifacts/$flow"
+    local junit="$MAESTRO_OUT/junit-$flow.xml"
+    local log="$MAESTRO_OUT/logs/$flow.log"
+    local screen_dir="$MAESTRO_OUT/screens/$flow"
+    rm -rf -- "$flow_art" "$screen_dir" "$junit" "$log"
+    if [[ $flow == widget_taps ]]; then
+        rm -f -- "$MAESTRO_OUT/logs/widget_taps_"*.dumpsys.txt
+    fi
+    mkdir -p "$flow_art" "$screen_dir"
+    local rc=0 detail=
+    if ! is_booted; then
+        warn "$SERIAL is disconnected or not booted; restarting $AVD_NAME"
+        stop_emulator >/dev/null 2>&1 || true
+        if ! boot_emulator; then
+            fail "$AVD_NAME could not be restarted"
+        fi
+    fi
+    say "==> preparing $flow"
+    if ! prepare_flow "$flow"; then
+        rc=1
+        detail="could not prepare debug APK/fixture"
+    else
+        say "==> running $flow"
+        local attempt
+        for attempt in $(seq 1 12); do
+            rc=0
+            "$MAESTRO_BIN" test --udid "$SERIAL" --format junit --output "$junit" \
+                --test-output-dir "$flow_art" "$flow_file" >"$log" 2>&1 || rc=$?
+            if (( rc == 0 )) || [[ -f $junit ]]; then
+                break
+            fi
+            if [[ ! -f $junit ]] && grep -Fq "Device $SERIAL was requested, but it is not connected." "$log"; then
+                warn "Maestro could not connect to $SERIAL before $flow (attempt $attempt); waiting for device"
+                local i
+                for ((i = 0; i < 30; i++)); do
+                    if [[ $("$ADB" -s "$SERIAL" get-state 2>/dev/null || true) == device ]] && is_booted; then
+                        break
+                    fi
+                    sleep 2
+                done
+                if ! is_booted; then
+                    warn "$SERIAL disconnected; restarting $AVD_NAME before retrying $flow"
+                    stop_emulator >/dev/null 2>&1 || true
+                    boot_emulator || break
+                    if ! prepare_flow "$flow"; then
+                        rc=1
+                        break
+                    fi
+                else
+                    sleep 5
+                fi
+                continue
+            fi
+            break
+        done
+    fi
+    find "$flow_art" -type f -name '*.png' -print0 2>/dev/null |
+        while IFS= read -r -d '' shot; do
+            cp -f "$shot" "$screen_dir/"
+        done
+    if (( rc != 0 )); then
+        detail=$(python3 - "$junit" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    sys.exit(0)
+for node in root.iter("failure"):
+    text = (node.text or "").strip()
+    if text:
+        print(text.splitlines()[0])
+        sys.exit(0)
+PY
+)
+        [[ -n $detail ]] || detail="Maestro exited with status $rc"
+    else
+        if ! post_check "$flow"; then
+            rc=1
+            detail=$POST_DETAIL
+        fi
+    fi
+    if (( rc == 0 )); then
+        pass "$flow"
+    else
+        printf 'FAIL: %s (%s)\n' "$flow" "$detail"
+        FAILURES+=("$flow: $detail")
+    fi
+}
+
+boot_emulator
+start_helper
+
+mkdir -p "$MAESTRO_OUT/logs" "$MAESTRO_OUT/screens" "$MAESTRO_OUT/artifacts" "$OUT_DIR/screenshots"
+say "==> Maestro: ${MAESTRO_VERSION:-unknown}"
+say "==> APK: ${APK#"$ROOT_DIR"/}"
+say "==> device: $AVD_NAME ($SERIAL)"
+say "==> output: ${MAESTRO_OUT#"$ROOT_DIR"/}"
+
+for flow in "${FLOWS[@]}"; do
+    run_flow "$flow"
+done
+
+say ""
+if (( ${#FAILURES[@]} == 0 )); then
+    pass "all ${#FLOWS[@]} flow(s) passed"
+else
+    printf 'FAIL: %d of %d flow(s) failed\n' "${#FAILURES[@]}" "${#FLOWS[@]}"
+    for item in "${FAILURES[@]}"; do
+        printf '  - %s\n' "$item"
+    done
+fi
+(( ${#FAILURES[@]} == 0 ))

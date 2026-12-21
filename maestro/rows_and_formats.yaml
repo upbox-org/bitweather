@@ -1,0 +1,195 @@
+appId: org.upbox.weatherwidget
+---
+- runFlow: _pin_widget.yaml
+- runFlow: _open_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
+    waitToSettleTimeoutMs: 100
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_rows_forecast_off
+- runFlow: _resume_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_clock_row_switch"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_clock_row_switch"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_date_row_switch"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_detail_switch"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
+    checked: false
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_rows_all_off
+- runFlow: _resume_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_clock_row_switch"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_clock_row_switch"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_date_row_switch"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_detail_switch"
+    waitToSettleTimeoutMs: 100
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
+    waitToSettleTimeoutMs: 100
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_rows_all_on
+- runFlow: _resume_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "3 days"
+    waitToSettleTimeoutMs: 100
+- assertVisible: "3 days"
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_forecast_3
+- runFlow: _resume_settings.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "4 days"
+    waitToSettleTimeoutMs: 100
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_forecast_4
+- runFlow: _resume_settings.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "5 days"
+    waitToSettleTimeoutMs: 100
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_forecast_5
+- runFlow: _resume_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Numeric"
+    waitToSettleTimeoutMs: 100
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_date_numeric
+- runFlow: _resume_settings.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Day-month only"
+    waitToSettleTimeoutMs: 100
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_date_day_month
+- runFlow: _resume_settings.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Weekday and day-month"
+    waitToSettleTimeoutMs: 100
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "12-hour"
+    waitToSettleTimeoutMs: 100
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_time_12h
+- runFlow: _resume_settings.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "24-hour"
+    waitToSettleTimeoutMs: 100
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_time_24h
+- runFlow: _resume_settings.yaml
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/widget_pressure_inhg"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_pressure_inhg"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_pressure_inhg"
+    checked: true
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_pressure_inhg
+- runFlow: _resume_settings.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_pressure_mmhg"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_pressure_mmhg"
+    checked: true
+- runFlow: _home_widget.yaml
+- takeScreenshot: rows_and_formats_pressure_mmhg
+- runFlow: _resume_settings.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_pressure_hpa"
+    waitToSettleTimeoutMs: 100

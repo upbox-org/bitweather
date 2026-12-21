@@ -1,0 +1,10 @@
+appId: org.upbox.weatherwidget
+---
+- stopApp
+- launchApp
+- tapOn:
+    id: "org.upbox.weatherwidget:id/open_config_button"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "Source mode|Quellmodus"
+    timeout: 120000

@@ -1,0 +1,105 @@
+appId: org.upbox.weatherwidget
+---
+- launchApp
+- assertVisible: "weather data, pixel assets and standalone widget"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/pin_widget_button"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/open_config_button"
+- takeScreenshot: settings_en_de_main_en
+- tapOn:
+    id: "org.upbox.weatherwidget:id/open_config_button"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "Source mode"
+    timeout: 120000
+- assertVisible: "Place, data source, display and last snapshot\\. Refresh runs every 30 min in the background\\."
+- assertVisible: "Current place \\(used when no Breezy place is known\\)"
+- assertVisible: "Berlin — State of Berlin, Germany"
+- takeScreenshot: settings_en_de_settings_en
+- launchApp:
+    appId: com.android.settings
+    stopApp: true
+- scrollUntilVisible:
+    element:
+      text: "System"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    text: "System"
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    text: "Sprache.*Region|Language.*region|Languages.*input"
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    text: "App-Sprachen|App languages"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "bitweather"
+    timeout: 120000
+- tapOn:
+    text: "bitweather"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: ".*Deutsch.*Deutschland.*"
+    timeout: 120000
+- tapOn:
+    text: ".*Deutsch.*Deutschland.*"
+    waitToSettleTimeoutMs: 1000
+- launchApp
+- extendedWaitUntil:
+    visible: "Wetterdaten, Pixel-Assets und eigenständiges Widget"
+    timeout: 120000
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/pin_widget_button"
+- takeScreenshot: settings_en_de_main_de
+- tapOn:
+    id: "org.upbox.weatherwidget:id/open_config_button"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "Quellmodus"
+    timeout: 120000
+- assertVisible: "Ort, Datenquelle, Anzeige und letzter Snapshot\\. Die Aktualisierung läuft alle 30 Minuten im Hintergrund\\."
+- takeScreenshot: settings_en_de_settings_de
+- launchApp:
+    appId: com.android.settings
+    stopApp: true
+- scrollUntilVisible:
+    element:
+      text: "System"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    text: "System"
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    text: "Sprache.*Region|Language.*region|Languages.*input"
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    text: "App-Sprachen|App languages"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "bitweather"
+    timeout: 120000
+- tapOn:
+    text: "bitweather"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: ".*English.*United States.*"
+    timeout: 120000
+- tapOn:
+    text: ".*English.*United States.*"
+    waitToSettleTimeoutMs: 1000
+- launchApp
+- extendedWaitUntil:
+    visible: "weather data, pixel assets and standalone widget"
+    timeout: 120000
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/open_config_button"
+- takeScreenshot: settings_en_de_main_restored
