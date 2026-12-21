@@ -895,3 +895,58 @@ debug APK). Emulator screenshots cover forecast row off, 3 forecast days,
 statements are in `docs/screenshots/README.md`. Real-device launcher/package
 visibility behavior for the `<queries>` app list and OEM system-default intents
 remain manual verification.
+
+## 2026-12-21 - Readability and layout fixes from screenshot review (0.8.1)
+
+**Version.** App version `0.8.1` (`versionCode = 10`); no tag or release. The
+contract v1 ContentProvider is untouched.
+
+**Icon decoration.** `WidgetBitmapRenderer` gives every widget icon the same
+hard-edged one-font-cell decoration as text: a drop shadow at +cell/+cell for
+Shadow or a one-cell eight-neighbour ring for Outline, using a contrast colour
+chosen automatically from the icon's own opaque colours (black for pale default
+packs, white for the dark mono pack; tinted "same as text" icons use their
+tinted colour). `WidgetIconPlacement` carries the decoration cell/mode and its
+bounds include the decoration; the planner reserves that footprint in row 1,
+detail slots and forecast columns. Pixel-exact tests cover default, dark and
+tinted packs and verify the asymmetric case where black text Outline uses a
+white text outline but default icons still use a black icon outline so pale
+clouds stay visible on `#EEF2F6`.
+
+**Layout planner.** Visible row blocks are tightened to their rendered content
+bounds and all free height is distributed as equal vertical gaps above, between
+and below them (integer remainder split between top/bottom margins). This
+replaces the 0.8.0 behaviour that stretched remaining row heights by role
+weights, which produced uneven visual gaps when rows were hidden; rows never
+touch the bitmap edge while free height exists. Tests iterate all 16 row
+combinations at 4x2, 5x2 and 5x3 across all three fonts and check equal gaps,
+non-overlap and edge clearance.
+
+**Micro 5 line pitch.** Forecast text lines use a pitch of at least measured
+ink height plus one font cell, including the no-icon case; tests cover 4x2,
+5x2 and 5x3. Micro 5 remains bundled and visible; at 4x2 it stays a small,
+dense pixel font by design, which is reported plainly with before/after images.
+
+**Default outline and migration.** New installs default to Shadow; Off, Shadow
+and Outline stored by existing users are preserved, verified by
+`SettingsMigrationTest`.
+
+**Readability gate.** `scripts/readability_report.py` now exits non-zero below
+WCAG contrast 3.0 and is invoked by `scripts/check.sh`. Element contrast is the
+better of contrast against the background and against the element's own
+outline or shadow (multi-colour icons take the minimum across icon colours);
+the definition is in `docs/TESTING.md`. Eighteen new default-settings goldens
+cover black, white and mid-grey (`#808080`) backgrounds for all three fonts at
+4x2 (864×420) and 5x3 (1080×630). All existing goldens pass; no image or
+threshold was excluded. Affected widget goldens were re-recorded for the new
+layout and icon decorations (settings screen goldens unchanged).
+
+**Screenshots and evidence.** Emulator captures on the `upbox-nogms` AVD
+(0.8.1 debug APK, real cached Breezy snapshot for Berlin, English/German
+widget locales) refreshed `widget-black-outline-light.png` (light `#EEF2F6`
+wallpaper), `widget-4x2-de.png` (German 4x2 on a bright/dark wallpaper),
+`widget-080-forecast-row-off.png` (5x3 dark wallpaper) and
+`widget-micro5-4x2-en.png`; before/after images and the minimum-contrast
+before/after table are committed in `docs/REPORT-0.8.1.md`, with per-image
+visible-text and icon statements in `docs/screenshots/README.md`. Real-device
+rendering remains manual.

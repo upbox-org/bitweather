@@ -267,6 +267,7 @@ class BitweatherWidgetProviderTest {
         )
         assertEquals(16, sourceBitmap.width)
         assertEquals(16, sourceBitmap.height)
+        var shadowPixels = 0
         for (dy in 0 until iconPlacement.size) {
             for (dx in 0 until iconPlacement.size) {
                 val srcX = dx / iconPlacement.scale
@@ -276,9 +277,20 @@ class BitweatherWidgetProviderTest {
                     iconPlacement.x + dx,
                     iconPlacement.y + dy,
                 )
-                assertEquals("icon pixel ($dx,$dy)", expected, actual)
+                if (((expected ushr 24) and 0xFF) != 0) {
+                    assertEquals("icon pixel ($dx,$dy)", expected, actual)
+                    if (actual == 0xFF000000.toInt()) shadowPixels++
+                } else {
+                    assertTrue(
+                        "transparent icon pixel ($dx,$dy) is clean or own shadow, was ${Integer.toHexString(actual)}",
+                        actual == 0 || actual == 0xFF000000.toInt(),
+                    )
+                    if (actual == 0xFF000000.toInt()) shadowPixels++
+                }
             }
         }
+        // The icon's one-cell hard shadow is actually drawn under the icon.
+        assertTrue("icon shadow pixels", shadowPixels > 0)
     }
 
     @Test

@@ -256,4 +256,28 @@ class WidgetScreenshotTest {
             stale = true,
         )
     }
+    @Test
+    fun defaultReadability() {
+        val readabilitySizes = sizes.filter { it.key == "4x2" || it.key == "5x3" }
+        val backgrounds = listOf(
+            "black" to ScreenshotSupport.BLACK_BACKGROUND,
+            "white" to ScreenshotSupport.WHITE_BACKGROUND,
+            "mid-grey" to ScreenshotSupport.MID_GREY_BACKGROUND,
+        )
+        for (font in fonts) {
+            for (size in readabilitySizes) {
+                for ((backgroundName, background) in backgrounds) {
+                    captureWidget(
+                        name = "readability_${font.first}_${size.key}_$backgroundName",
+                        fontId = font.first,
+                        size = size,
+                        localeTag = "en",
+                        display = WidgetDisplaySettings.defaults(),
+                        background = background,
+                    )
+                }
+            }
+        }
+    }
+
 }

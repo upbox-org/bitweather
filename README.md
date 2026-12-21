@@ -25,7 +25,34 @@ SDKs.
 
 ## Status
 
-`0.8.0` (versionCode `9`) adds more widget display settings in the settings
+`0.8.1` (versionCode `10`) fixes the readability and layout findings from the
+0.7.0/0.8.0 screenshot review and makes readability a hard test gate:
+
+- **Readable icons:** widget icons receive the same one-font-cell, hard-edged
+  shadow or outline as text, with an automatically chosen black/white contrast
+  colour based on the icon's own colours. Icon colour "same as text" keeps
+  working; icon decoration reserves layout space and is pixel-tested.
+- **Equal row gaps:** visible rows are tightened to their rendered content and
+  all free height is distributed as equal gaps above, between and below them,
+  so hidden rows no longer create uneven visual gaps and no row touches the
+  bitmap edge unless the layout is full. Tests cover every row combination at
+  4x2, 5x2 and 5x3 across all three fonts.
+- **Default outline:** new installs default to Shadow; stored Off/Shadow/Outline
+  choices keep working (migration test).
+- **Micro 5 line pitch:** stacked forecast lines keep at least the measured ink
+  height plus one font cell at 4x2, 5x2 and 5x3; the small pixel font remains
+  bundled and visible.
+- **Readability gate:** `scripts/readability_report.py` now fails below WCAG
+  contrast 3.0, where an element's contrast is the better of its contrast
+  against the background and against its own outline or shadow (definition in
+  [`docs/TESTING.md`](docs/TESTING.md)). The gate includes 18 default-settings
+  goldens over black, white and mid-grey backgrounds for Press Start 2P,
+  Micro 5 and Jersey 15 at 4x2 and 5x3, plus all existing goldens. Re-recorded
+  affected goldens and refreshed the committed screenshots for findings a, b
+  and c (and d); before/after images and contrast values are in
+  [`docs/REPORT-0.8.1.md`](docs/REPORT-0.8.1.md).
+
+The previous `0.8.0` (versionCode `9`) adds more widget display settings in the settings
 screen (English and German) with defaults equal to the 0.7.0 look:
 
 - **Rows:** switches for the clock row, date/place row, detail row and
@@ -328,7 +355,7 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Java / Kotlin bytecode target | 17 |
-| App version | 0.8.0 (versionCode 9) |
+| App version | 0.8.1 (versionCode 10) |
 
 ### Continuous integration
 
@@ -363,17 +390,20 @@ The committed test evidence consists of Robolectric provider tests (permission,
 snapshot schema/units/place fallback, font snapshot keys and active font URI,
 8-day forecast pass-through, icon URIs including metric icons, notifications),
 font catalog/check-script consistency tests, icon pack validator/store tests,
-geocoding fixture parsing, settings migration (0.7.0 choices kept, new 0.8.0
-defaults), the default/example pack validation and the doc-to-example-pack
+geocoding fixture parsing, settings migration (0.7.0/0.8.0 choices kept, new defaults,
+default Shadow outline preserved), the default/example pack validation and the doc-to-example-pack
 check in `scripts/check.sh`, plus widget tests for integer nearest-neighbour
 scaling, exact-size bitmap rendering with zero antialiasing, zero clipping at
 4x2/5x2/5x3 for every checked font (Press Start 2P, Micro 5, Jersey 15) ×
 Compact/Standard/Large × English/German, every row switch combination at 4x2,
-5x2 and 5x3 with Press Start 2P and Micro 5, 3/4/5 forecast days, English and
+5x2 and 5x3 with Press Start 2P, Micro 5 and Jersey 15 (equal visible row gaps
+and no edge contact unless full), Micro 5 line-pitch checks, 3/4/5 forecast days, English and
 German date/time formats (including 12 h/24 h), pressure conversion, tap-target
 selection and uninstall fallback, reset confirmation restoring defaults,
 colour parsing/validation, contrast choice, alpha-preserving icon recolouring,
-one-cell outline/shadow geometry at every scale, zero clipping with outline on,
+one-cell text and icon outline/shadow geometry at every scale, automatic icon
+contrast colour, zero clipping with outline on, hard readability gate at
+contrast 3.0 including the black/white/mid-grey default matrix,
 built-in icon pack validation/selection, widget display settings, localized
 plain-text content descriptions on the widget root and every tap zone in
 English and German, provider font switching, Breezy `DAILY_INDEX` mapping and
@@ -421,8 +451,9 @@ docs/font-preview.png        FreeType 4x sample sheet of the placeholder pixel f
 docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup decisions
 docs/ICONS.md                Icon pack format v1, validation, placeholders and replacement guide
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
-docs/screenshots/            Placeholder icon contact sheets and fourteen widget screenshots
-CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.8.0
+docs/screenshots/            Placeholder icon contact sheets and emulator widget screenshots
+docs/REPORT-0.8.1.md         0.8.1 before/after images, contrast table and verification
+CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.8.1
 gradle/libs.versions.toml    Version catalog
 licenses/                    Third-party licence texts (Press Start 2P, Micro 5, Jersey 15 OFL, Robolectric)
 scripts/env.sh               Toolchain discovery environment

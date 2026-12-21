@@ -22,6 +22,8 @@ internal object ScreenshotSupport {
     const val DARK_BACKGROUND = 0xFF0B1520.toInt()
     const val LIGHT_BACKGROUND = 0xFFEEF2F6.toInt()
     const val MID_GREY_BACKGROUND = 0xFF808080.toInt()
+    const val BLACK_BACKGROUND = 0xFF000000.toInt()
+    const val WHITE_BACKGROUND = 0xFFFFFFFF.toInt()
 
     /** Fixed clock: 2026-12-20 21:02 in Europe/Berlin. */
     val FIXED_NOW_MILLIS: Long =

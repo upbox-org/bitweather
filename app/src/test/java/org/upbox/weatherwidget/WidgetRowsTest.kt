@@ -4,6 +4,7 @@ package org.upbox.weatherwidget
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -25,6 +26,7 @@ import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
+import org.upbox.weatherwidget.data.WidgetTextSize
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -83,7 +85,6 @@ class WidgetRowsTest {
         forecastRow: Boolean,
     ) {
         val whole = RectI(0, 0, plan.widthPx, plan.heightPx)
-        val allRowsOn = clockRow && dateRow && detailRow && forecastRow
         assertEquals("$label clock row flag", clockRow, plan.clockRowVisible)
         assertEquals("$label date row flag", dateRow, plan.dateRowVisible)
         assertEquals("$label detail row flag", detailRow, plan.detailRow != null)
@@ -188,19 +189,34 @@ class WidgetRowsTest {
         }
 
         val visibleRows = buildList {
-            if (clockRow && plan.row1.height > 0) add(plan.row1)
+            if ((clockRow && plan.row1.height > 0) || plan.brand != null) add(plan.row1)
             if (dateRow) add(plan.row2)
             plan.detailRow?.let(::add)
             if (forecastRow) add(plan.forecastRow)
         }
-        if (!allRowsOn) {
-            visibleRows.forEach { row ->
-                assertEquals(
-                    "$label row height ${row.height} is whole nativePx $fontNativePx",
-                    0,
-                    row.height % fontNativePx,
-                )
+        for (index in 0 until visibleRows.size - 1) {
+            assertTrue(
+                "$label rows are ordered and non-overlapping",
+                visibleRows[index].bottom <= visibleRows[index + 1].top,
+            )
+        }
+        if (visibleRows.size > 1) {
+            val gaps = visibleRows.zipWithNext { upper, lower -> lower.top - upper.bottom }
+            val expectedGap = gaps.first()
+            gaps.forEachIndexed { index, gap ->
+                assertEquals("$label equal visible row gap $index", expectedGap, gap)
             }
+        }
+        val visibleHeight = visibleRows.sumOf { it.height }
+        if (plan.heightPx - visibleHeight > 0) {
+            assertTrue(
+                "$label first row does not touch top edge",
+                visibleRows.first().top > 0,
+            )
+            assertTrue(
+                "$label last row does not touch bottom edge",
+                visibleRows.last().bottom < plan.heightPx,
+            )
         }
 
         plan.allTextPlacements.forEach { text ->
@@ -270,11 +286,12 @@ class WidgetRowsTest {
     }
 
     @Test
-    fun `planner output and pixels are crisp for every row combination at 4x2 5x2 and 5x3 with two fonts`() {
+    fun `planner output and pixels are crisp for every row combination at 4x2 5x2 and 5x3 with three fonts`() {
         val fonts = FontCatalog.load(context).fonts.associateBy { it.id }
         val selectedFonts = listOf(
             fonts.getValue("press-start-2p"),
             fonts.getValue("micro5"),
+            fonts.getValue("jersey15"),
         )
         val englishLocale = Locale.US
         for (font in selectedFonts) {
@@ -399,4 +416,85 @@ class WidgetRowsTest {
             assertCrispBitmap(render.bitmap, render.plan, "forecast $days days")
         }
     }
+    @Test
+    fun `micro5 line pitch is at least ink height plus one font cell at 4x2 5x2 and 5x3`() {
+        val font = FontCatalog.load(context).resolve("micro5")
+        val metrics = AndroidTextMetrics(Typeface.createFromAsset(context.assets, font.file))
+        val strings = WidgetStringsFactory.fromContext(context)
+
+        fun assertPitch(plan: WidgetLayoutPlan, label: String) {
+            for (column in plan.forecastColumns) {
+                val upper = column.label
+                val lower = column.temperature
+                if (upper.text.isEmpty() || lower.text.isEmpty()) continue
+                val inkHeight = metrics.measure(upper.text, upper.textPx).let { it.ascent + it.descent }
+                val cell = WidgetLayoutPlanner.cellPx(upper.multiple)
+                val pitch = lower.baseline - upper.baseline
+                assertTrue(
+                    "$label column ${column.column} pitch $pitch >= ink $inkHeight + cell $cell",
+                    pitch >= inkHeight + cell,
+                )
+            }
+        }
+
+        for ((sizeName, size) in canonicalSizes) {
+            for (mask in 1 until 16) {
+                if (mask and 8 == 0) continue
+                val display = WidgetDisplaySettings(
+                    detailEnabled = mask and 4 != 0,
+                    clockRowEnabled = mask and 1 != 0,
+                    dateRowEnabled = mask and 2 != 0,
+                    forecastRowEnabled = true,
+                )
+                val state = WidgetRenderState(
+                    snapshot = snapshot(),
+                    nowMillis = now,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
+                    display = display,
+                    font = font,
+                    strings = strings,
+                    locale = Locale.US,
+                    zoneId = ZoneId.of("Europe/Berlin"),
+                    is24Hour = true,
+                    stale = false,
+                )
+                val render = WidgetBitmapRenderer.render(
+                    context,
+                    state,
+                    size.first,
+                    size.second,
+                    2.75f,
+                )
+                assertPitch(render.plan, "micro5 $sizeName mask=$mask")
+            }
+
+            // Without an icon between the two lines the layout still keeps the
+            // same minimum pitch instead of collapsing them together.
+            val planNoIcons = WidgetLayoutPlanner.plan(
+                WidgetLayoutInput(
+                    widthPx = size.first,
+                    heightPx = size.second,
+                    density = 2.75f,
+                    nativePx = font.nativePx,
+                    textSize = WidgetTextSize.STANDARD,
+                    detailEnabled = true,
+                    clockText = "11:05",
+                    dateText = "Thu, Dec 17",
+                    placeTempText = "Berlin 4°",
+                    staleText = null,
+                    detailSlots = emptyList(),
+                    forecastColumns = listOf(
+                        WidgetForecastColumnInput("Today", "4°/-2°", null),
+                        WidgetForecastColumnInput("Fri", "3°/0°", null),
+                        WidgetForecastColumnInput("Sat", "1°/-3°", null),
+                        WidgetForecastColumnInput("Sun", "2°/-2°", null),
+                        WidgetForecastColumnInput("Mon", "2°/-2°", null),
+                    ),
+                    metrics = metrics,
+                ),
+            )
+            assertPitch(planNoIcons, "micro5 $sizeName no icons")
+        }
+    }
+
 }

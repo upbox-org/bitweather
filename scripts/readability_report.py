@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Informational WCAG contrast report for the committed screenshot goldens.
+"""Hard WCAG contrast gate for the committed screenshot goldens.
 
 For every golden PNG in screenshots/roborazzi this prints the minimum WCAG
-contrast ratio of text pixels and of icon pixels against the image background.
-It reads the committed PNGs with the Python standard library only and never
-fails the build; it is a readability signal, not a regression gate.
+contrast ratio of text and icon elements. The contrast of an element is the
+better of its contrast against the image background and its contrast against
+its own outline or shadow (when the style has one). Any value below 3.0 fails
+the gate with exit status 1.
+
+It reads the committed PNGs with the Python standard library only.
 
 Usage:
   python3 scripts/readability_report.py [--goldens DIR]
@@ -31,6 +34,11 @@ WHITE = 0xFFFFFF
 BLACK = 0x000000
 DARK_PACK_COLOR = 0x0B1520
 MONO_PACK_COLOR = 0xFFFFFF
+MIN_CONTRAST = 3.0
+
+
+class MissingDecorationError(Exception):
+    """Expected outline/shadow pixels are absent from a golden."""
 
 
 def _paeth(a: int, b: int, c: int) -> int:
@@ -155,7 +163,6 @@ def image_colors(width: int, height: int, rgb: bytes) -> tuple[int, set[int]]:
     """Return the corner background color and the set of all pixel colors."""
     background = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2]
     colors: set[int] = set()
-    # View the packed RGB bytes as 24-bit triples; step through slices.
     stride = width * 3
     for y in range(height):
         row = rgb[y * stride:(y + 1) * stride]
@@ -164,57 +171,119 @@ def image_colors(width: int, height: int, rgb: bytes) -> tuple[int, set[int]]:
     return background, colors
 
 
+def contrast_color(foreground: int) -> int:
+    """Same automatic black/white contrast choice as WidgetColor.contrastColor."""
+    luminance = relative_luminance(foreground)
+    with_white = 1.05 / (luminance + 0.05)
+    with_black = (luminance + 0.05) / 0.05
+    return WHITE if with_white >= with_black else BLACK
+
+
 def classify_widget(
     name: str,
     background: int,
     colors: set[int],
-) -> tuple[set[int], set[int]]:
-    """Return (text pixel colors, icon pixel colors) for a widget golden."""
-    if "style-black-outline-light" in name or "style-dark-pack-light" in name:
-        primary = BLACK
-        decoration = WHITE
-    else:
-        primary = WHITE
-        decoration = BLACK
-    text_colors = {primary}
-    if "_stale" in name:
-        text_colors.add(AMBER)
-    pixel_colors = colors - {background}
-    if "style-mono-pack-dark" in name:
-        icon_colors = {MONO_PACK_COLOR} & pixel_colors
+) -> tuple[set[int], set[int], set[int], set[int]]:
+    """Return (text colors, text decorations, icon colors, icon decorations).
+
+    Goldens composite the widget over a solid background. Text and icon
+    colours are known from the golden's style parameters; icon decoration
+    colours follow the automatic black/white contrast choice for the pack.
+    """
+    if "style-black-outline-light" in name:
+        text_colors = {BLACK}
+        text_decorations = {WHITE}
+        icon_pack = "default"
+        icon_decorations = {BLACK}
+    elif "style-outline-mid-grey" in name:
+        text_colors = {WHITE}
+        text_decorations = {BLACK}
+        icon_pack = "default"
+        icon_decorations = {BLACK}
     elif "style-dark-pack-light" in name:
-        icon_colors = {DARK_PACK_COLOR} & pixel_colors
-    elif "rows-all-off" in name:
-        # All rows (including every icon) are off; only the brand text remains.
-        icon_colors = set()
+        text_colors = {BLACK}
+        text_decorations = {WHITE}
+        icon_pack = "dark"
+        icon_decorations = {WHITE}
     else:
-        excluded = text_colors | {decoration}
-        icon_colors = {color for color in pixel_colors if color not in excluded}
-        if background == DARK_PACK_COLOR:
-            # The default pack has #0B1520 outline pixels. On a background of
-            # the same colour they are invisible, which is exactly the 1.00
-            # contrast this report should surface.
-            icon_colors.add(DARK_PACK_COLOR)
-    text_pixels = text_colors & pixel_colors
-    return text_pixels, icon_colors
+        text_colors = {WHITE}
+        if "_stale" in name:
+            text_colors.add(AMBER)
+        text_decorations = {BLACK}
+        if "style-mono-pack-dark" in name:
+            icon_pack = "mono"
+            icon_decorations = {BLACK}
+        else:
+            icon_pack = "default"
+            icon_decorations = {BLACK}
+
+    if "rows-all-off" in name:
+        icon_colors: set[int] = set()
+        icon_decorations = set()
+    elif icon_pack == "mono":
+        icon_colors = {MONO_PACK_COLOR}
+    elif icon_pack == "dark":
+        icon_colors = {DARK_PACK_COLOR}
+    else:
+        excluded = (
+            {background}
+            | text_colors
+            | text_decorations
+            | icon_decorations
+        )
+        icon_colors = {color for color in colors if color not in excluded}
+        # The default pack includes pure white; include it even when it matches
+        # a white test background (it passes via its own dark outline/shadow).
+        icon_colors.add(WHITE)
+    return text_colors, text_decorations, icon_colors, icon_decorations
 
 
-def min_contrast(colors: set[int], background: int) -> float | None:
+def element_contrast(
+    colors: set[int],
+    background: int,
+    decorations: set[int],
+) -> float | None:
+    """Contrast of an element: better of background and own outline/shadow."""
     if not colors:
         return None
-    return min(contrast_ratio(color, background) for color in colors)
+    worst = float("inf")
+    for color in colors:
+        candidates = [contrast_ratio(color, background)]
+        for decoration in decorations:
+            candidates.append(contrast_ratio(color, decoration))
+        best = max(candidates)
+        if best < worst:
+            worst = best
+    return worst
 
 
 def analyze(path: Path) -> tuple[int, float | None, float | None, int, int]:
     width, height, rgb = read_png(path)
     background, colors = image_colors(width, height, rgb)
     if path.name.startswith("settings_"):
-        text_colors = SCREEN_TEXT_COLORS & (colors - {background})
+        text_colors = SCREEN_TEXT_COLORS
+        text_decorations: set[int] = set()
         icon_colors: set[int] = set()
+        icon_decorations: set[int] = set()
     else:
-        text_colors, icon_colors = classify_widget(path.name, background, colors)
-    text_contrast = min_contrast(text_colors, background)
-    icon_contrast = min_contrast(icon_colors, background)
+        text_colors, text_decorations, icon_colors, icon_decorations = classify_widget(
+            path.name,
+            background,
+            colors,
+        )
+    if not path.name.startswith("settings_"):
+        for kind, decorations in (
+            ("text", text_decorations),
+            ("icon", icon_decorations),
+        ):
+            for decoration in decorations:
+                if decoration != background and decoration not in colors:
+                    raise MissingDecorationError(
+                        f"{path.name}: missing expected {kind} outline/shadow "
+                        f"colour {hex_color(decoration)}"
+                    )
+    text_contrast = element_contrast(text_colors, background, text_decorations)
+    icon_contrast = element_contrast(icon_colors, background, icon_decorations)
     return background, text_contrast, icon_contrast, len(text_colors), len(icon_colors)
 
 
@@ -229,10 +298,10 @@ def main() -> int:
     goldens = Path(args.goldens)
     images = sorted(goldens.glob("*.png"))
     if not images:
-        print(f"No golden PNGs found in {goldens}")
-        return 0
+        print(f"FAIL: no golden PNGs found in {goldens}")
+        return 1
 
-    print("Informational WCAG contrast report (text and icon pixels vs background)")
+    print("WCAG contrast gate (better of background and own outline/shadow; minimum 3.0)")
     print()
     print(
         f"{'image':<62} {'background':<10} {'min text':>9} {'min icon':>9} "
@@ -241,26 +310,30 @@ def main() -> int:
     print("-" * 118)
     below = []
     for path in images:
-        background, text_contrast, icon_contrast, text_count, icon_count = analyze(path)
+        try:
+            background, text_contrast, icon_contrast, text_count, icon_count = analyze(path)
+        except MissingDecorationError as error:
+            print(f"{path.name:<62} MISSING DECORATION: {error}")
+            below.append((path.name, "decoration", 0.0))
+            continue
         print(
             f"{path.name:<62} {hex_color(background):<10} "
             f"{format_contrast(text_contrast):>9} {format_contrast(icon_contrast):>9} "
             f"{text_count:>11} {icon_count:>11}"
         )
-        if text_contrast is not None and text_contrast < 3.0:
+        if text_contrast is not None and text_contrast < MIN_CONTRAST:
             below.append((path.name, "text", text_contrast))
-        if icon_contrast is not None and icon_contrast < 3.0:
+        if icon_contrast is not None and icon_contrast < MIN_CONTRAST:
             below.append((path.name, "icon", icon_contrast))
 
     print()
     if below:
-        print("Values below 3.0:")
+        print(f"FAIL: values below {MIN_CONTRAST:.1f}:")
         for name, kind, value in below:
             print(f"  {name}: {kind} {value:.2f}")
-    else:
-        print("No text or icon contrast values below 3.0.")
-    print()
-    print("Information only: this report never fails the build.")
+        print("FAIL")
+        return 1
+    print(f"PASS: no text or icon contrast values below {MIN_CONTRAST:.1f}.")
     return 0
 
 

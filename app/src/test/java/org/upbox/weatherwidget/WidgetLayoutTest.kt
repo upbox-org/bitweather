@@ -256,7 +256,12 @@ class WidgetLayoutTest {
         assertNull(withoutDetail.detailRow)
         assertTrue(withoutDetail.detailSlots.isEmpty())
         assertEquals(0, withoutDetail.detailVisibleSlots)
-        assertTrue(withoutDetail.forecastRow.height > withDetail.forecastRow.height)
+        // The removed detail row returns its height to the equal gaps, so
+        // the forecast row gets more breathing room below the date row.
+        val withDetailGap = withDetail.detailRow!!.top - withDetail.row2.bottom
+        val withoutDetailGap = withoutDetail.forecastRow.top - withoutDetail.row2.bottom
+        assertTrue(withoutDetailGap > withDetailGap)
+        assertNoClipping(withoutDetail, "detail row off")
     }
 
     @Test
