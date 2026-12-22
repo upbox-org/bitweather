@@ -163,7 +163,7 @@ class WidgetSettings080Test {
     }
 
     @Test
-    fun `defaults equal the documented 0_7_0 look`() {
+    fun `defaults equal the documented look with the 0_8_2 outline default`() {
         val defaults = WidgetDisplaySettings.defaults()
         assertEquals(true, defaults.detailEnabled)
         assertEquals(
@@ -180,6 +180,6 @@ class WidgetSettings080Test {
         assertEquals(WidgetTextSize.STANDARD, defaults.textSize)
         assertEquals(WidgetColor.WHITE, defaults.textColor)
         assertEquals(IconColorMode.ORIGINAL, defaults.iconColorMode)
-        assertEquals(OutlineMode.SHADOW, defaults.outlineMode)
+        assertEquals(OutlineMode.OUTLINE, defaults.outlineMode)
     }
 }

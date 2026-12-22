@@ -229,7 +229,7 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
 
     var widgetOutlineMode: OutlineMode
         get() = OutlineMode.fromKey(prefs.getString(KEY_WIDGET_OUTLINE, null))
-            ?: OutlineMode.SHADOW
+            ?: OutlineMode.OUTLINE
         set(value) {
             prefs.edit().putString(KEY_WIDGET_OUTLINE, value.key).apply()
             notifyChanged()

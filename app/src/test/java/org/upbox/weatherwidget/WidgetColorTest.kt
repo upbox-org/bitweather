@@ -104,7 +104,7 @@ class WidgetColorTest {
         val defaults = WidgetDisplaySettings.defaults()
         assertEquals(WidgetColor.WHITE, defaults.textColor)
         assertEquals(IconColorMode.ORIGINAL, defaults.iconColorMode)
-        assertEquals(OutlineMode.SHADOW, defaults.outlineMode)
+        assertEquals(OutlineMode.OUTLINE, defaults.outlineMode)
 
         val stored = WidgetDisplaySettings.fromStored(
             detailEnabled = true,
@@ -130,7 +130,7 @@ class WidgetColorTest {
         )
         assertEquals(WidgetColor.WHITE, fallback.textColor)
         assertEquals(IconColorMode.ORIGINAL, fallback.iconColorMode)
-        assertEquals(OutlineMode.SHADOW, fallback.outlineMode)
+        assertEquals(OutlineMode.OUTLINE, fallback.outlineMode)
         assertEquals(OutlineMode.OFF, OutlineMode.fromKey("off"))
         assertEquals(OutlineMode.SHADOW, OutlineMode.fromKey("shadow"))
         assertEquals(OutlineMode.OUTLINE, OutlineMode.fromKey("outline"))

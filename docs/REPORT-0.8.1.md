@@ -4,6 +4,15 @@ This report covers findings **a–d** from the review of the 0.7.0 and 0.8.0
 screenshots, the contrast gate added in 0.8.1, and the resulting golden and
 screenshot changes.
 
+> **Correction (bitweather 0.8.2).** The contrast table in this historical
+> report was produced by the 0.8.1 colour-only gate, which compared element
+> colours (foreground, outline/shadow, background) instead of measuring glyph
+> or icon edges in the composed image. It therefore reported 21:1 for white
+> text with Shadow on white even though only the right and bottom edges of each
+> glyph were visible against the white background. The table below is kept
+> unchanged as history and is superseded by the edge readability metric in
+> [`REPORT-0.8.2.md`](REPORT-0.8.2.md) and [`TESTING.md`](TESTING.md).
+
 ## Findings
 
 | Finding | Result |
@@ -67,6 +76,13 @@ and dense at 4x2 by font design, but spacing is now regular and legible.
 ![after d](report-0.8.1/after-d.png)
 
 ## Minimum contrast: before and after
+
+> **Superseded / misleading table (see correction above).** These values
+> reflect the old colour-only calculation, not visible edge contrast. In
+> particular the white-background rows claiming 21.00 text contrast are wrong
+> for the actual rendered Shadow glyphs; the corrected edge-based scores are
+> in [`REPORT-0.8.2.md`](REPORT-0.8.2.md).
+
 
 Contrast definition used by `scripts/readability_report.py` and
 `docs/TESTING.md`: the contrast of an element is the **better of** its WCAG

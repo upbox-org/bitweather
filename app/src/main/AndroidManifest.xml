@@ -65,6 +65,13 @@
             android:label="@string/config_title" />
 
         <activity
+            android:name=".BreezyForecastTapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name=".WidgetConfigActivity"
             android:exported="true"
             android:excludeFromRecents="true"

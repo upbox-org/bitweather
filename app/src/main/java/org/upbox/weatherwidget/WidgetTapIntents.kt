@@ -20,7 +20,6 @@ object WidgetTapIntents {
         "org.upbox.weatherwidget.action.WIDGET_FORECAST_FALLBACK"
     const val EXTRA_COLUMN = "column"
     const val EXTRA_DATE = "date"
-    const val EXTRA_DAILY_INDEX = "daily_index"
 
     const val REQUEST_CLOCK = 0x4250
     const val REQUEST_DATE = 0x4251
@@ -91,19 +90,20 @@ object WidgetTapIntents {
     }
 
     /**
-     * Direct Breezy daily-forecast intent for [target]: explicit Breezy package
-     * (preferring standard, then debug), package-specific action and DAILY_INDEX.
-     * Returns null when no Breezy build is installed/enabled.
+     * Tap-time resolver intent for [target]: the non-exported, UI-less
+     * [BreezyForecastTapActivity] receives the column's ISO date and resolves
+     * Breezy's own raw daily index when tapped. Returns null when no Breezy
+     * build is installed/enabled.
      */
     fun createBreezyForecastPendingIntent(
         context: Context,
         target: BreezyForecastTarget,
     ): PendingIntent? {
-        val packageName = BreezyAccess.firstInstalled(context)?.packageName ?: return null
-        val intent = Intent(BreezyForecastIntents.actionFor(packageName)).apply {
-            setPackage(packageName)
+        if (BreezyAccess.firstInstalled(context) == null) return null
+        val intent = Intent(context.applicationContext, BreezyForecastTapActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra(BreezyForecastIntents.KEY_DAILY_INDEX, target.dailyIndex)
+            putExtra(EXTRA_COLUMN, target.column)
+            putExtra(EXTRA_DATE, target.date)
         }
         return PendingIntent.getActivity(
             context.applicationContext,
@@ -128,7 +128,6 @@ object WidgetTapIntents {
             action = ACTION_FORECAST_FALLBACK
             putExtra(EXTRA_COLUMN, target.column)
             putExtra(EXTRA_DATE, target.date)
-            putExtra(EXTRA_DAILY_INDEX, target.dailyIndex)
         }
         return PendingIntent.getBroadcast(
             context.applicationContext,

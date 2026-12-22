@@ -71,24 +71,24 @@ class WidgetTapIntentsTest {
         shadow.installPackage(info)
     }
 
-    private fun target(column: Int = 0, dailyIndex: Int = 3): BreezyForecastTarget =
+    private fun target(column: Int = 0, date: String = "2026-12-17"): BreezyForecastTarget =
         BreezyForecastTarget(
             column = column,
-            date = "2026-12-17",
-            dailyIndex = dailyIndex,
+            date = date,
         )
 
     @Test
-    fun `Breezy standard package is preferred and intent carries action extra and request code`() {
+    fun `Breezy forecast tap uses non-exported resolver activity with date and column`() {
         installBreezy("org.breezyweather")
         installBreezy("org.breezyweather.debug")
-        val target = target(column = 2, dailyIndex = 4)
+        val target = target(column = 2, date = "2026-12-21")
         val pending = WidgetTapIntents.createBreezyForecastPendingIntent(context, target)
         assertNotNull(pending)
         val saved = Shadows.shadowOf(pending).savedIntent
-        assertEquals("org.breezyweather.ACTION_SHOW_DAILY_FORECAST", saved.action)
-        assertEquals("org.breezyweather", saved.`package`)
-        assertEquals(4, saved.getIntExtra("DAILY_INDEX", -1))
+        assertEquals(BreezyForecastTapActivity::class.java.name, saved.component?.className)
+        assertEquals(2, saved.getIntExtra(WidgetTapIntents.EXTRA_COLUMN, -1))
+        assertEquals("2026-12-21", saved.getStringExtra(WidgetTapIntents.EXTRA_DATE))
+        assertEquals(-1, saved.getIntExtra("DAILY_INDEX", -1))
         assertTrue(saved.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         assertTrue(saved.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
         assertEquals(
@@ -99,19 +99,18 @@ class WidgetTapIntentsTest {
     }
 
     @Test
-    fun `Breezy debug package is used when standard is absent`() {
+    fun `Breezy debug package alone still enables the resolver tap`() {
         installBreezy("org.breezyweather.debug")
         val pending = WidgetTapIntents.createBreezyForecastPendingIntent(context, target())
         assertNotNull(pending)
         val saved = Shadows.shadowOf(pending).savedIntent
-        assertEquals("org.breezyweather.debug.ACTION_SHOW_DAILY_FORECAST", saved.action)
-        assertEquals("org.breezyweather.debug", saved.`package`)
-        assertEquals(3, saved.getIntExtra("DAILY_INDEX", -1))
+        assertEquals(BreezyForecastTapActivity::class.java.name, saved.component?.className)
+        assertEquals("2026-12-17", saved.getStringExtra(WidgetTapIntents.EXTRA_DATE))
     }
 
     @Test
     fun `missing Breezy falls back to receiver toast and bitweather settings`() {
-        val target = target(column = 1, dailyIndex = 4)
+        val target = target(column = 1, date = "2026-12-21")
         val pending = WidgetTapIntents.forecastPendingIntent(context, target)
         val shadow = Shadows.shadowOf(pending)
         assertTrue(shadow.isBroadcast)
@@ -122,8 +121,8 @@ class WidgetTapIntentsTest {
             fallback.component?.className,
         )
         assertEquals(1, fallback.getIntExtra(WidgetTapIntents.EXTRA_COLUMN, -1))
-        assertEquals(4, fallback.getIntExtra(WidgetTapIntents.EXTRA_DAILY_INDEX, -1))
-        assertEquals("2026-12-17", fallback.getStringExtra(WidgetTapIntents.EXTRA_DATE))
+        assertEquals("2026-12-21", fallback.getStringExtra(WidgetTapIntents.EXTRA_DATE))
+        assertEquals(-1, fallback.getIntExtra("DAILY_INDEX", -1))
 
         WidgetActionReceiver().onReceive(context, fallback)
         assertEquals(

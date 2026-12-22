@@ -67,9 +67,17 @@ if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then
     exit 1
 fi
 
-# Hard readability gate: text and icons must reach contrast 3.0 against the
-# background or their own outline/shadow in every committed golden.
+# Hard edge readability gate: every text run and icon must reach WCAG
+# contrast 3.0 on at least 95 percent of its ink border sides in every
+# committed widget golden.
 if ! "$PYTHON_BIN" scripts/readability_report.py; then
+    echo "FAIL"
+    exit 1
+fi
+
+# Permanent negative gate tests: Shadow on white, and Outline with the main
+# icon or one single forecast icon left undecorated on white must all FAIL.
+if ! "$PYTHON_BIN" scripts/readability_negative_test.py; then
     echo "FAIL"
     exit 1
 fi

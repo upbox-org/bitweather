@@ -53,6 +53,23 @@ data class WidgetTapDescriptions(
     val forecast: List<String>,
 )
 
+enum class WidgetInkKind { TEXT, ICON }
+
+/** One pixel bitmask cropped to the element bounds (LSB-first row-major bits). */
+data class WidgetInkMask(
+    val width: Int,
+    val height: Int,
+    val bits: ByteArray,
+)
+
+/** Foreground-only ink mask of one text run or icon from the layout plan. */
+data class WidgetInkElement(
+    val kind: WidgetInkKind,
+    val name: String,
+    val bounds: RectI,
+    val mask: WidgetInkMask,
+)
+
 data class WidgetRenderResult(
     val bitmap: Bitmap,
     val plan: WidgetLayoutPlan,
@@ -63,6 +80,7 @@ data class WidgetRenderResult(
     val forecastLabels: List<String>,
     val contentDescription: String,
     val tapDescriptions: WidgetTapDescriptions,
+    val inkElements: List<WidgetInkElement> = emptyList(),
 )
 
 /** Resolves localized strings used inside the widget bitmap. */
@@ -153,6 +171,7 @@ object WidgetBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         density: Float,
+        collectInkMasks: Boolean = false,
     ): WidgetRenderResult {
         val safeWidth = widthPx.coerceAtLeast(1)
         val safeHeight = heightPx.coerceAtLeast(1)
@@ -195,6 +214,7 @@ object WidgetBitmapRenderer {
             temperatureUnit = state.temperatureUnit,
             directionLabels = state.strings.directions,
             is24Hour = is24Hour,
+            nowMillis = state.nowMillis,
             locale = state.locale,
             pressureUnit = state.display.pressureUnit,
         )
@@ -294,6 +314,76 @@ object WidgetBitmapRenderer {
         val outlineMode = state.display.outlineMode
 
         val iconDecorationCache = HashMap<String, Pair<Int, Bitmap>>()
+        val inkElements = ArrayList<WidgetInkElement>()
+
+        fun recordIconInk(name: String, placement: WidgetIconPlacement, drawn: Bitmap?) {
+            if (!collectInkMasks) return
+            val bounds = placement.bounds
+            val w = bounds.width.coerceAtLeast(0)
+            val h = bounds.height.coerceAtLeast(0)
+            if (w <= 0 || h <= 0) return
+            val bits = ByteArray((w * h + 7) / 8)
+            if (drawn != null) {
+                val pixels = IntArray(drawn.width * drawn.height)
+                drawn.getPixels(pixels, 0, drawn.width, 0, 0, drawn.width, drawn.height)
+                val offX = placement.x - bounds.left
+                val offY = placement.y - bounds.top
+                for (dy in 0 until drawn.height) {
+                    for (dx in 0 until drawn.width) {
+                        if (((pixels[dy * drawn.width + dx] ushr 24) and 0xFF) == 0) continue
+                        val mx = offX + dx
+                        val my = offY + dy
+                        if (mx !in 0 until w || my !in 0 until h) continue
+                        val bit = my * w + mx
+                        bits[bit / 8] = (bits[bit / 8].toInt() or (1 shl (bit % 8))).toByte()
+                    }
+                }
+            }
+            inkElements.add(
+                WidgetInkElement(
+                    kind = WidgetInkKind.ICON,
+                    name = name,
+                    bounds = bounds,
+                    mask = WidgetInkMask(w, h, bits),
+                ),
+            )
+        }
+
+        fun recordTextInk(name: String, placement: WidgetTextPlacement) {
+            if (!collectInkMasks) return
+            val bounds = placement.bounds
+            val w = bounds.width
+            val h = bounds.height
+            if (w <= 0 || h <= 0) return
+            val maskBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val maskCanvas = Canvas(maskBitmap)
+            val paint = Paint(textPaint).apply { color = Color.WHITE }
+            paint.textSize = placement.textPx.toFloat()
+            maskCanvas.drawText(
+                placement.text,
+                (placement.originX - bounds.left).toFloat(),
+                (placement.baseline - bounds.top).toFloat(),
+                paint,
+            )
+            val pixels = IntArray(w * h)
+            maskBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+            val bits = ByteArray((w * h + 7) / 8)
+            for (index in pixels.indices) {
+                if (((pixels[index] ushr 24) and 0xFF) != 0) {
+                    bits[index / 8] =
+                        (bits[index / 8].toInt() or (1 shl (index % 8))).toByte()
+                }
+            }
+            maskBitmap.recycle()
+            inkElements.add(
+                WidgetInkElement(
+                    kind = WidgetInkKind.TEXT,
+                    name = name,
+                    bounds = bounds,
+                    mask = WidgetInkMask(w, h, bits),
+                ),
+            )
+        }
 
         fun loadIcon(key: String?): Bitmap? {
             if (key == null) return null
@@ -357,11 +447,16 @@ object WidgetBitmapRenderer {
             }
         }
 
-        fun drawIcon(placement: WidgetIconPlacement) {
-            val source = loadIcon(placement.key) ?: return
+        fun drawIcon(placement: WidgetIconPlacement, name: String) {
+            val source = loadIcon(placement.key)
+            if (source == null) {
+                recordIconInk(name, placement, null)
+                return
+            }
             val scaled = PixelScaling.upscaleNearest(source, placement.scale)
             val key = placement.key ?: return
             val drawn = tintIfNeeded(key, scaled)
+            recordIconInk(name, placement, drawn)
             val cell = placement.decoration
             when {
                 placement.decorationMode == OutlineMode.OFF || cell <= 0 -> Unit
@@ -392,10 +487,11 @@ object WidgetBitmapRenderer {
             canvas.drawBitmap(drawn, placement.x.toFloat(), placement.y.toFloat(), iconPaint)
         }
 
-        fun drawText(placement: WidgetTextPlacement) {
+        fun drawText(placement: WidgetTextPlacement, name: String) {
             if (placement.text.isEmpty()) return
             val cell = WidgetLayoutPlanner.cellPx(placement.multiple)
             textPaint.textSize = placement.textPx.toFloat()
+            recordTextInk(name, placement)
             val originX = placement.originX
             when (outlineMode) {
                 OutlineMode.OFF -> {
@@ -447,21 +543,21 @@ object WidgetBitmapRenderer {
             }
         }
 
-        plan.currentIcon?.let(::drawIcon)
+        plan.currentIcon?.let { drawIcon(it, "currentIcon") }
         plan.detailSlots.forEach { slot ->
-            slot.icon?.let(::drawIcon)
-            slot.text?.let(::drawText)
+            slot.icon?.let { drawIcon(it, "detail[${slot.index}].icon") }
+            slot.text?.let { drawText(it, "detail[${slot.index}].text") }
         }
         plan.forecastColumns.forEach { column ->
-            column.icon?.let(::drawIcon)
-            drawText(column.label)
-            drawText(column.temperature)
+            column.icon?.let { drawIcon(it, "forecast[${column.column}].icon") }
+            drawText(column.label, "forecast[${column.column}].label")
+            drawText(column.temperature, "forecast[${column.column}].temperature")
         }
-        drawText(plan.clock)
-        plan.stale?.let(::drawText)
-        plan.brand?.let(::drawText)
-        drawText(plan.date)
-        drawText(plan.placeTemp)
+        drawText(plan.clock, "clock")
+        plan.stale?.let { drawText(it, "stale") }
+        plan.brand?.let { drawText(it, "brand") }
+        drawText(plan.date, "date")
+        drawText(plan.placeTemp, "placeTemp")
 
         val accessibility = buildAccessibility(
             state = state,
@@ -483,6 +579,7 @@ object WidgetBitmapRenderer {
             forecastLabels = forecastInputs.map { it.label },
             contentDescription = accessibility.root,
             tapDescriptions = accessibility.taps,
+            inkElements = if (collectInkMasks) inkElements else emptyList(),
         )
     }
 

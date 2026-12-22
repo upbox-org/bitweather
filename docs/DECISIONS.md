@@ -950,3 +950,68 @@ wallpaper), `widget-4x2-de.png` (German 4x2 on a bright/dark wallpaper),
 before/after table are committed in `docs/REPORT-0.8.1.md`, with per-image
 visible-text and icon statements in `docs/screenshots/README.md`. Real-device
 rendering remains manual.
+
+## 2026-12-22 - Tap-time Breezy date, Outline default and edge gate (0.8.2)
+
+**Version.** App version `0.8.2` (`versionCode = 11`); no tag or release.
+Contract v1, `READ_WEATHER` and provider URIs/JSON are unchanged.
+
+**Breezy forecast tap date.** The widget stores only the column's ISO snapshot
+date. A new non-exported translucent `BreezyForecastTapActivity` receives
+`EXTRA_COLUMN`/`EXTRA_DATE`; at tap time it reads Breezy's provider with the
+same variant/location/weather selection as `BreezySource` (shared
+`BreezyProviderAccess`), decompresses the raw JSON and maps each raw
+`daily[].date` into the location's timezone without filtering entries (unlike
+`BreezyParser`, which drops entries without temperatures). It sends the first
+matching raw index, or `-1` for missing dates, provider/permission errors or a
+query exceeding 1000 ms. The installed Breezy Weather 6.2.3 source
+(`cf26da4c6b396a6afda796552e999686a59d99cd`) maps `-1` to `todayIndex ?: 0`
+in `DetailsViewModel.kt` lines 96–102 (`Weather.kt` lines 56–59 define
+`todayIndex`). Tests assert the local date behind each returned index for raw
+lists starting yesterday/today/two days ago, an entry without temperature,
+missing date, permission denial, timezone boundary, timeout, unreadable
+provider, current-position location selection and activity forwarding. If
+Breezy is not installed the existing broadcast fallback/toast/settings
+behaviour is unchanged.
+
+**Outline default and layout impact.** Users without a stored outline choice
+default to `OutlineMode.OUTLINE` (eight-neighbour one-font-cell ring); stored
+Off/Shadow/Outline values are preserved and Shadow remains selectable. Layout
+impact compared with Shadow: Micro 5 Large 4x2/5x2 forecast text steps 4→3
+multiples; Jersey 15 4x2/5x2 detail texts step 2→1; Jersey 15 5x3
+Standard/Large forecast text steps 3→2. Outline hides no additional detail
+slot or forecast icon compared with Shadow anywhere tested.
+
+**Edge readability gate.** `WidgetBitmapRenderer.render(..., collectInkMasks =
+true)` records foreground-only ink masks for every text run and icon from the
+layout plan; screenshot tests write per-golden metadata, assembled by
+`scripts/assemble_readability_manifest.py` into
+`screenshots/roborazzi/readability_manifest.json`. `scripts/readability_report.py`
+measures, per element, every ink-pixel side bordering non-ink against its
+neighbour in the final composed PNG; score is the share of sides with WCAG
+contrast >= 3.0 and every element needs >= 95%. Icons use the union of opaque
+icon pixels so only the outer silhouette counts. The 18 default-settings matrix
+goldens (3 fonts × 4x2/5x3 × black/white/#808080) all pass (text 100%, icons
+96.9–100%). `scripts/readability_negative_test.py`, run by `scripts/check.sh`,
+generates and checks three failing fixtures with the real renderer: Shadow on
+white; Outline with the main icon undecorated on white (fails only
+`currentIcon`); Outline with one forecast icon undecorated on white (fails only
+`forecast[0].icon`). The old colour-only calculation is removed and the
+historical 0.8.1 contrast table is marked misleading/superseded in
+`docs/REPORT-0.8.1.md`.
+
+**Small fixes.** Main screen version line uses `BuildConfig.VERSION_NAME`
+(`Version 0.8.2`, no feature list), tested by `MainActivityTest`. Precipitation
+text is computed with `WidgetRenderState.nowMillis`: passed end hides times but
+keeps the probability; passed start with future end shows ongoing; fixed-clock
+tests cover the boundaries.
+
+**Goldens and docs.** Roborazzi goldens re-recorded only for the intended
+default Outline change (all default-style widget goldens, the 18 readability
+matrix goldens and settings screens) plus the new manifest; explicit
+outline/shadow style goldens remain unchanged. `docs/REPORT-0.8.2.md` contains
+the matrix score table, white before/after images for all three fonts, layout
+impact and golden list; `docs/TESTING.md` is corrected; affected emulator
+screenshots in `docs/screenshots/` are refreshed with text-and-icon statements.
+Real-device rendering and Breezy provider interaction remain unverified on a
+physical device.

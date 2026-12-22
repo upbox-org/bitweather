@@ -13,9 +13,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
         if (intent.action != WidgetTapIntents.ACTION_FORECAST_FALLBACK) return
         val column = intent.getIntExtra(WidgetTapIntents.EXTRA_COLUMN, -1)
         val date = intent.getStringExtra(WidgetTapIntents.EXTRA_DATE)
-        val dailyIndex = intent.getIntExtra(WidgetTapIntents.EXTRA_DAILY_INDEX, -1)
-        if (column in 0 until WidgetForecast.COLUMNS && date != null && dailyIndex >= 0) {
-            val target = BreezyForecastTarget(column, date, dailyIndex)
+        if (column in 0 until WidgetForecast.COLUMNS && date != null) {
+            val target = BreezyForecastTarget(column, date)
             val fresh = WidgetTapIntents.createBreezyForecastPendingIntent(context, target)
             if (fresh != null) {
                 try {

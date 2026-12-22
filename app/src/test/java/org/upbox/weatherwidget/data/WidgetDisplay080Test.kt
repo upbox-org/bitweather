@@ -153,6 +153,7 @@ class WidgetDisplay080Test {
             temperatureUnit = temperatureUnit,
             directionLabels = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW"),
             is24Hour = true,
+            nowMillis = 1_800_000_000_000L,
             locale = Locale.US,
         ).map { it.text }
 
@@ -176,18 +177,14 @@ class WidgetDisplay080Test {
 
         val three = WidgetForecast.slots(daily, today, 3)
         assertEquals(listOf("2026-12-17", "2026-12-18", "2026-12-19"), three.map { it?.date?.toString() })
-        assertEquals(listOf(2, 3, 4), three.map { it?.dailyIndex })
 
         val four = WidgetForecast.slots(daily, today, 4)
-        assertEquals(listOf(2, 3, 4, 5), four.map { it?.dailyIndex })
         assertEquals("2026-12-20", four.last()?.date?.toString())
 
         val five = WidgetForecast.slots(daily, today, 5)
-        assertEquals(listOf(2, 3, 4, 5, 6), five.map { it?.dailyIndex })
         assertEquals("2026-12-21", five.last()?.date?.toString())
 
         val targets = BreezyForecastIntents.targets(daily, today, 3)
-        assertEquals(listOf(2, 3, 4), targets.map { it?.dailyIndex })
         assertEquals(listOf("2026-12-17", "2026-12-18", "2026-12-19"), targets.map { it?.date })
         assertNull(BreezyForecastIntents.targetForColumn(daily, today, 3, 3))
     }

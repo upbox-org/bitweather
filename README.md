@@ -25,32 +25,45 @@ SDKs.
 
 ## Status
 
-`0.8.1` (versionCode `10`) fixes the readability and layout findings from the
-0.7.0/0.8.0 screenshot review and makes readability a hard test gate:
+`0.8.2` (versionCode `11`) fixes forecast-day taps, defaults widget text/icons
+to Outline, and replaces the readability gate with a real edge metric:
 
-- **Readable icons:** widget icons receive the same one-font-cell, hard-edged
-  shadow or outline as text, with an automatically chosen black/white contrast
-  colour based on the icon's own colours. Icon colour "same as text" keeps
-  working; icon decoration reserves layout space and is pixel-tested.
-- **Equal row gaps:** visible rows are tightened to their rendered content and
-  all free height is distributed as equal gaps above, between and below them,
-  so hidden rows no longer create uneven visual gaps and no row touches the
-  bitmap edge unless the layout is full. Tests cover every row combination at
-  4x2, 5x2 and 5x3 across all three fonts.
-- **Default outline:** new installs default to Shadow; stored Off/Shadow/Outline
-  choices keep working (migration test).
-- **Micro 5 line pitch:** stacked forecast lines keep at least the measured ink
-  height plus one font cell at 4x2, 5x2 and 5x3; the small pixel font remains
-  bundled and visible.
-- **Readability gate:** `scripts/readability_report.py` now fails below WCAG
-  contrast 3.0, where an element's contrast is the better of its contrast
-  against the background and against its own outline or shadow (definition in
-  [`docs/TESTING.md`](docs/TESTING.md)). The gate includes 18 default-settings
-  goldens over black, white and mid-grey backgrounds for Press Start 2P,
-  Micro 5 and Jersey 15 at 4x2 and 5x3, plus all existing goldens. Re-recorded
-  affected goldens and refreshed the committed screenshots for findings a, b
-  and c (and d); before/after images and contrast values are in
-  [`docs/REPORT-0.8.1.md`](docs/REPORT-0.8.1.md).
+- **Right Breezy forecast day:** a forecast tap opens the non-exported,
+  UI-less `BreezyForecastTapActivity` with the column's ISO date. At tap time
+  it reads Breezy's raw `daily[].date` values from the same primary location
+  and providers query as `BreezySource` in that location's timezone (entries
+  without temperature still keep their raw index), then sends the resolved
+  `DAILY_INDEX`. An unreadable, incompatible or permission-denied provider, a
+  query over 1 s, or a missing date sends `-1`, which Breezy Weather 6.2.3
+  maps to today (`DetailsViewModel.kt` lines 96–102). No guessed index is ever
+  sent; Breezy-not-installed behaviour is unchanged.
+- **Readable default:** users without a stored outline choice default to
+  **Outline** (all eight neighbours, one font cell); stored Off/Shadow/Outline
+  choices are preserved and Shadow stays selectable. Outline makes some text
+  step down at Micro 5 Large 4x2/5x2, Jersey 15 4x2/5x2 detail texts and
+  Jersey 15 5x3 Standard/Large forecast text; Outline hides no additional detail
+  slot or forecast icon compared with Shadow (full report in
+  [`docs/REPORT-0.8.2.md`](docs/REPORT-0.8.2.md)).
+- **Real edge readability gate:** `scripts/readability_report.py` now scores
+  every text run and every icon separately from layout-plan bounds and
+  foreground ink masks, measuring WCAG contrast >= 3.0 on at least 95% of ink
+  border sides in the final composed PNG (icons: outer silhouette only). The
+  18-image default matrix (3 fonts × 4x2/5x3 × black/white/mid-grey) passes;
+  permanent negative tests in `scripts/check.sh` prove the gate fails for
+  Shadow on white, an undecorated main icon, and one undecorated forecast icon.
+- **Small fixes:** the main screen version line is built from
+  `BuildConfig.VERSION_NAME` without the old feature list; cached
+  precipitation times are evaluated at render time (end passed hides times,
+  start passed with end ahead shows ongoing, probability stays).
+- **Tests and docs:** fixed-clock precipitation tests, `MainActivityTest`,
+  Breezy date-resolution tests asserting the date behind each index, refreshed
+  Roborazzi goldens and manifest, corrected [`docs/TESTING.md`](docs/TESTING.md),
+  correction notes in [`docs/REPORT-0.8.1.md`](docs/REPORT-0.8.1.md), and
+  before/after white images in [`docs/REPORT-0.8.2.md`](docs/REPORT-0.8.2.md).
+
+The previous `0.8.1` (versionCode `10`) fixed the readability and layout
+findings from the 0.7.0/0.8.0 screenshot review and added the first readability
+gate; its colour-only contrast table is superseded by the 0.8.2 edge metric.
 
 The previous `0.8.0` (versionCode `9`) adds more widget display settings in the settings
 screen (English and German) with defaults equal to the 0.7.0 look:
@@ -155,8 +168,9 @@ v1 in any way:
   Defaults are Feels like, Humidity, Wind, Precipitation, Pressure (optional).
 - **Tap zones:** transparent overlays over the bitmap: clock opens the alarm
   clock, date opens the calendar, place/temperature opens bitweather settings,
-  each forecast column opens Breezy Weather's
-  `ACTION_SHOW_DAILY_FORECAST` with a date-mapped `DAILY_INDEX` (preferring
+  each forecast column passes its ISO date to the non-exported UI-less
+  `BreezyForecastTapActivity`, which resolves Breezy's own raw daily index at
+  tap time and opens `ACTION_SHOW_DAILY_FORECAST` (preferring
   `org.breezyweather`, falling back to `org.breezyweather.debug`); without
   Breezy a toast explains it and bitweather settings opens.
 - **Clock freshness and battery:** immediate updates on `TIME_SET`,
@@ -355,7 +369,7 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Java / Kotlin bytecode target | 17 |
-| App version | 0.8.1 (versionCode 10) |
+| App version | 0.8.2 (versionCode 11) |
 
 ### Continuous integration
 
@@ -390,8 +404,9 @@ The committed test evidence consists of Robolectric provider tests (permission,
 snapshot schema/units/place fallback, font snapshot keys and active font URI,
 8-day forecast pass-through, icon URIs including metric icons, notifications),
 font catalog/check-script consistency tests, icon pack validator/store tests,
-geocoding fixture parsing, settings migration (0.7.0/0.8.0 choices kept, new defaults,
-default Shadow outline preserved), the default/example pack validation and the doc-to-example-pack
+geocoding fixture parsing, settings migration (0.7.0/0.8.0 choices kept, new
+defaults, default Outline and stored Off/Shadow/Outline preserved), the
+default/example pack validation and the doc-to-example-pack
 check in `scripts/check.sh`, plus widget tests for integer nearest-neighbour
 scaling, exact-size bitmap rendering with zero antialiasing, zero clipping at
 4x2/5x2/5x3 for every checked font (Press Start 2P, Micro 5, Jersey 15) ×
@@ -402,20 +417,24 @@ German date/time formats (including 12 h/24 h), pressure conversion, tap-target
 selection and uninstall fallback, reset confirmation restoring defaults,
 colour parsing/validation, contrast choice, alpha-preserving icon recolouring,
 one-cell text and icon outline/shadow geometry at every scale, automatic icon
-contrast colour, zero clipping with outline on, hard readability gate at
-contrast 3.0 including the black/white/mid-grey default matrix,
-built-in icon pack validation/selection, widget display settings, localized
-plain-text content descriptions on the widget root and every tap zone in
-English and German, provider font switching, Breezy `DAILY_INDEX` mapping and
-tap intents, clock ticker scheduling and the unchanged v1 provider contract.
-Emulator home-screen screenshots with real weather data are committed under
-[`docs/screenshots/`](docs/screenshots/README.md): the 0.8.0 settings set
-(forecast row off, 3 forecast days, 12 h clock, mmHg detail and a chosen app
-clock target with `dumpsys activity` evidence), the 0.6.1 set (4x2, 5x2 and
-5x3 in English and German), per-font 4x2/5x2 English captures for all three
-checked fonts, and black text with outline on a light wallpaper plus white text
-with shadow on a dark wallpaper, each with per-screenshot visible-text,
-readability and clipping/mixed-language statements.
+contrast colour, zero clipping with outline on, edge readability gate at
+>= 95% of ink border sides with contrast 3.0 including the black/white/mid-grey
+default matrix and permanent negative tests, MainActivity version text,
+fixed-clock precipitation rendering, built-in icon pack validation/selection,
+widget display settings, localized plain-text content descriptions on the
+widget root and every tap zone in English and German, provider font switching,
+tap-time Breezy date resolution (raw lists starting yesterday/today/two days
+ago, no-temperature entries, missing date, permission denial, timeout,
+timezone boundary, and activity forwarding), clock ticker scheduling and the
+unchanged v1 provider contract.
+Emulator home-screen screenshots are committed under
+[`docs/screenshots/`](docs/screenshots/README.md): refreshed 0.8.2
+default-style captures (5x3 settings set with forecast row off, 3 forecast
+days, 12 h clock, mmHg detail and a chosen clock tap target; 4x2/5x2/5x3 in
+English and German; per-font 4x2/5x2 English) rendered with the deterministic
+debug fixture and default Outline, plus explicit black-text Outline on light
+and white-text Shadow on dark captures, each with statements covering visible
+text and icons, clipping and mixed-language status.
 Real-device provider permission, geocoding search network calls, third-party
 client font/icon rendering and release signing with the real keystore are not
 verified on a physical device in this repository run.
@@ -429,7 +448,7 @@ app/                         Android application module
                               widget display settings
   src/main/java/...          MainActivity, ConfigActivity, WeatherIcons, standalone
                               widget provider, bitmap renderer, layout planner,
-                              labels, Breezy forecast intents and clock ticker
+                              labels, Breezy forecast intents/tap resolver and clock ticker
   src/main/assets/fonts.json Fixed list of checked pixel fonts (default: press-start-2p; micro5, jersey15)
   src/main/assets/fonts/     Checked Press Start 2P, Micro 5, Jersey 15 TTFs and OFL texts
   src/main/assets/iconpack/  Built-in colour placeholder pack (generated)
@@ -452,12 +471,16 @@ docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup d
 docs/ICONS.md                Icon pack format v1, validation, placeholders and replacement guide
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
 docs/screenshots/            Placeholder icon contact sheets and emulator widget screenshots
-docs/REPORT-0.8.1.md         0.8.1 before/after images, contrast table and verification
-CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.8.1
+docs/REPORT-0.8.1.md         0.8.1 historical report with 0.8.2 correction notes
+docs/REPORT-0.8.2.md         0.8.2 edge gate, scores, white before/after, golden changes
+CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.8.2
 gradle/libs.versions.toml    Version catalog
 licenses/                    Third-party licence texts (Press Start 2P, Micro 5, Jersey 15 OFL, Robolectric)
 scripts/env.sh               Toolchain discovery environment
 scripts/check.sh             Lint + tests + assemble debug gate
+scripts/readability_report.py Edge readability gate (layout-plan ink masks)
+scripts/readability_negative_test.py Permanent negative gate tests
+scripts/assemble_readability_manifest.py Combine per-golden readability metadata
 scripts/extract_changelog.py Release notes extraction for the release workflow
 scripts/check_font_grid.py   Font outline pixel-grid checker (fontTools)
 scripts/check_font_render.py FreeType native vs 4x crispness proof + preview

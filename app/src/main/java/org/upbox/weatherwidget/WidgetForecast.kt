@@ -7,11 +7,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** One visible forecast column with its original index in the full daily list. */
+/** One visible forecast column with its snapshot date. */
 data class WidgetForecastSlot(
     val column: Int,
     val daily: Daily,
-    val dailyIndex: Int,
     val date: LocalDate,
 )
 
@@ -24,8 +23,7 @@ object WidgetForecast {
 
     /**
      * Drops every daily entry before [today] and keeps the first [count] remaining entries
-     * (3, 4 or 5; defaults to all five columns). Each slot remembers its original index
-     * in the full [daily] list.
+     * (3, 4 or 5; defaults to all five columns).
      */
     fun slots(
         daily: List<Daily>,
@@ -34,21 +32,20 @@ object WidgetForecast {
     ): List<WidgetForecastSlot?> {
         val columns = count.coerceIn(1, COLUMNS)
         val visible = ArrayList<WidgetForecastSlot>(columns)
-        for ((index, entry) in daily.withIndex()) {
+        for (entry in daily) {
             val date = WidgetLabels.parseDate(entry.date) ?: continue
             if (date.isBefore(today)) continue
-            visible.add(WidgetForecastSlot(visible.size, entry, index, date))
+            visible.add(WidgetForecastSlot(visible.size, entry, date))
             if (visible.size == columns) break
         }
         return List(columns) { index -> visible.getOrNull(index) }
     }
 }
 
-/** A visible forecast column resolved to a Breezy Weather daily forecast index by date. */
+/** A visible forecast column identified by its snapshot ISO date for tap-time resolution. */
 data class BreezyForecastTarget(
     val column: Int,
     val date: String,
-    val dailyIndex: Int,
 )
 
 /** Mapping of visible forecast columns to Breezy Weather daily forecast intents. */
@@ -75,8 +72,8 @@ object BreezyForecastIntents {
     }
 
     /**
-     * Maps every visible column to its date and original index in [daily].
-     * Past days stay part of the index; placeholder columns map to null.
+     * Maps every visible column to its snapshot ISO date; placeholder columns
+     * map to null. The Breezy index is resolved at tap time from the provider.
      */
     fun targets(
         daily: List<Daily>,
@@ -90,7 +87,6 @@ object BreezyForecastIntents {
                 BreezyForecastTarget(
                     column = slot.column,
                     date = slot.date.toString(),
-                    dailyIndex = slot.dailyIndex,
                 )
             }
         }

@@ -130,7 +130,7 @@ class WidgetConfigUiTest {
         assertTrue(activity.findViewById<RadioButton>(R.id.widget_icon_color_original).isChecked)
         activity.findViewById<RadioButton>(R.id.widget_icon_color_text).performClick()
         assertEquals(IconColorMode.TEXT, settings.widgetIconColorMode)
-        assertTrue(activity.findViewById<RadioButton>(R.id.widget_outline_shadow).isChecked)
+        assertTrue(activity.findViewById<RadioButton>(R.id.widget_outline_outline).isChecked)
         activity.findViewById<RadioButton>(R.id.widget_outline_outline).performClick()
         assertEquals(OutlineMode.OUTLINE, settings.widgetOutlineMode)
         activity.findViewById<RadioButton>(R.id.widget_outline_off).performClick()
