@@ -121,12 +121,14 @@ object WidgetDetail {
     }
 
     /**
-     * Precipitation text for the next-12-hour window:
-     * dry -> probability only; starts later -> "60% 15-17"; ongoing -> "60% -17";
-     * missing/unknown values fall back to "--" where appropriate.
+     * Precipitation text at render time [nowMillis] for the cached window:
+     * end already passed -> probability only; start passed and end ahead (or
+     * ongoing) -> "60% -17"; starts later -> "60% 15-17"; missing/unknown
+     * values fall back to "--" where appropriate. The probability always stays.
      */
     fun precipitationText(
         precip: PrecipWindow?,
+        nowMillis: Long,
         is24Hour: Boolean,
         locale: Locale = Locale.US,
     ): String {
@@ -134,8 +136,10 @@ object WidgetDetail {
         val probability = precip.probMax?.let { "$it%" } ?: PLACEHOLDER
         val start = parseOffsetDateTime(precip.startsAt)
         val end = parseOffsetDateTime(precip.endsAt)
-
-        if (precip.ongoing) {
+        val endPassed = end != null && nowMillis >= end.toInstant().toEpochMilli()
+        if (endPassed) return probability
+        val startPassed = start != null && nowMillis >= start.toInstant().toEpochMilli()
+        if (precip.ongoing || startPassed) {
             return if (end != null) {
                 "$probability -${formatTime(end, is24Hour, locale)}"
             } else {
@@ -158,6 +162,7 @@ object WidgetDetail {
         temperatureUnit: TemperatureUnit,
         directionLabels: List<String>,
         is24Hour: Boolean,
+        nowMillis: Long,
         locale: Locale = Locale.US,
         pressureUnit: PressureUnit = settings.pressureUnit,
     ): List<WidgetDetailContent> = settings.normalizedSlots().map { metric ->
@@ -168,6 +173,7 @@ object WidgetDetail {
             temperatureUnit,
             directionLabels,
             is24Hour,
+            nowMillis,
             locale,
             pressureUnit,
         )
@@ -180,6 +186,7 @@ object WidgetDetail {
         temperatureUnit: TemperatureUnit,
         directionLabels: List<String>,
         is24Hour: Boolean,
+        nowMillis: Long,
         locale: Locale,
         pressureUnit: PressureUnit,
     ): WidgetDetailContent {
@@ -214,7 +221,7 @@ object WidgetDetail {
             DetailMetric.PRECIPITATION -> WidgetDetailContent(
                 metric,
                 "precip",
-                precipitationText(snapshot.precip, is24Hour, locale),
+                precipitationText(snapshot.precip, nowMillis, is24Hour, locale),
             )
             DetailMetric.PRESSURE -> WidgetDetailContent(
                 metric,

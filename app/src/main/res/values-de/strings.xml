@@ -6,7 +6,7 @@
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">Wetterdaten, Pixel-Assets und eigenständiges Widget</string>
-    <string name="main_status">0.8.0 — Zeilen, Vorhersagetage, Datums- und Zeitformate, Druckeinheiten und Tippziele</string>
+    <string name="main_status">Version %1$s</string>
     <string name="main_explanation">bitweather ist eine eigenständige Wetter-App mit einem eigenständigen Pixel-Art-Uhr- und Wetter-Widget für jeden Launcher. Zusätzlich bietet sie Drittanbieter-Apps einen optionalen Provider für Vertrag v1 mit dem zwischengespeicherten Wetter-Snapshot, der Pixelraster-Platzhalterschrift und den Wettersymbolen.</string>
     <string name="main_open_config_button">Wetter-Einstellungen &amp; Debug</string>
     <string name="main_pin_widget_button">bitweather-Widget anheften</string>

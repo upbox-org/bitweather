@@ -6,7 +6,7 @@
 
     <string name="main_title">bitweather</string>
     <string name="main_subtitle">weather data, pixel assets and standalone widget</string>
-    <string name="main_status">0.8.0 — rows, forecast days, date and time formats, pressure units and tap targets</string>
+    <string name="main_status">Version %1$s</string>
     <string name="main_explanation">bitweather is a standalone weather app with a standalone pixel-art clock and weather widget for any launcher. It also offers an optional contract v1 provider for third-party apps that exposes the cached weather snapshot, pixel-grid placeholder font and weather icons.</string>
     <string name="main_open_config_button">Weather settings &amp; debug</string>
     <string name="main_pin_widget_button">Pin bitweather widget</string>

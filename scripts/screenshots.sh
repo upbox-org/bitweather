@@ -50,9 +50,11 @@ maestro_goldens="$ROOT_DIR/screenshots/maestro"
 maestro_source="$ROOT_DIR/out/maestro/screens"
 maestro_list="$ROOT_DIR/scripts/maestro-goldens.txt"
 out_dir="$ROOT_DIR/out/screenshots"
+metadata_dir="$out_dir/readability-metadata"
+negative_dir="$ROOT_DIR/out/readability-negative"
 
 rm -rf -- "$out_dir"
-mkdir -p "$out_dir"
+mkdir -p "$out_dir" "$metadata_dir"
 if [[ $mode == record ]]; then
     mkdir -p "$goldens" "$maestro_goldens"
 fi
@@ -69,6 +71,8 @@ props=(
     "-PbitweatherScreenshotGoldens=$goldens"
     "-PbitweatherScreenshotOut=$out_dir"
     "-Proborazzi.compare.output.dir=$out_dir"
+    "-PbitweatherReadabilityMetadataDir=$metadata_dir"
+    "-PbitweatherReadabilityNegativeDir=$negative_dir"
 )
 
 echo "==> Roborazzi screenshots ($mode)"
@@ -79,6 +83,8 @@ cd "$ROOT_DIR"
     "${props[@]}" "$@"
 
 if [[ $mode == record ]]; then
+    python3 "$ROOT_DIR/scripts/assemble_readability_manifest.py" \
+        "$metadata_dir" "$goldens/readability_manifest.json"
     echo "==> Maestro home-screen goldens (record)"
     python3 "$ROOT_DIR/scripts/screenshots_diff.py" record \
         --goldens "$maestro_goldens" \
@@ -86,6 +92,18 @@ if [[ $mode == record ]]; then
         "${MAESTRO_GOLDENS[@]}"
     echo "PASS: recorded Roborazzi and Maestro screenshots"
 else
+    echo "==> Readability metadata and edge mask manifest (verify)"
+    python3 "$ROOT_DIR/scripts/assemble_readability_manifest.py" \
+        "$metadata_dir" "$out_dir/readability_manifest.json"
+    if [[ ! -f $goldens/readability_manifest.json ]]; then
+        echo "FAIL: committed readability manifest missing: $goldens/readability_manifest.json" >&2
+        exit 1
+    fi
+    if ! cmp -s "$goldens/readability_manifest.json" "$out_dir/readability_manifest.json"; then
+        echo "FAIL: readability manifest differs from the committed manifest; re-record with scripts/screenshots.sh record" >&2
+        diff -u "$goldens/readability_manifest.json" "$out_dir/readability_manifest.json" | head -n 20 >&2 || true
+        exit 1
+    fi
     if [[ -d $maestro_source ]]; then
         echo "==> Maestro home-screen golden comparison (verify)"
         python3 "$ROOT_DIR/scripts/screenshots_diff.py" verify \

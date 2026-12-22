@@ -72,8 +72,8 @@ android {
         applicationId = "org.upbox.weatherwidget"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.8.1"
+        versionCode = 11
+        versionName = "0.8.2"
     }
 
     signingConfigs {
@@ -110,6 +110,10 @@ android {
         checkDependencies = true
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -142,6 +146,8 @@ dependencies {
 val screenshotMode = providers.gradleProperty("bitweatherScreenshotMode").orNull
 val screenshotGoldens = providers.gradleProperty("bitweatherScreenshotGoldens").orNull
 val screenshotOut = providers.gradleProperty("bitweatherScreenshotOut").orNull
+val readabilityMetadataDir = providers.gradleProperty("bitweatherReadabilityMetadataDir").orNull
+val readabilityNegativeDir = providers.gradleProperty("bitweatherReadabilityNegativeDir").orNull
 val roborazziPropertyNames = listOf(
     "roborazzi.test.record",
     "roborazzi.test.verify",
@@ -168,6 +174,16 @@ tasks.withType<Test>().configureEach {
     roborazziProperties.forEach { (key, value) ->
         if (value != null) systemProperty(key, value)
     }
+    systemProperty(
+        "bitweather.readability.metadataDir",
+        readabilityMetadataDir
+            ?: rootProject.layout.projectDirectory.dir("out/readability-metadata").asFile.absolutePath,
+    )
+    systemProperty(
+        "bitweather.readability.negativeDir",
+        readabilityNegativeDir
+            ?: rootProject.layout.projectDirectory.dir("out/readability-negative").asFile.absolutePath,
+    )
     inputs.property("bitweatherScreenshotMode", screenshotMode ?: "none")
     inputs.property("bitweatherScreenshotGoldens", screenshotGoldens ?: "")
     if (screenshotMode != null) {

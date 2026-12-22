@@ -67,18 +67,19 @@ class SettingsMigrationTest {
         assertEquals("Germany", settings.manualCountry)
     }
     @Test
-    fun `new installs default to shadow outline and stored outline choices are preserved`() {
+    fun `new installs default to outline and every stored outline choice is preserved`() {
         legacyPrefs().edit().clear().commit()
         val fresh = SharedPrefsWeatherSettings(context)
-        assertEquals(OutlineMode.SHADOW, fresh.widgetOutlineMode)
+        assertEquals(OutlineMode.OUTLINE, fresh.widgetOutlineMode)
+        assertEquals(OutlineMode.OUTLINE, SharedPrefsWeatherSettings(context).widgetDisplaySettings().outlineMode)
 
-        // A user who already chose Outline keeps it after the default changes.
-        fresh.widgetOutlineMode = OutlineMode.OUTLINE
-        assertEquals(OutlineMode.OUTLINE, SharedPrefsWeatherSettings(context).widgetOutlineMode)
-        fresh.widgetOutlineMode = OutlineMode.OFF
-        assertEquals(OutlineMode.OFF, SharedPrefsWeatherSettings(context).widgetOutlineMode)
-        fresh.widgetOutlineMode = OutlineMode.SHADOW
-        assertEquals(OutlineMode.SHADOW, SharedPrefsWeatherSettings(context).widgetOutlineMode)
+        // Stored choices from any previous version survive the new default.
+        for (stored in listOf(OutlineMode.OFF, OutlineMode.SHADOW, OutlineMode.OUTLINE)) {
+            legacyPrefs().edit().clear().putString("widget_outline", stored.key).commit()
+            val migrated = SharedPrefsWeatherSettings(context)
+            assertEquals("stored ${stored.key}", stored, migrated.widgetOutlineMode)
+            assertEquals("display ${stored.key}", stored, migrated.widgetDisplaySettings().outlineMode)
+        }
         legacyPrefs().edit().clear().commit()
     }
 

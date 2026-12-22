@@ -6,9 +6,14 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.ZoneId
+import java.util.Base64
 import java.util.Locale
+import java.util.zip.Deflater
+import org.upbox.weatherwidget.WidgetInkElement
+import org.upbox.weatherwidget.WidgetInkMask
 import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
@@ -78,6 +83,95 @@ internal object ScreenshotSupport {
 
     fun captureBitmap(name: String, bitmap: Bitmap) {
         bitmap.captureRoboImage(goldenFile(name).absolutePath)
+    }
+
+    private fun readabilityMetadataDir(): File =
+        File(
+            System.getProperty("bitweather.readability.metadataDir")
+                ?: "out/readability-metadata",
+        ).apply { mkdirs() }
+
+    private fun encodeMask(mask: WidgetInkMask): String {
+        val deflater = Deflater()
+        deflater.setInput(mask.bits)
+        deflater.finish()
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(1024)
+        while (!deflater.finished()) {
+            val count = deflater.deflate(buffer)
+            out.write(buffer, 0, count)
+        }
+        deflater.end()
+        return Base64.getEncoder().encodeToString(out.toByteArray())
+    }
+
+    private fun jsonEscape(value: String): String =
+        value.replace("\\", "\\\\").replace("\"", "\\\"")
+
+    fun metadataJson(
+        background: Int,
+        width: Int,
+        height: Int,
+        elements: List<WidgetInkElement>,
+    ): String = buildString {
+        append("{\"background\":\"#")
+        append(String.format(Locale.US, "%06X", background and 0x00FFFFFF))
+        append("\",\"width\":").append(width)
+        append(",\"height\":").append(height)
+        append(",\"elements\":[")
+        elements.forEachIndexed { index, element ->
+            if (index > 0) append(",")
+            val kind = if (element.kind.name == "TEXT") "text" else "icon"
+            append("{\"kind\":\"").append(kind)
+            append("\",\"name\":\"").append(jsonEscape(element.name))
+            append("\",\"bounds\":[")
+            append(element.bounds.left).append(",").append(element.bounds.top).append(",")
+            append(element.bounds.right).append(",").append(element.bounds.bottom)
+            append("],\"mask\":{\"width\":").append(element.mask.width)
+            append(",\"height\":").append(element.mask.height)
+            append(",\"bits\":\"").append(encodeMask(element.mask)).append("\"}}")
+        }
+        append("]}")
+    }
+
+    fun recordGoldenMetadata(
+        name: String,
+        background: Int,
+        width: Int,
+        height: Int,
+        elements: List<WidgetInkElement>,
+    ) {
+        File(readabilityMetadataDir(), "$name.json").writeText(
+            metadataJson(background, width, height, elements),
+        )
+    }
+
+    fun writeSingleImageManifest(
+        file: File,
+        imageName: String,
+        background: Int,
+        width: Int,
+        height: Int,
+        elements: List<WidgetInkElement>,
+    ) {
+        file.parentFile?.mkdirs()
+        file.writeText(
+            "{\"version\":1,\"images\":{\"" + imageName + "\":" +
+                metadataJson(background, width, height, elements) + "}}",
+        )
+    }
+
+    fun negativeFixtureDir(): File =
+        File(
+            System.getProperty("bitweather.readability.negativeDir")
+                ?: "out/readability-negative",
+        )
+
+    fun writePng(file: File, bitmap: Bitmap) {
+        file.parentFile?.mkdirs()
+        file.outputStream().use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
     }
 
     fun localizedContext(base: Context, languageTag: String): Context {

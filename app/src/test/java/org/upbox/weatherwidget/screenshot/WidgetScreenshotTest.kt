@@ -11,6 +11,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.upbox.weatherwidget.WidgetBitmapRenderer
+import org.upbox.weatherwidget.WidgetInkElement
+import org.upbox.weatherwidget.WidgetRenderResult
 import org.upbox.weatherwidget.WidgetRenderState
 import org.upbox.weatherwidget.WidgetStringsFactory
 import org.upbox.weatherwidget.data.DetailMetric
@@ -52,7 +54,7 @@ class WidgetScreenshotTest {
         textSize: WidgetTextSize = WidgetTextSize.STANDARD,
         textColor: Int = WidgetColor.WHITE,
         iconColorMode: IconColorMode = IconColorMode.ORIGINAL,
-        outlineMode: OutlineMode = OutlineMode.SHADOW,
+        outlineMode: OutlineMode = OutlineMode.OUTLINE,
         detailEnabled: Boolean = true,
         clockRowEnabled: Boolean = true,
         dateRowEnabled: Boolean = true,
@@ -73,8 +75,7 @@ class WidgetScreenshotTest {
         forecastDays = forecastDays,
     )
 
-    private fun captureWidget(
-        name: String,
+    private fun renderWidget(
         fontId: String,
         size: WidgetSize,
         localeTag: String,
@@ -82,7 +83,7 @@ class WidgetScreenshotTest {
         iconPack: String = "default",
         background: Int = ScreenshotSupport.DARK_BACKGROUND,
         stale: Boolean = false,
-    ) {
+    ): Pair<Bitmap, WidgetRenderResult> {
         val base = RuntimeEnvironment.getApplication()
         val context = ScreenshotSupport.localizedContext(base, localeTag)
         IconPackStore(context).selectBuiltin(iconPack)
@@ -106,12 +107,82 @@ class WidgetScreenshotTest {
             widthPx = size.width,
             heightPx = size.height,
             density = 2.75f,
+            collectInkMasks = true,
         )
         val composed = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(composed)
         canvas.drawColor(background)
         canvas.drawBitmap(result.bitmap, 0f, 0f, null)
+        return composed to result
+    }
+
+    private fun captureWidget(
+        name: String,
+        fontId: String,
+        size: WidgetSize,
+        localeTag: String,
+        display: WidgetDisplaySettings = defaultDisplay(),
+        iconPack: String = "default",
+        background: Int = ScreenshotSupport.DARK_BACKGROUND,
+        stale: Boolean = false,
+    ) {
+        val (composed, result) = renderWidget(
+            fontId = fontId,
+            size = size,
+            localeTag = localeTag,
+            display = display,
+            iconPack = iconPack,
+            background = background,
+            stale = stale,
+        )
         ScreenshotSupport.captureBitmap(name, composed)
+        ScreenshotSupport.recordGoldenMetadata(
+            name = name,
+            background = background,
+            width = size.width,
+            height = size.height,
+            elements = result.inkElements,
+        )
+    }
+
+    private fun clearDecorationOutsideInk(
+        bitmap: Bitmap,
+        element: WidgetInkElement,
+        background: Int,
+    ) {
+        val bounds = element.bounds
+        val mask = element.mask
+        for (my in 0 until mask.height) {
+            for (mx in 0 until mask.width) {
+                val x = bounds.left + mx
+                val y = bounds.top + my
+                if (x !in 0 until bitmap.width || y !in 0 until bitmap.height) continue
+                val bit = my * mask.width + mx
+                val isInk = ((mask.bits[bit / 8].toInt() shr (bit % 8)) and 1) == 1
+                if (!isInk) bitmap.setPixel(x, y, background)
+            }
+        }
+    }
+
+    private fun writeNegativeFixture(
+        caseName: String,
+        imageName: String,
+        bitmap: Bitmap,
+        elements: List<WidgetInkElement>,
+        background: Int,
+    ) {
+        val directory = java.io.File(ScreenshotSupport.negativeFixtureDir(), caseName)
+        directory.mkdirs()
+        val png = java.io.File(directory, imageName)
+        ScreenshotSupport.writePng(png, bitmap)
+        ScreenshotSupport.writeSingleImageManifest(
+            file = java.io.File(directory, "readability_manifest.json"),
+            imageName = imageName,
+            background = background,
+            width = bitmap.width,
+            height = bitmap.height,
+            elements = elements,
+        )
     }
 
     @Test
@@ -280,4 +351,67 @@ class WidgetScreenshotTest {
         }
     }
 
+
+    @Test
+    fun readabilityNegativeFixtures() {
+        val size4x2 = sizes.first { it.key == "4x2" }
+        val root = ScreenshotSupport.negativeFixtureDir()
+        root.deleteRecursively()
+        root.mkdirs()
+
+        val shadowDisplay = defaultDisplay(outlineMode = OutlineMode.SHADOW)
+        val (shadowBitmap, shadowResult) = renderWidget(
+            fontId = "press-start-2p",
+            size = size4x2,
+            localeTag = "en",
+            display = shadowDisplay,
+            background = ScreenshotSupport.WHITE_BACKGROUND,
+        )
+        writeNegativeFixture(
+            caseName = "a-shadow-on-white",
+            imageName = "shadow_white.png",
+            bitmap = shadowBitmap,
+            elements = shadowResult.inkElements,
+            background = ScreenshotSupport.WHITE_BACKGROUND,
+        )
+
+        val outlineDisplay = defaultDisplay(outlineMode = OutlineMode.OUTLINE)
+        val (outlineBitmap, outlineResult) = renderWidget(
+            fontId = "press-start-2p",
+            size = size4x2,
+            localeTag = "en",
+            display = outlineDisplay,
+            background = ScreenshotSupport.WHITE_BACKGROUND,
+        )
+
+        val mainIcon = outlineResult.inkElements.first { it.name == "currentIcon" }
+        val mainUndecorated = outlineBitmap.copy(Bitmap.Config.ARGB_8888, true)
+        clearDecorationOutsideInk(
+            mainUndecorated,
+            mainIcon,
+            ScreenshotSupport.WHITE_BACKGROUND,
+        )
+        writeNegativeFixture(
+            caseName = "b-main-icon-undecorated-white",
+            imageName = "outline_main_icon_undecorated_white.png",
+            bitmap = mainUndecorated,
+            elements = outlineResult.inkElements,
+            background = ScreenshotSupport.WHITE_BACKGROUND,
+        )
+
+        val forecastIcon = outlineResult.inkElements.first { it.name == "forecast[0].icon" }
+        val forecastUndecorated = outlineBitmap.copy(Bitmap.Config.ARGB_8888, true)
+        clearDecorationOutsideInk(
+            forecastUndecorated,
+            forecastIcon,
+            ScreenshotSupport.WHITE_BACKGROUND,
+        )
+        writeNegativeFixture(
+            caseName = "c-forecast-icon-undecorated-white",
+            imageName = "outline_forecast_icon_undecorated_white.png",
+            bitmap = forecastUndecorated,
+            elements = outlineResult.inkElements,
+            background = ScreenshotSupport.WHITE_BACKGROUND,
+        )
+    }
 }

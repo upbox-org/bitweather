@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
+import android.widget.TextView
 
 /**
  * Minimal launcher entry point: opens the weather settings and debug screen.
@@ -19,6 +20,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
+        findViewById<TextView>(R.id.main_status).text =
+            getString(R.string.main_status, BuildConfig.VERSION_NAME)
 
         findViewById<Button>(R.id.open_config_button).setOnClickListener {
             startActivity(Intent(this, ConfigActivity::class.java))

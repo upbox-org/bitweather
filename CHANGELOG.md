@@ -5,6 +5,77 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.2] - 2026-12-22
+
+### Added
+
+- Tap-time Breezy forecast date resolution: a small non-exported, UI-less
+  `BreezyForecastTapActivity` receives the forecast column's ISO date and reads
+  the raw `daily[].date` values from Breezy's provider using the same primary
+  location selection and weather query as `BreezySource`, in that location's
+  timezone. Raw entries are never filtered (unlike `BreezyParser`), so entries
+  without temperature keep their index. The resolved index is sent in
+  `DAILY_INDEX`; an unreadable/incompatible/permission-denied provider, a query
+  over 1 s, or a missing date sends `-1`, which Breezy Weather 6.2.3
+  (`DetailsViewModel.kt` lines 96–102) maps to its today index. No guessed
+  index is sent. Breezy-not-installed behaviour (fallback broadcast toast and
+  settings) is unchanged.
+- Unit tests (`BreezyForecastTapTest`) for raw daily lists starting yesterday,
+  today and two days ago, an entry without temperature before the target, a
+  missing date, permission denied, the 1 s timeout, unreadable provider,
+  current-position location selection, timezone boundary and activity intent
+  forwarding; each asserts the date behind the returned index.
+- Edge-based readability gate in `scripts/readability_report.py`: for every
+  text run and every icon separately (layout-plan bounds and foreground ink
+  masks stored in `screenshots/roborazzi/readability_manifest.json`), every ink
+  pixel side bordering non-ink in the final composed PNG must have WCAG
+  contrast >= 3.0 on at least 95% of sides per element. Icons measure only
+  their outer silhouette. The 18-image default matrix (Press Start 2P, Micro 5
+  and Jersey 15 at 4x2/5x3 over black, white and `#808080`) passes with 100%
+  text and 96.9–100% icon scores.
+- Permanent negative readability tests in `scripts/check.sh` via
+  `scripts/readability_negative_test.py`: the gate must fail for Shadow on
+  white, for Outline with the main weather icon undecorated on white (only
+  `currentIcon` fails), and for Outline with one single forecast icon
+  undecorated on white (only `forecast[0].icon` fails).
+- `MainActivityTest` verifies the main screen status is built from
+  `BuildConfig.VERSION_NAME` (without the old feature list).
+- Render-time precipitation text rules with fixed-clock unit tests: an end that
+  has passed hides both times and keeps the probability; a start that has
+  passed while the end is ahead is shown as ongoing; future ranges stay as
+  ranges.
+
+### Changed
+
+- Default outline mode for users without a stored choice is now **Outline**
+  (all eight neighbours, one font cell); stored Off/Shadow/Outline values are
+  preserved and Shadow remains selectable (`SettingsMigrationTest` extended).
+  Outline makes forecast text step down at Micro 5 Large 4x2/5x2 (4→3
+  multiples) and Jersey 15 5x3 Standard/Large (3→2), and detail text step down
+  at Jersey 15 4x2/5x2 (2→1); Outline hides no additional detail slot or
+  forecast icon compared with Shadow at any tested size/font/text size.
+- Main screen version text uses `BuildConfig.VERSION_NAME`; the feature list
+  was removed.
+- App version `0.8.2` (`versionCode = 11`).
+- Re-recorded Roborazzi goldens only for the intended default-outline change
+  (text and icons switch Shadow→Outline) and the new manifest:
+  - all 18 `readability_*` matrix goldens;
+  - all default-style widget goldens (`widget_press-start-2p_*_standard`,
+    compact/large, stale, rows-* and `style-mono-pack-dark`;
+    `widget_micro5_*_standard`; `widget_jersey15_*_standard`);
+  - `settings_en.png`, `settings_de.png` (default outline radio now Outline);
+  - new `readability_manifest.json` with element bounds/ink masks.
+  Explicit-style outline/shadow goldens (`style-black-outline-light`,
+  `style-outline-mid-grey`, `style-white-shadow-dark`,
+  `style-dark-pack-light`) are unchanged.
+- Corrected `docs/TESTING.md` and added correction notes to
+  `docs/REPORT-0.8.1.md` keeping its historical contrast table; new
+  `docs/REPORT-0.8.2.md` documents the edge metric, matrix scores, white
+  before/after images, layout impact, negative tests and golden changes.
+- Refreshed affected emulator screenshot images in `docs/screenshots/` and
+  their statements (covering both text and icons) in
+  `docs/screenshots/README.md`.
+
 ## [0.8.1] - 2026-12-21
 
 ### Added
