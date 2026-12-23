@@ -1,6 +1,11 @@
 appId: org.upbox.weatherwidget
 ---
 - runFlow: _pin_widget.yaml
+- runScript: breezy_daily.js
+- runScript:
+    file: breezy_permission.js
+    env:
+      MODE: "grant"
 - tapOn:
     id: "org.upbox.weatherwidget:id/tap_clock_d"
     waitToSettleTimeoutMs: 1000
@@ -31,6 +36,10 @@ appId: org.upbox.weatherwidget
     env:
       NAME: "widget_taps_place"
       EXPECT: "org.upbox.weatherwidget/.ConfigActivity"
+- extendedWaitUntil:
+    visible: "BOUNDS_widget_taps_place_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: widget_taps_place
 - pressKey: HOME
 - runFlow: _ensure_widget_page.yaml
@@ -43,9 +52,59 @@ appId: org.upbox.weatherwidget
       NAME: "widget_taps_forecast"
       EXPECT: "org.breezyweather/.ui.details.DetailsActivity"
       WAIT: "30000"
+- assertVisible:
+    selected: true
+    containsChild:
+      text: ".*21\\. Dezember.*"
 - extendedWaitUntil:
-    visible: "Bedingungen|Heute|Vorhersage|Aktuell"
-    timeout: 120000
+    visible: "BREEZY_widget_taps_forecast_today_DAY_21_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: widget_taps_forecast
+- pressKey: HOME
+- runFlow: _ensure_widget_page.yaml
+- tapOn:
+    id: "org.upbox.weatherwidget:id/tap_forecast_d2"
+    waitToSettleTimeoutMs: 1000
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_taps_forecast_column2"
+      EXPECT: "org.breezyweather/.ui.details.DetailsActivity"
+      WAIT: "30000"
+- assertVisible:
+    selected: true
+    containsChild:
+      text: ".*23\\. Dezember.*"
+- extendedWaitUntil:
+    visible: "BREEZY_widget_taps_forecast_column2_DAY_23_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- takeScreenshot: widget_taps_forecast_column2
+- pressKey: HOME
+- runFlow: _ensure_widget_page.yaml
+- runScript:
+    file: breezy_permission.js
+    env:
+      MODE: "revoke"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/tap_forecast_d2"
+    waitToSettleTimeoutMs: 1000
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_taps_forecast_revoked"
+      EXPECT: "org.breezyweather/.ui.details.DetailsActivity"
+      WAIT: "30000"
+- assertVisible:
+    selected: true
+    containsChild:
+      text: ".*21\\. Dezember.*"
+- extendedWaitUntil:
+    visible: "BREEZY_widget_taps_forecast_revoked_DAY_21_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- takeScreenshot: widget_taps_forecast_revoked
+- runScript: no_crash.js
 - pressKey: HOME
 - runFlow: _ensure_widget_page.yaml

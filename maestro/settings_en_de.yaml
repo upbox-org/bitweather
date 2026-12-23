@@ -6,6 +6,10 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/pin_widget_button"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/open_config_button"
+- extendedWaitUntil:
+    visible: "BOUNDS_settings_en_de_main_en_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: settings_en_de_main_en
 - tapOn:
     id: "org.upbox.weatherwidget:id/open_config_button"
@@ -16,6 +20,10 @@ appId: org.upbox.weatherwidget
 - assertVisible: "Place, data source, display and last snapshot\\. Refresh runs every 30 min in the background\\."
 - assertVisible: "Current place \\(used when no Breezy place is known\\)"
 - assertVisible: "Berlin — State of Berlin, Germany"
+- extendedWaitUntil:
+    visible: "BOUNDS_settings_en_de_settings_en_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: settings_en_de_settings_en
 - launchApp:
     appId: com.android.settings
@@ -55,6 +63,10 @@ appId: org.upbox.weatherwidget
     timeout: 120000
 - assertVisible:
     id: "org.upbox.weatherwidget:id/pin_widget_button"
+- extendedWaitUntil:
+    visible: "BOUNDS_settings_en_de_main_de_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: settings_en_de_main_de
 - tapOn:
     id: "org.upbox.weatherwidget:id/open_config_button"
@@ -63,6 +75,10 @@ appId: org.upbox.weatherwidget
     visible: "Quellmodus"
     timeout: 120000
 - assertVisible: "Ort, Datenquelle, Anzeige und letzter Snapshot\\. Die Aktualisierung läuft alle 30 Minuten im Hintergrund\\."
+- extendedWaitUntil:
+    visible: "BOUNDS_settings_en_de_settings_de_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: settings_en_de_settings_de
 - launchApp:
     appId: com.android.settings
@@ -102,4 +118,8 @@ appId: org.upbox.weatherwidget
     timeout: 120000
 - assertVisible:
     id: "org.upbox.weatherwidget:id/open_config_button"
+- extendedWaitUntil:
+    visible: "BOUNDS_settings_en_de_main_restored_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: settings_en_de_main_restored

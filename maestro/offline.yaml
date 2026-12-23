@@ -4,6 +4,10 @@ appId: org.upbox.weatherwidget
 - runFlow: _pin_widget.yaml
 - assertVisible: ".*Weather widget\\..*"
 - assertVisible: ".*Weather data is stale.*"
+- extendedWaitUntil:
+    visible: "BOUNDS_offline_stale_home_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: offline_stale_home
 - runFlow: _open_settings.yaml
 - scrollUntilVisible:
@@ -28,6 +32,83 @@ appId: org.upbox.weatherwidget
     speed: 40
     waitToSettleTimeoutMs: 100
     centerElement: true
-- assertVisible: ".*STALE.*3 h.*"
+- assertVisible: ".*STALE.*"
+- assertVisible: ".*1797865320000.*"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/active_source"
+    text: ".*OPEN_METEO_ONLY / OPEN_METEO.*"
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/current_details"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible: ".*feelsLike=6\\.0 humidity=72\\.0 windSpeed=18\\.0 windDir=225\\.0 pressure=1013\\.0 uv=2\\.0.*"
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/last_error"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible: ".*OPEN_METEO: Open-Meteo network error.*"
+# Scroll back to the top (clamped by centering the top title) so the golden
+# does not depend on how many scroll steps the assertions above needed.
+- scrollUntilVisible:
+    element:
+      text: "Weather settings & debug"
+    direction: UP
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- extendedWaitUntil:
+    visible: "BOUNDS_offline_refresh_failed_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: offline_refresh_failed
 - setAirplaneMode: disabled
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/refresh_now_button"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/refresh_now_button"
+    waitToSettleTimeoutMs: 100
+- extendedWaitUntil:
+    notVisible: "Refreshing…|Wird aktualisiert…"
+    timeout: 120000
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/updated_at"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/updated_at"
+    text: ".*fresh.*"
+- assertNotVisible: ".*1797865320000.*"
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/last_error"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/last_error"
+    text: "none"
+- pressKey: HOME
+- runFlow: _home_widget.yaml
+- assertVisible: ".*Weather widget\\..*"
+- assertNotVisible: ".*Weather data is stale.*"

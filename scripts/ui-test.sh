@@ -14,6 +14,7 @@ APK="$ROOT_DIR/app/build/outputs/apk/debug/app-debug.apk"
 GOLDENS="$ROOT_DIR/screenshots/maestro"
 GOLDENS_LIST="$ROOT_DIR/scripts/maestro-goldens.txt"
 HELPER_PORT=18765
+FIXED_CLOCK_COMMAND=122121022026.00
 
 FLOWS=(
     settings_en_de
@@ -177,6 +178,21 @@ stop_emulator() {
     ! is_running
 }
 
+set_fixed_clock() {
+    local tz out
+    tz=$("$ADB" -s "$SERIAL" shell getprop persist.sys.timezone 2>/dev/null | tr -d '\r' || true)
+    if [[ $tz != "Europe/Berlin" ]]; then
+        "$ADB" -s "$SERIAL" shell cmd alarm set-timezone Europe/Berlin >/dev/null 2>&1 || true
+    fi
+    "$ADB" -s "$SERIAL" shell settings put global auto_time 0 >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell settings put global auto_time_zone 0 >/dev/null 2>&1 || true
+    out=$("$ADB" -s "$SERIAL" shell date "$FIXED_CLOCK_COMMAND" 2>&1) || {
+        printf 'could not set fixed AVD clock: %s\n' "$out" >&2
+        return 1
+    }
+    return 0
+}
+
 boot_emulator() {
     local i focus home_pkg
     mkdir -p "$OUT_DIR"
@@ -234,6 +250,20 @@ boot_emulator() {
         "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
         sleep 2
     done
+    # The emulator image is userdebug: run adbd as root so the helper can set
+    # the fixed AVD clock and read Breezy's database for the daily-list log.
+    "$ADB" -s "$SERIAL" root >/dev/null 2>&1 || true
+    sleep 2
+    deadline=$((SECONDS + 120))
+    while (( SECONDS < deadline )); do
+        if [[ $("$ADB" -s "$SERIAL" get-state 2>/dev/null || true) == device ]] && is_booted; then
+            break
+        fi
+        sleep 1
+    done
+    if ! set_fixed_clock; then
+        fail "could not set fixed AVD clock on $SERIAL"
+    fi
     pass "$AVD_NAME booted (${home_pkg:-unknown launcher})"
 }
 
@@ -314,11 +344,47 @@ prepare_flow() {
         "$ADB" -s "$SERIAL" shell am force-stop com.android.settings >/dev/null 2>&1 || true
         "$ADB" -s "$SERIAL" shell am force-stop com.android.settings.intelligence >/dev/null 2>&1 || true
     fi
-    out=$("$ADB" -s "$SERIAL" shell am broadcast \
-        -n "$PACKAGE/.debug.FixtureReceiver" \
-        -a org.upbox.weatherwidget.debug.FIXTURE \
-        --ez stale "$stale" \
-        --include-stopped-packages 2>&1) || {
+    if [[ $flow == widget_taps ]]; then
+        # Restore the recorded Breezy Weather 6.2.3 database whose raw daily
+        # list starts with 2026-12-20 (yesterday under the fixed clock). Boot
+        # may refresh Breezy from the live API with the host date otherwise.
+        local breezy_fixture="$ROOT_DIR/maestro/fixtures/breezyweather.db"
+        local breezy_db=/data/data/org.breezyweather/databases/breezyweather.db
+        local uid gid
+        [[ -f $breezy_fixture ]] || {
+            printf 'missing Breezy fixture: %s\n' "$breezy_fixture" >&2
+            return 1
+        }
+        "$ADB" -s "$SERIAL" shell am force-stop org.breezyweather >/dev/null 2>&1 || true
+        if ! out=$("$ADB" -s "$SERIAL" push "$breezy_fixture" /data/local/tmp/breezyweather.db 2>&1); then
+            printf '%s\n' "$out" >&2
+            return 1
+        fi
+        uid=$("$ADB" -s "$SERIAL" shell stat -c '%u' "$breezy_db" 2>/dev/null | tr -d '\r' || true)
+        gid=$("$ADB" -s "$SERIAL" shell stat -c '%g' "$breezy_db" 2>/dev/null | tr -d '\r' || true)
+        [[ -n $uid && -n $gid ]] || {
+            printf 'Breezy database not present on AVD: %s\n' "$breezy_db" >&2
+            return 1
+        }
+        out=$("$ADB" -s "$SERIAL" shell \
+            "chmod 644 /data/local/tmp/breezyweather.db && cp /data/local/tmp/breezyweather.db $breezy_db && rm -f ${breezy_db}-wal ${breezy_db}-shm && chown $uid $breezy_db && chgrp $gid $breezy_db && chmod 600 $breezy_db && restorecon $breezy_db" 2>&1) || {
+            printf '%s\n' "$out" >&2
+            return 1
+        }
+    fi
+    if ! set_fixed_clock; then
+        printf 'could not set fixed AVD clock\n' >&2
+        return 1
+    fi
+    local fixture_args=(
+        shell am broadcast
+        -n "$PACKAGE/.debug.FixtureReceiver"
+        -a org.upbox.weatherwidget.debug.FIXTURE
+        --ez stale "$stale"
+    )
+    [[ $flow == offline ]] && fixture_args+=(--ez offline true)
+    fixture_args+=(--include-stopped-packages)
+    out=$("$ADB" -s "$SERIAL" "${fixture_args[@]}" 2>&1) || {
         printf '%s\n' "$out" >&2
         return 1
     }
@@ -326,6 +392,7 @@ prepare_flow() {
         printf '%s\n' "$out" >&2
         return 1
     }
+    "$ADB" -s "$SERIAL" logcat -c >/dev/null 2>&1 || true
     return 0
 }
 
@@ -342,7 +409,7 @@ check_different() {
     local flow=$1 a=$2 b=$3
     local pa="$MAESTRO_OUT/screens/$flow/$a" pb="$MAESTRO_OUT/screens/$flow/$b"
     local out
-    if ! out=$(python3 "$ROOT_DIR/scripts/screenshots_diff.py" different --a "$pa" --b "$pb" 2>&1); then
+    if ! out=$(python3 "$ROOT_DIR/scripts/screenshots_diff.py" different --a "$pa" --b "$pb" --bounds "$MAESTRO_OUT/bounds" 2>&1); then
         POST_DETAIL="$out"
         return 1
     fi
@@ -366,6 +433,7 @@ post_check() {
         if ! python3 "$ROOT_DIR/scripts/screenshots_diff.py" verify \
             --goldens "$GOLDENS" \
             --source "$MAESTRO_OUT/screens" \
+            --bounds "$MAESTRO_OUT/bounds" \
             --out "$OUT_DIR/screenshots" \
             "${expected[@]}" >"$MAESTRO_OUT/logs/${flow}_goldens.log" 2>&1; then
             POST_DETAIL=$(grep -m1 '^FAIL' "$MAESTRO_OUT/logs/${flow}_goldens.log" || true)
@@ -405,7 +473,9 @@ post_check() {
                 "clock:com.android.deskclock/.DeskClock" \
                 "date:com.android.calendar/.AllInOneActivity" \
                 "place:org.upbox.weatherwidget/.ConfigActivity" \
-                "forecast:org.breezyweather/.ui.details.DetailsActivity"; do
+                "forecast:org.breezyweather/.ui.details.DetailsActivity" \
+                "forecast_column2:org.breezyweather/.ui.details.DetailsActivity" \
+                "forecast_revoked:org.breezyweather/.ui.details.DetailsActivity"; do
                 name=${entry%%:*}
                 expect=${entry#*:}
                 log="$MAESTRO_OUT/logs/widget_taps_${name}.dumpsys.txt"
@@ -418,6 +488,32 @@ post_check() {
                     return 1
                 fi
             done
+            log="$MAESTRO_OUT/logs/widget_taps_breezy_daily.log"
+            if [[ ! -f $log ]]; then
+                POST_DETAIL="missing Breezy daily-list log $log"
+                return 1
+            fi
+            if ! grep -Fq "Breezy daily dates (first 5): 2026-12-20," "$log" ||
+                ! grep -Fq "Breezy list starts with yesterday: YES" "$log"; then
+                POST_DETAIL="Breezy daily list does not start with yesterday: case NOT proven here ($log)"
+                return 1
+            fi
+            for name in widget_taps_forecast_today widget_taps_forecast_column2 widget_taps_forecast_revoked; do
+                log="$MAESTRO_OUT/logs/widget_taps_breezy_${name}.txt"
+                if [[ ! -f $log ]]; then
+                    POST_DETAIL="missing Breezy selected-day evidence $log"
+                    return 1
+                fi
+                if ! grep -Fq "PASS: selected date in Breezy contains expected day number" "$log"; then
+                    POST_DETAIL="Breezy selected-day evidence failed $log"
+                    return 1
+                fi
+            done
+            log="$MAESTRO_OUT/logs/widget_taps_nocrash.log"
+            if [[ ! -f $log ]] || ! grep -Fq "PASS: no fatal crash or ANR" "$log"; then
+                POST_DETAIL="crash check missing or failed: $log"
+                return 1
+            fi
             ;;
     esac
     return 0
@@ -505,7 +601,15 @@ PY
 )
         [[ -n $detail ]] || detail="Maestro exited with status $rc"
     else
-        if ! post_check "$flow"; then
+        if ! python3 "$ROOT_DIR/scripts/extract_maestro_bounds.py" \
+            --artifact-dir "$flow_art" \
+            --out-dir "$MAESTRO_OUT/bounds" \
+            --log-dir "$MAESTRO_OUT/logs" \
+            >"$MAESTRO_OUT/logs/${flow}_bounds.log" 2>&1; then
+            rc=1
+            detail=$(grep -m1 '^FAIL' "$MAESTRO_OUT/logs/${flow}_bounds.log" || true)
+            [[ -n $detail ]] || detail="could not extract screenshot bounds; see ${MAESTRO_OUT#"$ROOT_DIR"/}/logs/${flow}_bounds.log"
+        elif ! post_check "$flow"; then
             rc=1
             detail=$POST_DETAIL
         fi

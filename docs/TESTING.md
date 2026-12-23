@@ -8,7 +8,9 @@ disabled with `MAESTRO_CLI_NO_ANALYTICS=1` and
 `MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true` (set again by the script);
 `~/.maestro/analytics.json` has `"enabled": false`. The flows run on the
 existing `upbox-nogms` AVD (Android 16 / API 36, no Google services, 1080x2400,
-420 dpi, Wobblechair debug launcher).
+420 dpi, Wobblechair debug launcher). The image is userdebug, so
+`scripts/ui-test.sh` runs `adb root` after boot: the helper needs root to set
+the fixed AVD wall clock and to read Breezy's database for the daily-list log.
 
 ### How to run
 
@@ -21,98 +23,171 @@ bash scripts/ui-test.sh widget_taps      # one flow (with or without .yaml)
 
 `scripts/ui-test.sh [flow]` builds the debug APK when needed, boots the AVD
 headless (`BITWEATHER_AVD_PORT`, default `5556`), installs a fresh debug APK
-before every flow and seeds the debug-only fixture, runs the Maestro flow, and
-writes JUnit XML (`out/maestro/junit-<flow>.xml`), Maestro logs
-(`out/maestro/logs/<flow>.log`), raw artifacts
-(`out/maestro/artifacts/<flow>/`) and normalized screenshots
-(`out/maestro/screens/<flow>/`). It prints `PASS` or `FAIL` for every flow,
-keeps going after a failure, verifies the committed home-screen goldens for
-each flow and stops the emulator on exit, including failures. Golden mismatch
-diffs go to `out/screenshots/`. If Maestro's device discovery transiently does
-not see the emulator before a flow starts (shared adb contention), the script
-prints a warning, waits for the device and retries launching Maestro; a flow
-that actually started is never retried. The script is intentionally not part
-of `scripts/check.sh` because a full run takes several minutes.
+and seeds the debug-only fixture before every flow, fixes the AVD clock, runs
+the Maestro flow, and writes JUnit XML (`out/maestro/junit-<flow>.xml`),
+Maestro logs (`out/maestro/logs/<flow>.log`), raw artifacts
+(`out/maestro/artifacts/<flow>/`), normalized screenshots
+(`out/maestro/screens/<flow>/`), extracted crop bounds
+(`out/maestro/bounds/<screenshot>.json`) and proof logs such as
+`out/maestro/logs/widget_taps_breezy_daily.log`,
+`out/maestro/logs/widget_taps_breezy_<case>.txt` and
+`out/maestro/logs/widget_taps_nocrash.log`. It prints `PASS` or `FAIL` for
+every flow, keeps going after a failure, verifies the committed Maestro
+screenshots for each flow and stops the emulator on exit, including failures.
+Golden mismatch diffs go to `out/screenshots/`. If Maestro's device discovery
+transiently does not see the emulator before a flow starts (shared adb
+contention), the script prints a warning, waits for the device and retries
+launching Maestro; a flow that actually started is never retried. The script is
+intentionally not part of `scripts/check.sh` because a full run takes several
+minutes.
 
-### Deterministic weather fixture (debug only)
+### Deterministic weather fixture and fixed AVD clock (debug only)
 
-Live weather depends on the network, so the debug build contains a fixture
-hook that does not exist in release builds. A debug-only
-`BroadcastReceiver` (`org.upbox.weatherwidget.debug.FixtureReceiver`,
-action `org.upbox.weatherwidget.debug.FIXTURE`, optional boolean extra
-`stale`) writes a fixed weather snapshot for Berlin (fixed temperature,
-conditions, forecast, values and update time, with `stale=true` making it
-five hours old), sets the fixed manual place, switches to `BREEZY_ONLY` and
-redraws placed widgets. It makes the app files directory read-only after
-writing the cache so a background refresh cannot replace the fixture. The
-debug manifest additionally exports `ConfigActivity` for the resume helper
-used between home-screen screenshots. Both exist only in
+Live weather and the calendar date must not change screenshots, so the debug
+build contains a fixture hook that does not exist in release builds. A
+debug-only `BroadcastReceiver`
+(`org.upbox.weatherwidget.debug.FixtureReceiver`, action
+`org.upbox.weatherwidget.debug.FIXTURE`, optional boolean extras `stale`,
+`offline` and `redraw`) writes a fixed weather snapshot for Berlin with fixed
+date/time **Mon 2026-12-21 21:02 Europe/Berlin** (forecast dates
+2026-12-21..2026-12-28, precipitation window 2026-12-21 20:00-22:00
++01:00, `updatedAt` fixed at 21:02 or 16:02 when `stale=true`). By default it
+switches to `BREEZY_ONLY` and makes the app files directory read-only after
+writing the cache so a background refresh cannot replace the fixture.
+`offline=true` switches to `OPEN_METEO_ONLY` and leaves the directory writable
+so the offline flow can fail a refresh without replacing the cache and later
+write a fresh snapshot. `redraw=true` only re-renders placed widgets from the
+existing cache. The debug manifest additionally exports `ConfigActivity` for
+the resume helper used between home-screen screenshots. Both exist only in
 `app/src/debug/` and the debug manifest.
 
+No app clock override exists in either source set: the helper sets the AVD wall
+clock (`settings put global auto_time 0` and `date 122121022026.00`, timezone
+`Europe/Berlin`) right before the fixture redraw and home/widget capture; the
+UI test script also fixes it before each flow. Golden captures therefore pass
+on any calendar day even when the AVD starts on a different date.
+
 Release-build proof (run from the repository root after `source
-scripts/env.sh`):
+scripts/env.sh`; release greps must print nothing / exit 1, debug greps are the
+positive control and must find the fixture and fixed clock):
 
 ```bash
-./gradlew --no-daemon --max-workers=2 :app:processReleaseManifest :app:compileReleaseKotlin
-grep -R "FixtureReceiver\|debug.FIXTURE" app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
-grep -R -a "FixtureReceiver\|org.upbox.weatherwidget.debug.FIXTURE" app/build/intermediates/built_in_kotlinc/release/compileReleaseKotlin/classes
+./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:processReleaseManifest :app:compileReleaseKotlin
+grep -R "FixtureReceiver\|debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02" \
+  app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
+grep -R -a "FixtureReceiver\|org.upbox.weatherwidget.debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02\|EXTRA_OFFLINE" \
+  app/build/intermediates/built_in_kotlinc/release/compileReleaseKotlin/classes
+grep -R "FixtureReceiver\|debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02" \
+  app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml \
+  app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes
 ```
 
-Both greps must print nothing (exit status 1). The fixture receiver and its
-fixed data are present only in the debug source set.
+Dependency proof (release must be empty, debugUnitTestRuntimeClasspath is the
+positive control and must contain roborazzi/robolectric entries):
+
+```bash
+./gradlew --no-daemon --max-workers=2 :app:dependencies --configuration releaseRuntimeClasspath |
+  grep -Ei 'roborazzi|robolectric|maestro'
+./gradlew --no-daemon --max-workers=2 :app:dependencies --configuration debugUnitTestRuntimeClasspath |
+  grep -Ei 'roborazzi|robolectric|maestro'
+```
 
 ### Flows
 
 | Flow | What it exercises |
 | --- | --- |
-| `settings_en_de` | Main screen and weather settings in English, app language switched to German through the system App languages picker, main screen and settings verified in German, then restored to English. |
-| `fonts_and_packs` | Selects each checked font (Press Start 2P, Micro 5, Jersey 15) and each built-in icon pack (default, mono, dark mono), verifies its name/status is shown and captures home screenshots that must differ. |
+| `settings_en_de` | Main screen and weather settings in English, app language switched to German through the system App languages picker, main screen and settings verified in German, then restored to English. Also captures app-area goldens of the main and settings screens without the status bar. |
+| `fonts_and_packs` | Selects each checked font (Press Start 2P, Micro 5, Jersey 15) and each built-in icon pack (default, mono, dark mono), verifies its name/status is shown and captures home screenshots that must differ (plus scrolled settings screenshots). |
 | `style_settings` | Selects every text colour preset, rejects an invalid hex value while keeping the previous colour, applies a valid custom hex value, switches text outline Off/Shadow/Outline and resets all display settings through the confirmation dialog (including Cancel). |
-| `rows_and_formats` | Turns forecast, clock, date/place and detail rows off and back on, selects 3/4/5 forecast days, all date formats, 12-hour and 24-hour clocks and hPa/inHg/mmHg pressure units, with home screenshots and home changes verified. |
+| `rows_and_formats` | Turns forecast, clock, date/place and detail rows off and back on, selects 3/4/5 forecast days, all date formats, 12-hour and 24-hour clocks, restores the system time format, and selects hPa/inHg/mmHg pressure units, with home screenshots and home changes verified. |
 | `widget_pin` | Taps "Pin bitweather widget", accepts the launcher sheet and the system confirm dialog, verifies the fixture widget on the home screen and captures its screenshot. |
-| `widget_taps` | Taps the widget clock, date, place and a forecast column; after each tap checks the opened top-resumed activity with `adb shell dumpsys activity activities` (written to `out/maestro/logs/widget_taps_<tap>.dumpsys.txt`) and presses Home. |
-| `offline` | Enables airplane mode with the stale fixture, verifies the stale marker on the widget and in the settings `updatedAt`, taps Refresh now and verifies the stale cached data is still shown without a crash, then disables airplane mode. |
+| `widget_taps` | Before the flow, restores the recorded Breezy Weather 6.2.3 database `maestro/fixtures/breezyweather.db` (raw daily list starting 2026-12-20) because an emulator boot can refresh Breezy with the host date; the flow then prints the first dates of Breezy's raw daily list (must start with yesterday 2026-12-20 under the fixed clock, otherwise reports the case as NOT proven), grants Breezy read permission, taps the widget clock, date, place and forecast columns 0 (2026-12-21) and 2 (2026-12-23), asserting the **selected** date in Breezy's DetailsActivity hierarchy (Maestro `selected: true` + `containsChild`, plus saved screen-hierarchy evidence) and the top-resumed activity; revokes Breezy permission, taps column 2, asserts Breezy shows today (day 21) and scans logcat for crashes/ANRs. Saves dumpsys evidence under `out/maestro/logs/widget_taps_*.dumpsys.txt`. |
+| `offline` | Uses the `OPEN_METEO_ONLY` writable fixture. Enables airplane mode, pins the widget and verifies the stale marker; opens settings, taps Refresh now and verifies last error starts with `OPEN_METEO` and names a network failure, cached values stay, `updatedAt` stays the stale fixture value and the stale marker stays visible; disables airplane mode, taps Refresh now again and verifies a new `updatedAt` (fresh), `lastError` is `none` and the stale marker is gone on the widget. |
 
-### Home-screen perceptual goldens
+### Full-resolution Maestro screenshot goldens
 
-Home-screen screenshots are compared with the committed small PNGs in
-`screenshots/maestro/` (paths listed in `scripts/maestro-goldens.txt`) using
-`scripts/screenshots_diff.py`, a Python standard-library-only perceptual diff
-(same approach as the launcher flows). Goldens are downscaled to 180 px wide
-and compared on a 64x142 RGB grid. The status-bar clock, the launcher clock/date
-row (home page 0) and the widget's clock text line are masked out before
-comparison, so the current minute cannot cause flakiness; the weather icon,
-date/place, detail and forecast rows remain compared. `fonts_and_packs`,
-`style_settings` and `rows_and_formats` also use the `different` check to
-prove that the expected widget states actually change inside the widget region.
+All committed Maestro goldens in `screenshots/maestro/` (paths listed in
+`scripts/maestro-goldens.txt`) are **full-resolution crops**, compared by
+`scripts/screenshots_diff.py` (Python standard library only, no downscaling,
+no clock masks):
+
+- Home-screen screenshots are cropped to the exact bounds of the
+  `org.upbox.weatherwidget:id/widget_root` node from the UI hierarchy, not
+  fixed coordinates. Widget time/date, weather icon, details and forecast are
+  all compared.
+- App/settings screenshots are cropped to the app area between the system
+  status bar and navigation bar (bounds derived from the hierarchy/system
+  window nodes, not fixed coordinates), so the status-bar clock is excluded.
+- Each golden screenshot is preceded in the flow by an optional failing
+  `extendedWaitUntil` (`visible: "BOUNDS_<screenshot>_NOT_PRESENT"`,
+  `timeout: 200`, `optional: true`) using a short timeout so Maestro saves the
+  screen hierarchy for that step without failing the flow.
+  `scripts/extract_maestro_bounds.py` maps the marker in `commands.json` to
+  the saved hierarchy JSON and writes `out/maestro/bounds/<screenshot>.json`
+  (crop rect plus widget tap-zone rects for the regions manifest). The same
+  mechanism records Breezy selected-day evidence from `BREEZY_<name>_DAY_<n>`
+  markers.
+- A pixel counts as changed when its largest RGB channel delta is greater
+  than 16. The crop is EQUAL when the changed-pixel fraction is at most
+  **0.1 percent** (0.001). Noise was measured over 5 identical full-resolution
+  widget captures (all 10 pairs: 0 changed pixels of 391632, max noise
+  0.00000 percent), so no raised noise allowance was needed; the script refuses
+  limits above 0.3 percent.
+- `fonts_and_packs`, `style_settings` and `rows_and_formats` also use the same
+  cropped rule in the `different` check to prove the expected widget states
+  actually change. The two scrolled ConfigActivity captures in
+  `fonts_and_packs` use the helper's `/scroll-config` endpoint: it reopens
+  ConfigActivity at the top and applies five slow `motionevent` drags with a
+  pause before `UP`, which was verified pixel-identical across repeated runs
+  (no fling drift). The `offline_refresh_failed` capture is likewise scrolled
+  back to the clamped top title before the screenshot.
+- `scripts/test_visual_checks.py` is part of `scripts/check.sh`, uses only the
+  standard library and works on the committed goldens. It requires EQUAL for
+  every golden with itself; DIFFERENT for a widget-erased mutant, a
+  main-weather-icon-erased mutant, a forecast column shifted by one font cell
+  (24 px: Press Start 2P nativePx 8 × forecast multiple 3), 12 h vs 24 h,
+  inHg vs mmHg, 3 vs 5 days, every font pair and every pack pair; and
+  compares every pair of committed goldens, failing unless they are DIFFERENT
+  or belong to an explicit equal group listed in the script with a reason
+  (for example reset = default, invalid hex keeps amber, Outline is already
+  the default, language restored to English, default pack while Jersey 15 is
+  active, or the same default ConfigActivity screen).
 
 Record and verify as part of `scripts/screenshots.sh`:
 
 ```bash
-./scripts/screenshots.sh record   # Roborazzi goldens + Maestro home goldens
+./scripts/screenshots.sh record   # Roborazzi goldens + full-res Maestro crops + regions.json
 ./scripts/screenshots.sh verify   # also verifies Maestro goldens when out/maestro/screens exists
 ```
 
-`scripts/check.sh` runs `screenshots.sh verify`, so it checks the Maestro
-goldens when emulator output exists and reports them skipped on a clean clone.
-Re-record rule (same as Roborazzi): change screenshot goldens only for an
-intended visual change, run `./scripts/screenshots.sh record`, and list every
-changed image in the report. Never re-record goldens just to make an
-unintended `verify` failure pass.
+`scripts/check.sh` runs `screenshots.sh verify` and
+`scripts/test_visual_checks.py`, so it checks the Maestro goldens when
+emulator output exists and reports them skipped on a clean clone. Re-record
+rule (same as Roborazzi): change screenshot goldens only for an intended
+visual change, run `./scripts/screenshots.sh record`, and list every changed
+image in the report. Never re-record goldens just to make an unintended
+`verify` failure pass.
 
 ### Flake rule
 
 Every flow must pass in three consecutive full runs of `scripts/ui-test.sh`.
 A flow that fails once in three is flaky: fix the root cause (deterministic
-fixture, waits, selector, masking) or report it; do not retry silently or
-weaken assertions. The script does not retry failed flows.
+fixture, fixed AVD clock, waits, selector, deterministic scroll) or report it;
+do not retry silently or weaken assertions. The script does not retry failed
+flows.
 
 ### Verification limits
 
 These flows verify the app on the existing `upbox-nogms` emulator only. They
 do not verify real-device behaviour, OEM launchers, other emulator images,
-real live-weather network updates, or release signing. The fixture contents
-and fixed forecast are test data, not live weather.
+real live-weather network updates, or release signing. The fixture contents,
+the recorded Breezy database fixture and the fixed forecast are test data, not
+live weather. The Breezy day cases restore `maestro/fixtures/breezyweather.db`
+(recorded from Breezy Weather 6.2.3 on that AVD) before the flow, log the first
+dates of its daily list and report the case as not proven if that list does
+not start with yesterday (2026-12-20) under the fixed clock. The fixed AVD
+clock is emulator test state set by the helper; no app behaviour depends on
+it.
 
 ## Roborazzi screenshot regression tests
 

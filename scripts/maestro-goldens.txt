@@ -1,6 +1,13 @@
-# Home-screen Maestro screenshots compared with screenshots_diff.py.
+# Maestro UI screenshot goldens compared with screenshots_diff.py.
 # One path per line, relative to screenshots/maestro and out/maestro/screens:
 # <flow>/<takeScreenshot name>.png
+# Home-screen screenshots are cropped to the widget bounds from the UI
+# hierarchy; app screenshots are cropped to the app area between system bars.
+settings_en_de/settings_en_de_main_en.png
+settings_en_de/settings_en_de_settings_en.png
+settings_en_de/settings_en_de_main_de.png
+settings_en_de/settings_en_de_settings_de.png
+settings_en_de/settings_en_de_main_restored.png
 widget_pin/widget_pin_home.png
 fonts_and_packs/fonts_and_packs_font_press_start_2p.png
 fonts_and_packs/fonts_and_packs_font_micro5.png
@@ -8,6 +15,8 @@ fonts_and_packs/fonts_and_packs_font_jersey15.png
 fonts_and_packs/fonts_and_packs_pack_default.png
 fonts_and_packs/fonts_and_packs_pack_mono.png
 fonts_and_packs/fonts_and_packs_pack_dark.png
+fonts_and_packs/fonts_and_packs_settings_font.png
+fonts_and_packs/fonts_and_packs_settings_packs.png
 style_settings/style_settings_preset_amber.png
 style_settings/style_settings_invalid_kept.png
 style_settings/style_settings_hex_123abc.png
@@ -26,4 +35,6 @@ rows_and_formats/rows_and_formats_time_12h.png
 rows_and_formats/rows_and_formats_time_24h.png
 rows_and_formats/rows_and_formats_pressure_inhg.png
 rows_and_formats/rows_and_formats_pressure_mmhg.png
+widget_taps/widget_taps_place.png
 offline/offline_stale_home.png
+offline/offline_refresh_failed.png

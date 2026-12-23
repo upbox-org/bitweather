@@ -4,4 +4,8 @@ appId: org.upbox.weatherwidget
 - assertVisible:
     id: "org.upbox.weatherwidget:id/tap_clock_d"
 - assertVisible: "Weather widget\\. Time .*\\. Date .*\\. Berlin, 8 degrees, partly cloudy\\..*"
+- extendedWaitUntil:
+    visible: "BOUNDS_widget_pin_home_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: widget_pin_home

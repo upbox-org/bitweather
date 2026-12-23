@@ -1,0 +1,1165 @@
+{
+  "fonts_and_packs/fonts_and_packs_font_jersey15.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "fonts_and_packs/fonts_and_packs_font_micro5.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "fonts_and_packs/fonts_and_packs_font_press_start_2p.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "fonts_and_packs/fonts_and_packs_pack_dark.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "fonts_and_packs/fonts_and_packs_pack_default.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "fonts_and_packs/fonts_and_packs_pack_mono.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "fonts_and_packs/fonts_and_packs_settings_font.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  },
+  "fonts_and_packs/fonts_and_packs_settings_packs.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  },
+  "offline/offline_refresh_failed.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  },
+  "offline/offline_stale_home.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_date_day_month.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_date_numeric.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_forecast_3.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        269,
+        481
+      ],
+      [
+        269,
+        324,
+        527,
+        481
+      ],
+      [
+        527,
+        324,
+        785,
+        481
+      ],
+      null,
+      null
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_forecast_4.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        204,
+        481
+      ],
+      [
+        204,
+        324,
+        397,
+        481
+      ],
+      [
+        397,
+        324,
+        591,
+        481
+      ],
+      [
+        591,
+        324,
+        785,
+        481
+      ],
+      null
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_forecast_5.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_pressure_inhg.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_pressure_mmhg.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_rows_all_off.png": {
+    "forecast_columns": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "kind": "widget",
+    "main_icon": null,
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_rows_all_on.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_rows_forecast_off.png": {
+    "forecast_columns": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      228
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_time_12h.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "rows_and_formats/rows_and_formats_time_24h.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "settings_en_de/settings_en_de_main_de.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  },
+  "settings_en_de/settings_en_de_main_en.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  },
+  "settings_en_de/settings_en_de_main_restored.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  },
+  "settings_en_de/settings_en_de_settings_de.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  },
+  "settings_en_de/settings_en_de_settings_en.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  },
+  "style_settings/style_settings_hex_123abc.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "style_settings/style_settings_invalid_kept.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "style_settings/style_settings_outline.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "style_settings/style_settings_outline_off.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "style_settings/style_settings_preset_amber.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "style_settings/style_settings_reset.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "widget_pin/widget_pin_home.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "widget_taps/widget_taps_place.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  }
+}

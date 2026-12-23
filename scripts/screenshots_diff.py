@@ -1,41 +1,37 @@
 #!/usr/bin/env python3
-"""Record and verify small perceptual goldens for Maestro home screenshots.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Record and verify full-resolution crops of Maestro UI screenshots.
 
-Uses only the Python standard library (zlib, struct). The real Maestro
-screenshots are large 1080x2400 PNGs; goldens are downscaled to a small width
-and verification compares both images on a fixed coarse RGB grid so status bar
-changes or a few antialiasing pixels do not fail the check. Clock text regions
-are masked out so the current minute cannot make a run flaky.
+Uses only the Python standard library (zlib, struct, json). Home-screen
+screenshots are cropped to the bitweather widget bounds from the UI hierarchy
+(`out/maestro/bounds/<screenshot>.json`, written by the Maestro helper). App
+screenshots (main/settings screens) are cropped to the app area below the
+status bar and above the navigation bar. No downscaling and no clock masks are
+applied: the fixture/AVD clock is fixed in the flows so time and date text is
+compared too.
+
+A pixel counts as changed when its largest RGB channel delta is greater than
+CHANGED_PIXEL_DELTA (16). A comparison is EQUAL when the changed-pixel
+fraction is at most the limit (0.1 percent by default; measured emulator noise
+may raise it up to 0.3 percent).
 
 Usage:
-  screenshots_diff.py record --goldens DIR --source DIR NAME [NAME...]
-  screenshots_diff.py verify --goldens DIR --source DIR --out DIR NAME [NAME...]
-  screenshots_diff.py different --a FILE --b FILE [--threshold 0.0001]
+  screenshots_diff.py record --goldens DIR --source DIR --bounds DIR [--regions FILE] NAME [NAME...]
+  screenshots_diff.py verify --goldens DIR --source DIR --bounds DIR --out DIR NAME [NAME...]
+  screenshots_diff.py different --a FILE --b FILE --bounds DIR [--threshold 0.001]
 """
 from __future__ import annotations
 
 import argparse
+import json
 import struct
 import sys
 import zlib
 from pathlib import Path
 
-GOLDEN_MAX_WIDTH = 180
-COMPARE_WIDTH = 64
-COMPARE_HEIGHT = 142
-MEAN_ABS_THRESHOLD = 0.025
-CHANGED_FRACTION_THRESHOLD = 0.06
-CHANGED_CELL_DELTA = 48
-
-# Normalized x0, y0, x1, y1 rectangles masked out before comparing. They cover
-# the status bar time, the launcher clock/date row on home page 0 and the
-# bitweather widget clock text line (y 295..365 px on the 1080x2400 test AVD),
-# leaving the weather icon, date/place/detail and forecast rows visible.
-CLOCK_MASKS = (
-    (0.0, 0.0, 0.30, 0.05),
-    (0.0, 0.07, 0.60, 0.115),
-    (0.0, 0.123, 0.55, 0.152),
-)
+CHANGED_PIXEL_DELTA = 16
+DEFAULT_CHANGED_LIMIT = 0.001
+MAX_CHANGED_LIMIT = 0.003
 
 
 def _paeth(a: int, b: int, c: int) -> int:
@@ -154,204 +150,251 @@ def write_png(path: Path, width: int, height: int, rgb: bytes) -> None:
     path.write_bytes(bytes(out))
 
 
-def mask_clock_regions(rgb: bytes, width: int, height: int) -> bytes:
-    """Black out the masked clock rectangles before resampling."""
-    out = bytearray(rgb)
-    for x0, y0, x1, y1 in CLOCK_MASKS:
-        left = max(0, int(x0 * width))
-        right = min(width, int(round(x1 * width)))
-        top = max(0, int(y0 * height))
-        bottom = min(height, int(round(y1 * height)))
-        if left >= right or top >= bottom:
-            continue
-        for y in range(top, bottom):
-            start = (y * width + left) * 3
-            end = (y * width + right) * 3
-            out[start:end] = b"\x00" * (end - start)
-    return bytes(out)
+def _bounds_path(bounds_dir: Path, name: str) -> Path:
+    return bounds_dir / f"{Path(name).stem}.json"
 
 
-def resample_rgb(
-    rgb: bytes, width: int, height: int, target_w: int, target_h: int
-) -> bytes:
-    """Box-filter downscale."""
-    out = bytearray(target_w * target_h * 3)
-    for ty in range(target_h):
-        y0 = ty * height // target_h
-        y1 = max(y0 + 1, (ty + 1) * height // target_h)
-        for tx in range(target_w):
-            x0 = tx * width // target_w
-            x1 = max(x0 + 1, (tx + 1) * width // target_w)
-            r = g = b = count = 0
-            for y in range(y0, min(y1, height)):
-                row = y * width * 3
-                for x in range(x0, min(x1, width)):
-                    i = row + x * 3
-                    r += rgb[i]
-                    g += rgb[i + 1]
-                    b += rgb[i + 2]
-                    count += 1
-            i = (ty * target_w + tx) * 3
-            if count:
-                out[i] = r // count
-                out[i + 1] = g // count
-                out[i + 2] = b // count
-    return bytes(out)
+def load_bounds(bounds_dir: Path, name: str) -> dict:
+    path = _bounds_path(bounds_dir, name)
+    if not path.is_file():
+        raise FileNotFoundError(f"missing UI bounds metadata for {name}: {path}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if "rect" not in data or len(data["rect"]) != 4:
+        raise ValueError(f"invalid bounds metadata: {path}")
+    return data
 
 
-def masked_cell(tx: int, ty: int) -> bool:
-    cx = (tx + 0.5) / COMPARE_WIDTH
-    cy = (ty + 0.5) / COMPARE_HEIGHT
-    for x0, y0, x1, y1 in CLOCK_MASKS:
-        if x0 <= cx <= x1 and y0 <= cy <= y1:
-            return True
-    return False
+def crop_rgb(
+    rgb: bytes,
+    width: int,
+    height: int,
+    rect: list[int] | tuple[int, ...],
+) -> tuple[int, int, bytes]:
+    left, top, right, bottom = (int(v) for v in rect)
+    if left < 0 or top < 0 or right > width or bottom > height:
+        raise ValueError(
+            f"crop rect {list(rect)} outside image {width}x{height}"
+        )
+    if left >= right or top >= bottom:
+        raise ValueError(f"empty crop rect {list(rect)}")
+    crop_w = right - left
+    crop_h = bottom - top
+    out = bytearray(crop_w * crop_h * 3)
+    crop_stride = crop_w * 3
+    for y in range(crop_h):
+        src_start = ((top + y) * width + left) * 3
+        dst_start = y * crop_stride
+        out[dst_start:dst_start + crop_stride] = rgb[
+            src_start:src_start + crop_stride
+        ]
+    return crop_w, crop_h, bytes(out)
 
 
-def write_downscaled(source: Path, golden: Path) -> tuple[int, int]:
-    width, height, rgb = read_png(source)
-    masked = mask_clock_regions(rgb, width, height)
-    target_w = min(width, GOLDEN_MAX_WIDTH)
-    target_h = max(1, round(height * target_w / width))
-    small = resample_rgb(masked, width, height, target_w, target_h)
-    write_png(golden, target_w, target_h, small)
-    return target_w, target_h
+def changed_pixel_count(
+    a_rgb: bytes,
+    b_rgb: bytes,
+    delta: int = CHANGED_PIXEL_DELTA,
+    stop_after: int | None = None,
+) -> tuple[int, int]:
+    if len(a_rgb) != len(b_rgb) or len(a_rgb) % 3 != 0:
+        raise ValueError("RGB buffers must have the same pixel size")
+    total = len(a_rgb) // 3
+    changed = 0
+    a = a_rgb
+    b = b_rgb
+    for i in range(0, len(a), 3):
+        if (
+            abs(a[i] - b[i]) > delta
+            or abs(a[i + 1] - b[i + 1]) > delta
+            or abs(a[i + 2] - b[i + 2]) > delta
+        ):
+            changed += 1
+            if stop_after is not None and changed >= stop_after:
+                return changed, total
+    return changed, total
 
 
-def compare(source: Path, golden: Path, out_dir: Path | None) -> tuple[bool, str]:
+def compare_rgb(
+    a_rgb: bytes,
+    b_rgb: bytes,
+    *,
+    limit: float = DEFAULT_CHANGED_LIMIT,
+    delta: int = CHANGED_PIXEL_DELTA,
+    early_exit: bool = False,
+) -> tuple[bool, int, int]:
+    """Return (equal, changed_pixels, total_pixels) for two same-size RGB buffers."""
+    if limit < 0 or limit > MAX_CHANGED_LIMIT:
+        raise ValueError(
+            f"changed-pixel limit {limit} outside 0..{MAX_CHANGED_LIMIT}"
+        )
+    total = len(a_rgb) // 3
+    if early_exit:
+        # changed/total > limit  <=>  changed >= floor(limit*total) + 1
+        max_equal = int(limit * total)
+        changed, total = changed_pixel_count(
+            a_rgb, b_rgb, delta=delta, stop_after=max_equal + 1
+        )
+        return changed <= max_equal, changed, total
+    changed, total = changed_pixel_count(a_rgb, b_rgb, delta=delta)
+    return changed / max(total, 1) <= limit, changed, total
+
+
+def write_diff_png(
+    path: Path,
+    width: int,
+    height: int,
+    a_rgb: bytes,
+    b_rgb: bytes,
+    delta: int = CHANGED_PIXEL_DELTA,
+) -> None:
+    out = bytearray(width * height * 3)
+    for i in range(0, len(out), 3):
+        if (
+            abs(a_rgb[i] - b_rgb[i]) > delta
+            or abs(a_rgb[i + 1] - b_rgb[i + 1]) > delta
+            or abs(a_rgb[i + 2] - b_rgb[i + 2]) > delta
+        ):
+            out[i] = 255
+            out[i + 1] = 0
+            out[i + 2] = 0
+        else:
+            grey = (
+                b_rgb[i] * 30 + b_rgb[i + 1] * 59 + b_rgb[i + 2] * 11
+            ) // 100 // 4
+            out[i] = grey
+            out[i + 1] = grey
+            out[i + 2] = grey
+    write_png(path, width, height, bytes(out))
+
+
+def compare_paths(
+    source: Path,
+    golden: Path,
+    bounds: dict,
+    *,
+    limit: float = DEFAULT_CHANGED_LIMIT,
+    out_dir: Path | None = None,
+    golden_name: str = "",
+) -> tuple[bool, str]:
+    sw, sh, srgb = read_png(source)
+    cw, ch, crgb = crop_rgb(srgb, sw, sh, bounds["rect"])
     if not golden.is_file():
         return False, f"missing golden {golden}"
-    sw, sh, srgb = read_png(source)
     gw, gh, grgb = read_png(golden)
-    if abs((sw / sh) - (gw / gh)) > 0.02:
-        return False, f"aspect ratio changed: {sw}x{sh} vs golden {gw}x{gh}"
-    srgb = mask_clock_regions(srgb, sw, sh)
-    grgb = mask_clock_regions(grgb, gw, gh)
-    a = resample_rgb(srgb, sw, sh, COMPARE_WIDTH, COMPARE_HEIGHT)
-    b = resample_rgb(grgb, gw, gh, COMPARE_WIDTH, COMPARE_HEIGHT)
-    total = 0
-    changed = 0
-    cells = 0
-    diff_rgb = bytearray(COMPARE_WIDTH * COMPARE_HEIGHT * 3)
-    for ty in range(COMPARE_HEIGHT):
-        for tx in range(COMPARE_WIDTH):
-            if masked_cell(tx, ty):
-                continue
-            i = ty * COMPARE_WIDTH + tx
-            base = i * 3
-            d0 = abs(a[base] - b[base])
-            d1 = abs(a[base + 1] - b[base + 1])
-            d2 = abs(a[base + 2] - b[base + 2])
-            total += d0 + d1 + d2
-            cells += 1
-            peak = max(d0, d1, d2)
-            if peak > CHANGED_CELL_DELTA:
-                changed += 1
-            diff_rgb[base] = min(255, d0 * 3)
-            diff_rgb[base + 1] = min(255, d1 * 3)
-            diff_rgb[base + 2] = min(255, d2 * 3)
-    cells = max(cells, 1)
-    mean_abs = total / (cells * 3 * 255)
-    changed_fraction = changed / cells
-    ok = (
-        mean_abs <= MEAN_ABS_THRESHOLD
-        and changed_fraction <= CHANGED_FRACTION_THRESHOLD
-    )
+    if (cw, ch) != (gw, gh):
+        return (
+            False,
+            f"crop size changed: source crop {cw}x{ch} "
+            f"({bounds.get('kind', 'unknown')} rect {bounds['rect']}) "
+            f"vs golden {gw}x{gh}",
+        )
+    equal, changed, total = compare_rgb(crgb, grgb, limit=limit)
+    fraction = changed / max(total, 1)
     message = (
-        f"mean_abs={mean_abs:.4f} changed={changed_fraction:.4f} "
-        f"({sw}x{sh} vs {gw}x{gh})"
+        f"changed={fraction:.5f} ({changed}/{total} px, delta>{CHANGED_PIXEL_DELTA}, "
+        f"limit={limit:.4f}) crop={cw}x{ch}"
     )
-    if not ok and out_dir is not None:
-        flat = golden.with_suffix("").as_posix().replace("/", "_")
-        write_png(
-            out_dir / f"maestro_{flat}_diff.png",
-            COMPARE_WIDTH,
-            COMPARE_HEIGHT,
-            bytes(diff_rgb),
-        )
-    return ok, message
+    if not equal and out_dir is not None:
+        flat = golden_name.removesuffix(".png").replace("/", "_")
+        write_diff_png(out_dir / f"maestro_{flat}_diff.png", cw, ch, crgb, grgb)
+    return equal, message
 
 
-def mean_abs_difference(a_path: Path, b_path: Path) -> float:
-    """Mean absolute difference inside the widget region (home page 1)."""
-    aw, ah, argb = read_png(a_path)
-    bw, bh, brgb = read_png(b_path)
-    argb = mask_clock_regions(argb, aw, ah)
-    brgb = mask_clock_regions(brgb, bw, bh)
-    a = resample_rgb(argb, aw, ah, COMPARE_WIDTH, COMPARE_HEIGHT)
-    b = resample_rgb(brgb, bw, bh, COMPARE_WIDTH, COMPARE_HEIGHT)
-    total = 0
-    cells = 0
-    for ty in range(COMPARE_HEIGHT):
-        cy = (ty + 0.5) / COMPARE_HEIGHT
-        if not (0.07 <= cy <= 0.29):
-            continue
-        for tx in range(COMPARE_WIDTH):
-            cx = (tx + 0.5) / COMPARE_WIDTH
-            if not (0.0 <= cx <= 0.80):
-                continue
-            if masked_cell(tx, ty):
-                continue
-            base = (ty * COMPARE_WIDTH + tx) * 3
-            total += abs(a[base] - b[base])
-            total += abs(a[base + 1] - b[base + 1])
-            total += abs(a[base + 2] - b[base + 2])
-            cells += 1
-    return total / (max(cells, 1) * 3 * 255)
+def stable_name(name: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in name)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("record", "verify"):
-        p = sub.add_parser(name)
-        p.add_argument("--goldens", required=True)
-        p.add_argument("--source", required=True)
-        if name == "verify":
-            p.add_argument("--out", required=True)
-        p.add_argument("names", nargs="+")
-    different = sub.add_parser("different")
-    different.add_argument("--a", required=True)
-    different.add_argument("--b", required=True)
-    different.add_argument("--threshold", type=float, default=0.0001)
-    args = parser.parse_args()
+def record_regions_entry(bounds: dict, crop_w: int, crop_h: int) -> dict:
+    entry: dict = {
+        "kind": bounds.get("kind", "unknown"),
+        "size": [crop_w, crop_h],
+    }
+    if bounds.get("kind") == "widget":
+        left, top, _, _ = bounds["rect"]
+        elements = bounds.get("elements") or {}
 
-    if args.command == "different":
-        a = Path(args.a)
-        b = Path(args.b)
-        if not a.is_file() or not b.is_file():
-            print(f"FAIL: missing image for difference check: {a} {b}")
-            return 1
-        mean_abs = mean_abs_difference(a, b)
-        if mean_abs >= args.threshold:
-            print(f"PASS: images differ (mean_abs={mean_abs:.4f})")
-            return 0
-        print(
-            f"FAIL: images are too similar: {a.name} vs {b.name} "
-            f"(mean_abs={mean_abs:.4f} < {args.threshold})"
-        )
-        return 1
+        def relative(key: str) -> list[int] | None:
+            rect = elements.get(key)
+            if not rect:
+                return None
+            return [
+                int(rect[0]) - left,
+                int(rect[1]) - top,
+                int(rect[2]) - left,
+                int(rect[3]) - top,
+            ]
 
+        entry["main_icon"] = relative("tap_weather_top_d")
+        entry["forecast_columns"] = [
+            relative(f"tap_forecast_d{index}") for index in range(5)
+        ]
+    return entry
+
+
+def record_main(args: argparse.Namespace) -> int:
     goldens = Path(args.goldens)
     source = Path(args.source)
+    bounds_dir = Path(args.bounds)
+    regions_path = Path(args.regions) if args.regions else None
+    regions: dict = {}
+    if regions_path and regions_path.is_file():
+        regions = json.loads(regions_path.read_text(encoding="utf-8"))
+    skipped = 0
+    for name in args.names:
+        src = source / name
+        golden = goldens / name
+        if not src.is_file():
+            print(f"SKIP: maestro {name} (missing {src})")
+            skipped += 1
+            continue
+        try:
+            bounds = load_bounds(bounds_dir, name)
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"FAIL: maestro {name}: {exc}")
+            return 1
+        width, height, rgb = read_png(src)
+        crop_w, crop_h, crop_rgb_data = crop_rgb(
+            rgb, width, height, bounds["rect"]
+        )
+        write_png(golden, crop_w, crop_h, crop_rgb_data)
+        if regions_path is not None:
+            regions[name] = record_regions_entry(bounds, crop_w, crop_h)
+        print(
+            f"RECORD: maestro {name} ({crop_w}x{crop_h}, "
+            f"{bounds.get('kind', 'unknown')} rect {bounds['rect']})"
+        )
+    if regions_path is not None:
+        regions_path.parent.mkdir(parents=True, exist_ok=True)
+        regions_path.write_text(
+            json.dumps(regions, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    return 0 if skipped == 0 or skipped < len(args.names) else 1
+
+
+def verify_main(args: argparse.Namespace) -> int:
+    goldens = Path(args.goldens)
+    source = Path(args.source)
+    bounds_dir = Path(args.bounds)
+    out_dir = Path(args.out)
     failed = 0
     skipped = 0
     for name in args.names:
         src = source / name
         golden = goldens / name
-        if args.command == "record":
-            if not src.is_file():
-                print(f"SKIP: maestro {name} (missing {src})")
-                skipped += 1
-                continue
-            w, h = write_downscaled(src, golden)
-            print(f"RECORD: maestro {name} ({w}x{h})")
-            continue
         if not src.is_file():
             print(f"SKIP: maestro {name} (missing {src})")
             skipped += 1
             continue
-        ok, message = compare(src, golden, Path(args.out))
+        try:
+            bounds = load_bounds(bounds_dir, name)
+            ok, message = compare_paths(
+                src, golden, bounds, out_dir=out_dir, golden_name=name
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"FAIL: maestro {name}: {exc}")
+            failed += 1
+            continue
         if ok:
             print(f"PASS: maestro {name} ({message})")
         else:
@@ -361,6 +404,80 @@ def main() -> int:
         print(f"FAIL: {failed} Maestro golden(s) changed; diffs in {args.out}")
         return 1
     return 0
+
+
+def different_main(args: argparse.Namespace) -> int:
+    a = Path(args.a)
+    b = Path(args.b)
+    if not a.is_file() or not b.is_file():
+        print(f"FAIL: missing image for difference check: {a} {b}")
+        return 1
+    if args.threshold < 0 or args.threshold > MAX_CHANGED_LIMIT:
+        print(
+            f"FAIL: difference threshold {args.threshold} outside "
+            f"0..{MAX_CHANGED_LIMIT}"
+        )
+        return 1
+    try:
+        bounds_a = load_bounds(Path(args.bounds), a.name)
+        bounds_b = load_bounds(Path(args.bounds), b.name)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    aw, ah, argb = read_png(a)
+    bw, bh, brgb = read_png(b)
+    try:
+        acw, ach, acrgb = crop_rgb(argb, aw, ah, bounds_a["rect"])
+        bcw, bch, bcrgb = crop_rgb(brgb, bw, bh, bounds_b["rect"])
+    except ValueError as exc:
+        print(f"FAIL: {exc}")
+        return 1
+    if (acw, ach) != (bcw, bch):
+        print(
+            f"PASS: images differ (crop size {acw}x{ach} vs {bcw}x{bch})"
+        )
+        return 0
+    equal, changed, total = compare_rgb(
+        acrgb, bcrgb, limit=args.threshold, early_exit=True
+    )
+    fraction = changed / max(total, 1)
+    detail = (
+        f"changed={fraction:.5f} ({changed}/{total} px, "
+        f"delta>{CHANGED_PIXEL_DELTA}, threshold={args.threshold:.4f}) "
+        f"crop={acw}x{ach}"
+    )
+    if not equal:
+        print(f"PASS: images differ ({detail})")
+        return 0
+    print(f"FAIL: images are too similar: {a.name} vs {b.name} ({detail})")
+    return 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("record", "verify"):
+        p = sub.add_parser(name)
+        p.add_argument("--goldens", required=True)
+        p.add_argument("--source", required=True)
+        p.add_argument("--bounds", required=True)
+        if name == "record":
+            p.add_argument("--regions")
+        else:
+            p.add_argument("--out", required=True)
+        p.add_argument("names", nargs="+")
+    different = sub.add_parser("different")
+    different.add_argument("--a", required=True)
+    different.add_argument("--b", required=True)
+    different.add_argument("--bounds", required=True)
+    different.add_argument("--threshold", type=float, default=DEFAULT_CHANGED_LIMIT)
+    args = parser.parse_args()
+
+    if args.command == "record":
+        return record_main(args)
+    if args.command == "verify":
+        return verify_main(args)
+    return different_main(args)
 
 
 if __name__ == "__main__":

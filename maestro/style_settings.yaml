@@ -60,6 +60,10 @@ appId: org.upbox.weatherwidget
     waitToSettleTimeoutMs: 100
 - assertVisible: "Amber"
 - runFlow: _home_widget.yaml
+- extendedWaitUntil:
+    visible: "BOUNDS_style_settings_preset_amber_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: style_settings_preset_amber
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -89,6 +93,10 @@ appId: org.upbox.weatherwidget
     centerElement: true
 - assertVisible: "Invalid hex colour\\. Use #RRGGBB \\(for example #FFD166\\)\\."
 - runFlow: _home_widget.yaml
+- extendedWaitUntil:
+    visible: "BOUNDS_style_settings_invalid_kept_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: style_settings_invalid_kept
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -118,6 +126,10 @@ appId: org.upbox.weatherwidget
     centerElement: true
 - assertVisible: "Current text colour: #123ABC"
 - runFlow: _home_widget.yaml
+- extendedWaitUntil:
+    visible: "BOUNDS_style_settings_hex_123abc_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: style_settings_hex_123abc
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -135,6 +147,10 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/widget_outline_outline"
     checked: true
 - runFlow: _home_widget.yaml
+- extendedWaitUntil:
+    visible: "BOUNDS_style_settings_outline_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: style_settings_outline
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -144,6 +160,10 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/widget_outline_off"
     checked: true
 - runFlow: _home_widget.yaml
+- extendedWaitUntil:
+    visible: "BOUNDS_style_settings_outline_off_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: style_settings_outline_off
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -181,4 +201,8 @@ appId: org.upbox.weatherwidget
     centerElement: true
 - assertVisible: "White"
 - runFlow: _home_widget.yaml
+- extendedWaitUntil:
+    visible: "BOUNDS_style_settings_reset_NOT_PRESENT"
+    timeout: 200
+    optional: true
 - takeScreenshot: style_settings_reset
