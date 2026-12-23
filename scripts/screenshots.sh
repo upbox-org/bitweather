@@ -9,12 +9,13 @@ usage() {
 Usage: scripts/screenshots.sh record|verify [gradle arguments]
 
 record  Render the Roborazzi screenshot tests into screenshots/roborazzi and
-        refresh the small Maestro home-screen goldens from out/maestro/screens.
+        refresh the full-resolution Maestro UI screenshot crops and regions
+        manifest from out/maestro/screens + out/maestro/bounds.
 verify  Render and compare all Roborazzi screenshots against the committed
         goldens; mismatch images are written to out/screenshots. When
-        out/maestro/screens has Maestro screenshots, compare the home-screen
-        goldens in screenshots/maestro with the perceptual diff as well. Run
-        scripts/check.sh or ./gradlew once first.
+        out/maestro/screens has Maestro screenshots, compare the cropped
+        Maestro goldens in screenshots/maestro as well. Run scripts/check.sh
+        or ./gradlew once first.
 EOF
 }
 
@@ -48,7 +49,9 @@ fi
 goldens="$ROOT_DIR/screenshots/roborazzi"
 maestro_goldens="$ROOT_DIR/screenshots/maestro"
 maestro_source="$ROOT_DIR/out/maestro/screens"
+maestro_bounds="$ROOT_DIR/out/maestro/bounds"
 maestro_list="$ROOT_DIR/scripts/maestro-goldens.txt"
+maestro_regions="$maestro_goldens/regions.json"
 out_dir="$ROOT_DIR/out/screenshots"
 metadata_dir="$out_dir/readability-metadata"
 negative_dir="$ROOT_DIR/out/readability-negative"
@@ -85,10 +88,12 @@ cd "$ROOT_DIR"
 if [[ $mode == record ]]; then
     python3 "$ROOT_DIR/scripts/assemble_readability_manifest.py" \
         "$metadata_dir" "$goldens/readability_manifest.json"
-    echo "==> Maestro home-screen goldens (record)"
+    echo "==> Maestro UI screenshot goldens (record)"
     python3 "$ROOT_DIR/scripts/screenshots_diff.py" record \
         --goldens "$maestro_goldens" \
         --source "$maestro_source" \
+        --bounds "$maestro_bounds" \
+        --regions "$maestro_regions" \
         "${MAESTRO_GOLDENS[@]}"
     echo "PASS: recorded Roborazzi and Maestro screenshots"
 else
@@ -105,14 +110,15 @@ else
         exit 1
     fi
     if [[ -d $maestro_source ]]; then
-        echo "==> Maestro home-screen golden comparison (verify)"
+        echo "==> Maestro UI screenshot golden comparison (verify)"
         python3 "$ROOT_DIR/scripts/screenshots_diff.py" verify \
             --goldens "$maestro_goldens" \
             --source "$maestro_source" \
+            --bounds "$maestro_bounds" \
             --out "$out_dir" \
             "${MAESTRO_GOLDENS[@]}"
     else
-        echo "SKIP: Maestro home-screen golden comparison (out/maestro/screens is absent)"
+        echo "SKIP: Maestro UI screenshot golden comparison (out/maestro/screens is absent)"
     fi
     echo "PASS: screenshot verification"
 fi

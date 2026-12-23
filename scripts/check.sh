@@ -67,6 +67,13 @@ if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then
     exit 1
 fi
 
+# Self-tests for the full-resolution Maestro golden comparison (mutations and
+# every pair of committed golden states), standard library only.
+if ! python3 "$ROOT_DIR/scripts/test_visual_checks.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
 # Hard edge readability gate: every text run and icon must reach WCAG
 # contrast 3.0 on at least 95 percent of its ink border sides in every
 # committed widget golden.

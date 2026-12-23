@@ -18,24 +18,35 @@ import org.upbox.weatherwidget.data.WeatherDataProvider
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 import java.time.LocalDate
-import java.time.ZoneId
+import java.time.OffsetDateTime
 
 /**
  * Debug-only fixture hook for deterministic Maestro UI tests.
  *
- * Triggered by the broadcast action [ACTION_FIXTURE] with an optional boolean
- * extra [EXTRA_STALE]. It writes a fixed snapshot and fixed place into the
- * normal cache/settings and immediately redraws placed widgets. The receiver
- * and fixed data exist only in the debug source set and debug manifest.
+ * Triggered by the broadcast action [ACTION_FIXTURE] with optional boolean
+ * extras [EXTRA_STALE], [EXTRA_OFFLINE] and [EXTRA_REDRAW]. It writes a fixed
+ * snapshot and fixed place into the normal cache/settings and immediately
+ * redraws placed widgets. The fixture clock is fixed at Mon 2026-12-21 21:02
+ * Europe/Berlin and the forecast/precipitation dates match that day, so the
+ * UI tests do not depend on the calendar date. [EXTRA_OFFLINE] selects
+ * OPEN_METEO_ONLY and leaves the files directory writable so the offline flow
+ * can prove a network failure keeps the cache and a later refresh replaces
+ * it. [EXTRA_REDRAW] only re-renders placed widgets from the existing cache.
+ * The receiver and fixed data exist only in the debug source set and debug
+ * manifest.
  */
 class FixtureReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_FIXTURE) return
         val app = context.applicationContext
-        val now = System.currentTimeMillis()
+        if (intent.getBooleanExtra(EXTRA_REDRAW, false)) {
+            BitweatherWidgetProvider.updateAllWidgets(app)
+            return
+        }
+        val offline = intent.getBooleanExtra(EXTRA_OFFLINE, false)
         val stale = intent.getBooleanExtra(EXTRA_STALE, false)
-        val updatedAt = if (stale) now - STALE_AGE_MILLIS else now
-        val today = LocalDate.now(ZoneId.systemDefault())
+        val updatedAt = if (stale) FIXED_NOW_MILLIS - STALE_AGE_MILLIS else FIXED_NOW_MILLIS
+        val today = LocalDate.parse(FIXED_DATE)
         val daily = listOf(
             Daily(today.toString(), 9.0, 2.0, Condition.PARTLY_CLOUDY),
             Daily(today.plusDays(1).toString(), 7.0, 1.0, Condition.RAIN),
@@ -76,7 +87,7 @@ class FixtureReceiver : BroadcastReceiver() {
             ),
         )
         val settings = SharedPrefsWeatherSettings(app)
-        settings.mode = SourceMode.BREEZY_ONLY
+        settings.mode = if (offline) SourceMode.OPEN_METEO_ONLY else SourceMode.BREEZY_ONLY
         settings.manualName = "Berlin"
         settings.manualLat = 52.52
         settings.manualLon = 13.41
@@ -86,13 +97,19 @@ class FixtureReceiver : BroadcastReceiver() {
         // refresh can succeed even in BREEZY_ONLY mode. Make the files
         // directory read-only after writing the fixture so WeatherRepository
         // cannot replace the cached snapshot (cache.write then fails inside
-        // its try block and the fixture is kept).
+        // its try block and the fixture is kept). The offline flow uses
+        // OPEN_METEO_ONLY with network enabled only after its first refresh
+        // attempt, so it keeps the directory writable for the later success.
         val filesDir = app.filesDir
         filesDir.setWritable(true, false)
-        try {
+        if (offline) {
             FileWeatherCache.forContext(app).write(snapshot)
-        } finally {
-            filesDir.setWritable(false, false)
+        } else {
+            try {
+                FileWeatherCache.forContext(app).write(snapshot)
+            } finally {
+                filesDir.setWritable(false, false)
+            }
         }
         settings.lastError = null
         WeatherDataProvider.notifyChanged(app)
@@ -102,6 +119,11 @@ class FixtureReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_FIXTURE = "org.upbox.weatherwidget.debug.FIXTURE"
         const val EXTRA_STALE = "stale"
+        const val EXTRA_OFFLINE = "offline"
+        const val EXTRA_REDRAW = "redraw"
+        const val FIXED_DATE = "2026-12-21"
+        val FIXED_NOW_MILLIS: Long =
+            OffsetDateTime.parse("2026-12-21T21:02:00+01:00").toInstant().toEpochMilli()
         private const val STALE_AGE_MILLIS = 5L * 60L * 60L * 1000L
     }
 }

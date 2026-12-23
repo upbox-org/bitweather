@@ -4,18 +4,25 @@
 Endpoints:
   GET /health
   GET /resume-config
-  GET /home-widget
+  GET /home-widget                     fix AVD clock, redraw widget, show home page
+  GET /scroll-config?swipes=N          reopen ConfigActivity at top and swipe N times
   GET /activity?name=LABEL&expect=SUBSTRING&wait=MS
+  GET /breezy-daily                    log first dates of Breezy's raw daily list
+  GET /breezy-permission?mode=grant|revoke
+  GET /no-crash                       scan logcat for app crashes since clear
+  GET /clear-logcat
 
-/activity runs `adb -s SERIAL shell dumpsys activity activities`, writes the
-full output to LOG_DIR/LABEL.dumpsys.txt and returns 200 when the expected
-top-resumed activity substring is present, 409 otherwise. Only localhost is
-bound; Maestro's evalScript `http` binding calls it from the same host.
+Only localhost is bound; Maestro's evalScript `http` binding calls it from the
+same host. The AVD clock is set to fixed Mon 2026-12-21 21:02 Europe/Berlin
+before widget redraws/screenshots; the emulator adbd must be root (the UI test
+script runs `adb root`).
 """
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
+import sqlite3
 import subprocess
 import sys
 import time
@@ -24,6 +31,262 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 CONFIG: dict[str, object] = {}
+PACKAGE = "org.upbox.weatherwidget"
+BREEZY_PACKAGE = "org.breezyweather"
+BREEZY_PERMISSION = "org.breezyweather.READ_PROVIDER"
+BREEZY_DEBUG_PERMISSION = "org.breezyweather.debug.READ_PROVIDER"
+FIXED_CLOCK_COMMAND = "122121022026.00"
+FIXED_DATE = dt.date(2026, 12, 21)
+EXPECTED_BREEZY_YESTERDAY = FIXED_DATE - dt.timedelta(days=1)
+
+
+def _adb_prefix() -> list[str]:
+    return [str(CONFIG["adb"]), "-s", str(CONFIG["serial"])]
+
+
+def _run(args: list[str], timeout: int = 30) -> subprocess.CompletedProcess:
+    return subprocess.run(args, capture_output=True, timeout=timeout, check=False)
+
+
+def _shell(*args: object, timeout: int = 30) -> subprocess.CompletedProcess:
+    return _run([*_adb_prefix(), "shell", *[str(a) for a in args]], timeout=timeout)
+
+
+def _text(proc: subprocess.CompletedProcess) -> str:
+    stdout = proc.stdout.decode("utf-8", "replace") if isinstance(proc.stdout, bytes) else proc.stdout
+    stderr = proc.stderr.decode("utf-8", "replace") if isinstance(proc.stderr, bytes) else proc.stderr
+    return (stdout or "") + (stderr or "")
+
+
+def log_dir() -> Path:
+    path = Path(str(CONFIG["log_dir"]))
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def fix_clock() -> None:
+    """Set AVD wall clock to Mon 2026-12-21 21:02:00 Europe/Berlin."""
+    tz = _shell("getprop", "persist.sys.timezone")
+    if _text(tz).strip() != "Europe/Berlin":
+        _shell("cmd", "alarm", "set-timezone", "Europe/Berlin")
+    _shell("settings", "put", "global", "auto_time", "0")
+    _shell("settings", "put", "global", "auto_time_zone", "0")
+    proc = _shell("date", FIXED_CLOCK_COMMAND)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"could not set fixed AVD clock via date {FIXED_CLOCK_COMMAND}: "
+            f"{_text(proc).strip()}"
+        )
+
+
+def home_widget() -> None:
+    fix_clock()
+    proc = _shell(
+        "am",
+        "broadcast",
+        "-n",
+        f"{PACKAGE}/.debug.FixtureReceiver",
+        "-a",
+        "org.upbox.weatherwidget.debug.FIXTURE",
+        "--ez",
+        "redraw",
+        "true",
+        "--include-stopped-packages",
+        timeout=30,
+    )
+    output = _text(proc)
+    if proc.returncode != 0 or "Broadcast completed" not in output:
+        raise RuntimeError(f"fixture redraw broadcast failed: {output.strip()}")
+    time.sleep(0.2)
+    _shell("input", "keyevent", "KEYCODE_HOME")
+    time.sleep(1.0)
+    # The widget is pinned on home page 1. A left swipe moves page 0 -> page 1
+    # and is a no-op on the last page.
+    _shell("input", "swipe", "972", "1200", "108", "1200", "300")
+    time.sleep(0.5)
+
+
+def _screencap_png() -> bytes:
+    proc = _run([*_adb_prefix(), "exec-out", "screencap", "-p"], timeout=30)
+    if proc.returncode != 0 or not proc.stdout:
+        raise RuntimeError("screencap failed")
+    return proc.stdout if isinstance(proc.stdout, bytes) else bytes(proc.stdout)
+
+
+def scroll_config(swipes: int) -> None:
+    """Reopen ConfigActivity at the top, then apply N fixed drags."""
+    fix_clock()
+    _shell("am", "force-stop", PACKAGE)
+    _shell("am", "start", "-n", f"{PACKAGE}/.ConfigActivity")
+    deadline = time.monotonic() + 15.0
+    focused = False
+    while time.monotonic() < deadline:
+        window_dump = _text(_shell("dumpsys", "window", timeout=30))
+        for line in window_dump.splitlines():
+            if (
+                "mCurrentFocus=" in line
+                and "org.upbox.weatherwidget/org.upbox.weatherwidget.ConfigActivity" in line
+            ):
+                focused = True
+                break
+        if focused:
+            break
+        time.sleep(0.3)
+    if not focused:
+        raise RuntimeError("ConfigActivity did not come to the foreground")
+    time.sleep(1.5)
+    # Slow motionevent drag with a pause before UP: no fling, so each drag
+    # scrolls by the same exact number of pixels. Verify each drag changed the
+    # screen; retry if the input was swallowed while the activity settled.
+    previous = _screencap_png()
+    for _ in range(max(0, swipes)):
+        moved = False
+        for _attempt in range(5):
+            _shell("input", "motionevent", "DOWN", "1050", "1500", timeout=30)
+            time.sleep(0.2)
+            _shell("input", "motionevent", "MOVE", "1050", "1300", timeout=30)
+            time.sleep(0.2)
+            _shell("input", "motionevent", "MOVE", "1050", "900", timeout=30)
+            time.sleep(0.2)
+            _shell("input", "motionevent", "MOVE", "1050", "500", timeout=30)
+            time.sleep(0.5)
+            _shell("input", "motionevent", "UP", "1050", "500", timeout=30)
+            time.sleep(1.2)
+            current = _screencap_png()
+            if current != previous:
+                previous = current
+                moved = True
+                break
+            time.sleep(0.8)
+        if not moved:
+            raise RuntimeError("scroll drag did not move ConfigActivity")
+    time.sleep(0.5)
+
+
+def breezy_daily() -> dict:
+    db_dir = log_dir() / "breezy-db"
+    db_dir.mkdir(parents=True, exist_ok=True)
+    for suffix in ("", "-wal", "-shm"):
+        remote = f"/data/data/{BREEZY_PACKAGE}/databases/breezyweather.db{suffix}"
+        proc = _run(
+            [*_adb_prefix(), "exec-out", "cat", remote],
+            timeout=30,
+        )
+        data = proc.stdout if isinstance(proc.stdout, bytes) else b""
+        target = db_dir / f"breezyweather.db{suffix}"
+        if proc.returncode == 0 and data:
+            target.write_bytes(data)
+        elif target.exists():
+            target.unlink()
+    db_path = db_dir / "breezyweather.db"
+    if not db_path.is_file() or db_path.stat().st_size == 0:
+        raise RuntimeError("could not read Breezy database (is adbd root?)")
+    connection = sqlite3.connect(str(db_path))
+    try:
+        row = connection.execute(
+            "SELECT formatted_id FROM locations ORDER BY list_order LIMIT 1"
+        ).fetchone()
+        if row is None:
+            row = connection.execute(
+                "SELECT formatted_id FROM locations LIMIT 1"
+            ).fetchone()
+        if row is None:
+            raise RuntimeError("Breezy database has no locations")
+        location_id = row[0]
+        millis = [
+            int(value[0])
+            for value in connection.execute(
+                "SELECT date FROM dailys WHERE location_formatted_id = ? ORDER BY date",
+                (location_id,),
+            ).fetchall()
+            if value[0] is not None
+        ]
+    finally:
+        connection.close()
+    if not millis:
+        raise RuntimeError("Breezy database has no daily rows")
+
+    def local_date(epoch_millis: int) -> str:
+        try:
+            from zoneinfo import ZoneInfo
+
+            zone = ZoneInfo("Europe/Berlin")
+        except Exception:  # noqa: BLE001
+            zone = dt.timezone(dt.timedelta(hours=1))
+        return dt.datetime.fromtimestamp(epoch_millis / 1000.0, zone).date().isoformat()
+
+    dates = [local_date(value) for value in millis]
+    first = dates[0]
+    starts_yesterday = first == EXPECTED_BREEZY_YESTERDAY.isoformat()
+    lines = [
+        f"Breezy location: {location_id}",
+        f"Breezy daily dates (first 5): {', '.join(dates[:5])}",
+        f"Breezy daily dates count: {len(dates)} (first {dates[0]}, last {dates[-1]})",
+        f"Expected yesterday for fixed date {FIXED_DATE.isoformat()}: "
+        f"{EXPECTED_BREEZY_YESTERDAY.isoformat()}",
+        f"Breezy list starts with yesterday: {'YES' if starts_yesterday else 'NO (case NOT proven on this AVD)'}",
+    ]
+    (log_dir() / "widget_taps_breezy_daily.log").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8"
+    )
+    return {
+        "dates": dates[:5],
+        "first": first,
+        "expected_yesterday": EXPECTED_BREEZY_YESTERDAY.isoformat(),
+        "starts_yesterday": starts_yesterday,
+    }
+
+
+def _top_activity_lines() -> list[str]:
+    proc = _shell("dumpsys", "activity", "activities", timeout=30)
+    output = _text(proc).replace("\r\n", "\n")
+    return [
+        line.strip()
+        for line in output.splitlines()
+        if "topResumedActivity=" in line or "ResumedActivity:" in line
+    ]
+
+
+def breezy_permission(mode: str) -> str:
+    if mode not in ("grant", "revoke"):
+        raise RuntimeError(f"unknown permission mode: {mode}")
+    outputs: list[str] = []
+    for permission in (BREEZY_PERMISSION, BREEZY_DEBUG_PERMISSION):
+        proc = _shell("pm", mode, PACKAGE, permission, timeout=30)
+        outputs.append(
+            f"pm {mode} {permission} rc={proc.returncode} {_text(proc).strip()}"
+        )
+        if mode == "grant" and permission == BREEZY_PERMISSION and proc.returncode != 0:
+            raise RuntimeError(outputs[-1])
+    return "\n".join(outputs)
+
+
+def no_crash() -> dict:
+    proc = _run([*_adb_prefix(), "logcat", "-d", "-t", "3000"], timeout=30)
+    output = proc.stdout.decode("utf-8", "replace") if isinstance(proc.stdout, bytes) else proc.stdout or ""
+    lines = output.splitlines()
+    hits: list[str] = []
+    for index, line in enumerate(lines):
+        if "FATAL EXCEPTION" in line or line.startswith("E AndroidRuntime:") or "ANR in " in line:
+            window = "\n".join(lines[index:index + 12])
+            if any(
+                package in window
+                for package in (PACKAGE, BREEZY_PACKAGE, f"{BREEZY_PACKAGE}.debug")
+            ):
+                hits.append(window)
+    path = log_dir() / "widget_taps_nocrash.log"
+    if hits:
+        path.write_text(
+            "FAIL: crash/ANR lines found in logcat:\n" + "\n---\n".join(hits) + "\n",
+            encoding="utf-8",
+        )
+        return {"ok": False, "hits": hits}
+    path.write_text(
+        f"PASS: no fatal crash or ANR for {PACKAGE} or {BREEZY_PACKAGE} "
+        f"in {len(lines)} logcat lines\n",
+        encoding="utf-8",
+    )
+    return {"ok": True, "logcat_lines": len(lines)}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -42,47 +305,57 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         query = parse_qs(url.query)
         try:
-            log_dir = Path(str(CONFIG["log_dir"]))
-            log_dir.mkdir(parents=True, exist_ok=True)
-            with (log_dir / "helper-requests.log").open("a", encoding="utf-8") as log:
+            target_log_dir = Path(str(CONFIG["log_dir"]))
+            target_log_dir.mkdir(parents=True, exist_ok=True)
+            with (target_log_dir / "helper-requests.log").open("a", encoding="utf-8") as log:
                 log.write(self.path + "\n")
         except Exception:  # noqa: BLE001
             pass
         if url.path == "/health":
             self.send_text(200, "ok")
             return
-        adb = str(CONFIG["adb"])
-        serial = str(CONFIG["serial"])
-        if url.path == "/home-widget":
-            try:
-                subprocess.run(
-                    [adb, "-s", serial, "shell", "input", "keyevent", "KEYCODE_HOME"],
-                    capture_output=True,
-                    text=True,
-                    timeout=30,
-                    check=False,
-                )
-                time.sleep(1.0)
-                # The widget is pinned on home page 1. A left swipe moves
-                # page 0 -> page 1 and is a no-op on the last page.
-                subprocess.run(
-                    [adb, "-s", serial, "shell", "input", "swipe", "972", "1200", "108", "1200", "300"],
-                    capture_output=True,
-                    text=True,
-                    timeout=30,
-                    check=False,
-                )
-                time.sleep(0.5)
-            except Exception as exc:  # noqa: BLE001
-                self.send_text(500, f"home widget failed: {exc}")
+        try:
+            if url.path == "/home-widget":
+                home_widget()
+                self.send_text(200, "home widget")
                 return
-            self.send_text(200, "home widget")
+            if url.path == "/scroll-config":
+                swipes = int((query.get("swipes") or ["5"])[0] or "0")
+                scroll_config(swipes)
+                self.send_text(200, f"ConfigActivity scrolled {swipes} fixed swipe(s)")
+                return
+            if url.path == "/breezy-daily":
+                data = breezy_daily()
+                self.send_text(200, json.dumps({"ok": True, **data}))
+                return
+            if url.path == "/breezy-permission":
+                mode = (query.get("mode") or [""])[0]
+                try:
+                    output = breezy_permission(mode)
+                except Exception as exc:  # noqa: BLE001
+                    self.send_text(500, f"FAIL permission {mode}: {exc}")
+                    return
+                self.send_text(200, f"Breezy permission {mode}: {output}")
+                return
+            if url.path == "/no-crash":
+                result = no_crash()
+                if result["ok"]:
+                    self.send_text(200, json.dumps({"ok": True, **result}))
+                else:
+                    self.send_text(500, "FAIL crash/ANR in logcat")
+                return
+            if url.path == "/clear-logcat":
+                _run([*_adb_prefix(), "logcat", "-c"], timeout=30)
+                self.send_text(200, "logcat cleared")
+                return
+        except Exception as exc:  # noqa: BLE001
+            self.send_text(500, f"{url.path} failed: {exc}")
             return
         if url.path == "/resume-config":
             cmd = [
-                adb,
+                str(CONFIG["adb"]),
                 "-s",
-                serial,
+                str(CONFIG["serial"]),
                 "shell",
                 "am",
                 "start",
@@ -107,14 +380,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_text(500, f"resume failed: {body}")
                 return
             time.sleep(0.3)
-            dumpsys = subprocess.run(
-                [adb, "-s", serial, "shell", "dumpsys", "activity", "activities"],
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-            )
-            output = dumpsys.stdout.replace("\r\n", "\n")
+            dumpsys = _shell("dumpsys", "activity", "activities", timeout=30)
+            output = _text(dumpsys).replace("\r\n", "\n")
             top_lines = [
                 line.strip()
                 for line in output.splitlines()
@@ -141,27 +408,18 @@ class Handler(BaseHTTPRequestHandler):
         safe_name = "".join(
             ch for ch in name if ch.isalnum() or ch in "._-"
         ) or "check"
-        log_dir = Path(str(CONFIG["log_dir"]))
-        log_dir.mkdir(parents=True, exist_ok=True)
-        cmd = [adb, "-s", serial, "shell", "dumpsys", "activity", "activities"]
+        target_log_dir = Path(str(CONFIG["log_dir"]))
+        target_log_dir.mkdir(parents=True, exist_ok=True)
         deadline = time.monotonic() + max(0, wait_ms) / 1000.0
         while True:
             try:
-                proc = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                    timeout=30,
-                    check=False,
-                )
+                proc = _shell("dumpsys", "activity", "activities", timeout=30)
             except Exception as exc:  # noqa: BLE001
                 self.send_text(500, f"adb dumpsys failed: {exc}")
                 return
-            output = proc.stdout.replace("\r\n", "\n")
-            if proc.stderr.strip():
-                output += "\n# stderr:\n" + proc.stderr.replace("\r\n", "\n")
-            log_path = log_dir / f"{safe_name}.dumpsys.txt"
-            header = f"# adb -s {serial} shell dumpsys activity activities\n"
+            output = _text(proc).replace("\r\n", "\n")
+            log_path = target_log_dir / f"{safe_name}.dumpsys.txt"
+            header = f"# adb -s {CONFIG['serial']} shell dumpsys activity activities\n"
             log_path.write_text(header + output, encoding="utf-8")
             top_lines = [
                 line.strip()
