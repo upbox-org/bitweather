@@ -3,6 +3,7 @@
 """Fake-adb tests for boot launcher fix and failure repeat logic in ui-test.sh."""
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import tempfile
@@ -272,8 +273,10 @@ echo "RC=$?"
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn("RC=0", proc.stdout)
             calls = (tmp / "adb-calls.log").read_text()
-            self.assertNotIn("airplane-mode enable", calls)
-            self.assertNotIn("airplane_mode_on 1", calls)
+            enable = calls.rindex("shell cmd connectivity airplane-mode enable")
+            broadcast = calls.index("shell am broadcast ")
+            self.assertLess(enable, broadcast)
+            self.assertIn("settings put global airplane_mode_on 1", calls)
             broadcast_line = next(
                 line for line in calls.splitlines() if line.startswith("shell am broadcast ")
             )
@@ -398,6 +401,127 @@ cat "$MAESTRO_OUT/flow-results.txt"
                 out,
             )
             self.assertNotIn("stale previous flow failure", out)
+
+    def test_fixtures_keep_files_writable_and_use_open_meteo_mode(self) -> None:
+        debug_sources = [
+            path for path in (ROOT / "app/src/debug").rglob("*")
+            if path.suffix in (".kt", ".java")
+        ]
+        self.assertTrue(debug_sources)
+        for path in debug_sources:
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn(".setWritable(", text, path)
+            self.assertNotIn(".setReadOnly(", text, path)
+        fixture = (
+            ROOT / "app/src/debug/java/org/upbox/weatherwidget/debug/FixtureReceiver.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("settings.mode = SourceMode.OPEN_METEO_ONLY", fixture)
+        self.assertNotIn("SourceMode.BREEZY_ONLY", fixture)
+        self.assertIn(
+            "source = if (breezy) WeatherSource.BREEZY else WeatherSource.OPEN_METEO",
+            fixture,
+        )
+
+    @staticmethod
+    def _flow_commands(path: Path) -> list[list[str]]:
+        commands: list[list[str]] = []
+        current: list[str] | None = None
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("- "):
+                if current is not None:
+                    commands.append(current)
+                current = [line]
+            elif current is not None:
+                current.append(line)
+        if current is not None:
+            commands.append(current)
+        return commands
+
+    @staticmethod
+    def _flow_command_target(block: list[str]) -> tuple[str, str | None]:
+        head = block[0].strip()[2:]
+        name, _, rest = head.partition(":")
+        rest = rest.strip()
+        if rest:
+            return name, rest.strip('"')
+        for line in block[1:]:
+            stripped = line.strip()
+            if stripped.startswith("id:") or stripped.startswith("text:"):
+                value = stripped.split(":", 1)[1].strip()
+                if value.startswith('"') and value.endswith('"'):
+                    value = value[1:-1]
+                return name, value
+        return name, None
+
+    def test_diagnostics_asserts_have_own_scroll_targets(self) -> None:
+        diagnostic_ids = {
+            "diagnostics_privacy_note",
+            "diagnostics_panel",
+            "diagnostics_copy_button",
+            "active_source",
+            "updated_at",
+            "current_details",
+            "last_error",
+            "raw_values",
+        }
+
+        def short_name(target: str) -> str:
+            return target.split(":id/", 1)[-1] if ":id/" in target else target
+
+        for name in ("diagnostics.yaml", "offline.yaml"):
+            last_scroll: str | None = None
+            for block in self._flow_commands(ROOT / "maestro" / name):
+                command, target = self._flow_command_target(block)
+                if command == "scrollUntilVisible" and target:
+                    last_scroll = short_name(target)
+                elif command == "assertVisible":
+                    self.assertIsNotNone(target, f"{name}: assertVisible without target")
+                    assert target is not None
+                    short = short_name(target)
+                    if name == "diagnostics.yaml" or short in diagnostic_ids:
+                        self.assertEqual(
+                            last_scroll,
+                            short,
+                            f"{name}: assertVisible {short!r} has no own "
+                            f"scrollUntilVisible target (last was {last_scroll!r})",
+                        )
+
+    def test_every_settings_screenshot_is_preceded_by_app_page_redraw(self) -> None:
+        regions = json.loads(
+            (ROOT / "screenshots/maestro/regions.json").read_text(encoding="utf-8")
+        )
+        settings = {
+            path for path, data in regions.items() if data.get("kind") == "settings"
+        }
+        settings.update({
+            "widget_pin/widget_pin_main.png",
+            "diagnostics/diagnostics_closed.png",
+            "diagnostics/diagnostics_open.png",
+        })
+        checked: set[str] = set()
+        for flow_file in sorted((ROOT / "maestro").glob("*.yaml")):
+            commands = self._flow_commands(flow_file)
+            for index, block in enumerate(commands):
+                head = block[0].strip()
+                if not head.startswith("- takeScreenshot: "):
+                    continue
+                shot = head.split(":", 1)[1].strip()
+                name = f"{flow_file.stem}/{shot}.png"
+                if name not in settings:
+                    continue
+                checked.add(name)
+                self.assertGreaterEqual(index, 2, f"line: {block[0]}")
+                self.assertEqual(
+                    commands[index - 1][0].strip(),
+                    "- runScript: settle_screen.js",
+                    f"line: {block[0]}",
+                )
+                self.assertEqual(
+                    commands[index - 2][0].strip(),
+                    "- runFlow: _app_page.yaml",
+                    f"missing _app_page.yaml before {name}",
+                )
+        self.assertEqual(checked, settings)
 
     def test_failed_flow_makes_finish_flows_exit_nonzero(self) -> None:
         with tempfile.TemporaryDirectory() as td:

@@ -520,9 +520,7 @@ prepare_flow() {
         printf 'could not set fixed AVD clock\n' >&2
         return 1
     fi
-    if [[ $breezy_flow == false ]]; then
-        airplane_mode_on
-    fi
+    airplane_mode_on
     local fixture_args=(
         shell am broadcast
         -n "$PACKAGE/.debug.FixtureReceiver"

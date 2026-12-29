@@ -1,0 +1,8 @@
+appId: org.upbox.weatherwidget
+---
+- runScript: app_page.js
+- extendedWaitUntil:
+    visible:
+      id: "org.upbox.weatherwidget:id/(main|config)_preview_image"
+      text: ".*(Time 9:02 PM|Uhrzeit 21:02).*"
+    timeout: 20000

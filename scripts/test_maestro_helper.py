@@ -124,6 +124,20 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertNotIn("uiautomator", repr(calls))
 
+    def test_app_page_redraws_without_home(self) -> None:
+        calls: list[tuple[str, ...]] = []
+        helper.fix_clock = lambda: calls.append(("fix_clock",))  # type: ignore[assignment]
+        helper._shell = lambda *args, timeout=30: (  # type: ignore[assignment]
+            calls.append(tuple(str(a) for a in args)) or _completed(b"Broadcast completed: result=0\n")
+        )
+        helper.redraw_widgets()
+        self.assertEqual(calls[0], ("fix_clock",))
+        self.assertEqual(calls[1][:2], ("am", "broadcast"))
+        self.assertIn("redraw", calls[1])
+        self.assertIn("true", calls[1])
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("KEYCODE_HOME", repr(calls))
+
     def test_fix_clock_uses_one_shell_and_checks_exit_code(self) -> None:
         calls: list[tuple[str, ...]] = []
 
