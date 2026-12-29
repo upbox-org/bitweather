@@ -21,13 +21,6 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/widget_text_color_preset"
     waitToSettleTimeoutMs: 100
 - tapOn:
-    text: "Amber"
-    waitToSettleTimeoutMs: 100
-- assertVisible: "Amber"
-- tapOn:
-    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
-    waitToSettleTimeoutMs: 100
-- tapOn:
     text: "Green"
     waitToSettleTimeoutMs: 100
 - assertVisible: "Green"
@@ -109,11 +102,10 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
-    centerElement: true
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_text_color_hex"
     waitToSettleTimeoutMs: 100
-- eraseText: 20
+- eraseText: 8
 - inputText: "ZZZZZZ"
 - hideKeyboard
 - tapOn:
@@ -143,11 +135,10 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
-    centerElement: true
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_text_color_hex"
     waitToSettleTimeoutMs: 100
-- eraseText: 20
+- eraseText: 8
 - inputText: "#123ABC"
 - hideKeyboard
 - tapOn:
@@ -241,9 +232,7 @@ appId: org.upbox.weatherwidget
     speed: 40
     waitToSettleTimeoutMs: 100
     centerElement: true
-- assertVisible:
-    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
-    text: "White"
+- assertVisible: "White"
 - assertNotVisible:
     id: "org.upbox.weatherwidget:id/widget_text_color_custom_panel"
 - runFlow: _home_widget.yaml

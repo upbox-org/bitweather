@@ -16,6 +16,7 @@ import json
 import re
 import struct
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
 
@@ -70,10 +71,68 @@ WEATHER_SIZE = 16
 METRIC_SIZE = 8
 MAX_COLOURS = 32
 MAX_FILE_BYTES = 4096  # "under 4 KB" means strictly less than 4096 bytes
+MAX_TEXT_CHARS = 60
 ALLOWED_OPTIONAL_ROOT_FILES = frozenset(
     {"README", "README.md", "README.txt", "LICENSE", "LICENSE.txt"}
 )
 SPDX_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
+FORBIDDEN_TEXT_CATEGORIES = frozenset({"Cc", "Zl", "Zp", "Cs"})
+
+
+def contains_forbidden_text_character(value: str) -> bool:
+    return any(unicodedata.category(ch) in FORBIDDEN_TEXT_CATEGORIES for ch in value)
+
+
+def check_text_field(
+    reporter: Reporter,
+    key: str,
+    value: object,
+    *,
+    missing_message: str | None = None,
+) -> str | None:
+    path = PACK_JSON
+    if not isinstance(value, str):
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            missing_message or f"{key} is missing or empty.",
+            f'add a non-empty string "{key}" to pack.json.',
+        )
+        return None
+    cleaned = value.strip()
+    if cleaned == "":
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            missing_message or f"{key} is missing or empty.",
+            f'add a non-empty string "{key}" to pack.json.',
+        )
+        return None
+    text_ok = True
+    if contains_forbidden_text_character(value):
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            f"{key} contains a line break or control character.",
+            f'write "{key}" on one line without tabs or other control characters.',
+        )
+        text_ok = False
+    if len(cleaned) > MAX_TEXT_CHARS:
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            f"{key} has {len(cleaned)} characters; the maximum is {MAX_TEXT_CHARS}.",
+            f'shorten "{key}" to at most {MAX_TEXT_CHARS} characters.',
+        )
+        text_ok = False
+    if not text_ok:
+        return None
+    reporter.check(True, "pack.json", path, f"{key} is {cleaned!r}.")
+    return cleaned
 
 
 def required_files() -> Dict[str, int]:
@@ -188,41 +247,28 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
     )
 
     for key in ("name", "author"):
-        value = parsed.get(key)
-        ok = isinstance(value, str) and value.strip() != ""
-        reporter.check(
-            ok,
-            "pack.json",
-            path,
-            f"{key} is missing or empty."
-            if not ok
-            else f"{key} is {value.strip()!r}.",
-            f'add a non-empty string "{key}" to pack.json.',
-        )
+        check_text_field(reporter, key, parsed.get(key))
 
-    license_value = parsed.get("license")
-    license_present = isinstance(license_value, str) and license_value.strip() != ""
-    if not license_present:
-        reporter.check(
-            False,
-            "pack.json",
-            path,
-            "license is missing or empty; every icon pack must declare an SPDX licence id.",
-            'add "license" with an SPDX identifier such as "GPL-3.0-or-later" or "MIT".',
-        )
-    else:
-        license_clean = license_value.strip()
+    license_missing = "license is missing or empty; every icon pack must declare an SPDX licence id."
+    license_clean = check_text_field(
+        reporter,
+        "license",
+        parsed.get("license"),
+        missing_message=license_missing,
+    )
+    if license_clean is not None:
         license_ok = SPDX_ID_RE.match(license_clean) is not None
-        reporter.check(
-            license_ok,
-            "pack.json",
-            path,
-            f"license is {license_clean!r}."
-            if license_ok
-            else f"license {license_clean!r} is not a single SPDX identifier.",
-            'use one SPDX id without spaces, for example "GPL-3.0-or-later", '
-            '"MIT" or "CC-BY-4.0".',
-        )
+        if license_ok:
+            reporter.check(True, "pack.json", path, f"license is {license_clean!r}.")
+        else:
+            reporter.check(
+                False,
+                "pack.json",
+                path,
+                f"license {license_clean!r} is not a single SPDX identifier.",
+                'use one SPDX id without spaces, for example "GPL-3.0-or-later", '
+                '"MIT" or "CC-BY-4.0".',
+            )
 
 
 def validate_png_file(

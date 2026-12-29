@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Check user-facing names in docs and the issue form against strings.xml.
 
-Every name printed in **bold** in the "First steps" section of README.md and in
-the app steps of docs/ICONPACK_HOWTO.md, and every option of the weather-source
-dropdown in .github/ISSUE_TEMPLATE/bug_report.yml (except "Not sure"), must be
-the exact value of a string in app/src/main/res/values/strings.xml.
+Every name printed in **bold** in the "First steps" section of README.md, in
+the app steps of docs/ICONPACK_HOWTO.md and in the bug-report field
+descriptions, and every option of the weather-source dropdown in
+.github/ISSUE_TEMPLATE/bug_report.yml (except "Not sure"), must be the exact
+value of a string in app/src/main/res/values/strings.xml.
 """
 
 from __future__ import annotations
@@ -87,6 +88,14 @@ def source_options(path: Path) -> list[str]:
     return options
 
 
+def form_description_names(path: Path) -> list[str]:
+    names: list[str] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.lstrip().startswith("description:"):
+            names.extend(BOLD.findall(line))
+    return names
+
+
 def main() -> int:
     allowed = string_values()
     failures: list[str] = []
@@ -106,6 +115,13 @@ def main() -> int:
                 f"docs/ICONPACK_HOWTO.md install steps: **{name}** is not a string in strings.xml"
             )
 
+    for name in form_description_names(ISSUE_FORM):
+        checked += 1
+        if name not in allowed:
+            failures.append(
+                f"bug_report.yml field description: **{name}** is not a string in strings.xml"
+            )
+
     options = [option for option in source_options(ISSUE_FORM) if option != "Not sure"]
     for option in options:
         checked += 1
@@ -119,8 +135,8 @@ def main() -> int:
             print(f"FAIL: {failure}")
         return 1
     print(
-        f"PASS: {checked} app names in README First steps, ICONPACK_HOWTO steps "
-        "and issue form source options match strings.xml"
+        f"PASS: {checked} app names in README First steps, ICONPACK_HOWTO steps, "
+        "issue form descriptions and source options match strings.xml"
     )
     return 0
 

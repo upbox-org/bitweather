@@ -259,6 +259,7 @@ class DesignProofScreenshotTest {
         pinMissing: Boolean = false,
         technicalError: String? = null,
         prefixOverride: String? = null,
+        exactName: String? = null,
     ) {
         if (outputDir() == null) return
         prepareApp(languageTag, withWeather, stale)
@@ -289,7 +290,11 @@ class DesignProofScreenshotTest {
             (field.get(shadow) as MutableMap<Int, Any>).clear()
             controller.pause().resume()
         }
-        renderActivity(controller, "${prefixOverride ?: prefix()}_$name", viewportHeightDp = 891)
+        renderActivity(
+            controller,
+            exactName ?: "${prefixOverride ?: prefix()}_$name",
+            viewportHeightDp = 891,
+        )
         controller.pause().stop().destroy()
     }
 
@@ -324,6 +329,36 @@ class DesignProofScreenshotTest {
             scrollY = scrollY,
         )
         controller.pause().stop().destroy()
+    }
+
+    private fun captureDiagnostics(name: String, languageTag: String) {
+        if (outputDir() == null) return
+        prepareApp(languageTag, withWeather = true)
+        val app = RuntimeEnvironment.getApplication()
+        Settings.Global.putFloat(
+            app.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            0f,
+        )
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java)
+            .create().start()
+        val activity = controller.get()
+        activity.previewController.nowMillisProvider = { FIXED_NOW_MILLIS }
+        controller.resume().visible()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        activity.findViewById<View>(R.id.diagnostics_toggle).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        renderActivity(
+            controller,
+            "${prefix()}_$name",
+            viewportHeightDp = 3200,
+        )
+        controller.pause().stop().destroy()
+        Settings.Global.putFloat(
+            app.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
     }
 
     private fun captureLicences(name: String, languageTag: String) {
@@ -407,6 +442,14 @@ class DesignProofScreenshotTest {
     fun settings200De() = captureSettings("settings_200_de", "de", viewportHeightDp = 14000)
 
     @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-mdpi", fontScale = 2.0f)
+    fun diagnosticsOpen200En() = captureDiagnostics("diagnostics_200_en", "en")
+
+    @Test
+    @Config(qualifiers = "de-rDE-w411dp-h891dp-mdpi", fontScale = 2.0f)
+    fun diagnosticsOpen200De() = captureDiagnostics("diagnostics_200_de", "de")
+
+    @Test
     @Config(qualifiers = "en-rUS-w411dp-h891dp-mdpi")
     fun settingsPhoneEn() = captureSettings("settings_phone_scrolled_en", "en", viewportHeightDp = 891, scrollY = 500)
 
@@ -447,6 +490,24 @@ class DesignProofScreenshotTest {
         withWeather = true,
         pinMissing = true,
         prefixOverride = "after420",
+    )
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-420dpi")
+    fun mainFresh420En() = captureMain(
+        "fresh",
+        "en",
+        withWeather = false,
+        exactName = "main_fresh_en",
+    )
+
+    @Test
+    @Config(qualifiers = "de-rDE-w411dp-h891dp-420dpi")
+    fun mainFresh420De() = captureMain(
+        "fresh",
+        "de",
+        withWeather = false,
+        exactName = "main_fresh_de",
     )
 
     @Test

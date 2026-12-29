@@ -94,7 +94,9 @@ readme/licence name or a `.txt` extension for these two optional files.
 
 - `format` must be exactly `"bitweather-iconpack"`.
 - `version` must be the integer `1` (not the string `"1"`).
-- `name` and `author` must be non-empty strings.
+- `name`, `author` and `license` must be non-empty strings of at most **60
+  Unicode characters** (code points, including emoji) on one line, with no line
+  breaks, tabs or other control characters.
 - `license` must be one single SPDX licence id, for example `MIT`,
   `CC-BY-4.0`, `CC0-1.0` or `GPL-3.0-or-later` (no spaces).
 - Extra metadata keys are ignored.
@@ -169,6 +171,7 @@ The wind file name is where the wind comes from; the arrow in the picture points
 
 - [ ] `pack.json` exists at the pack root with `format: "bitweather-iconpack"`,
       integer `version: 1`, non-empty `name`, `author` and one SPDX `license`
+      (each at most 60 characters, one line, no control characters)
 - [ ] `weather/` contains all 13 conditions with `_day.png` and `_night.png`
       (26 files), each exactly 16×16 pixels
 - [ ] `metric/` contains all 13 metric files, each exactly 8×8 pixels

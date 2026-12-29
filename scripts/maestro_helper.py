@@ -76,12 +76,14 @@ def log_dir() -> Path:
 
 def fix_clock() -> None:
     """Set AVD wall clock to Mon 2026-12-21 21:02:00 Europe/Berlin."""
-    tz = _shell("getprop", "persist.sys.timezone")
-    if _text(tz).strip() != "Europe/Berlin":
-        _shell("cmd", "alarm", "set-timezone", "Europe/Berlin")
-    _shell("settings", "put", "global", "auto_time", "0")
-    _shell("settings", "put", "global", "auto_time_zone", "0")
-    proc = _shell("date", FIXED_CLOCK_COMMAND)
+    # One adb round trip instead of five saves seconds on every home screenshot.
+    script = (
+        "cmd alarm set-timezone Europe/Berlin; "
+        "settings put global auto_time 0; "
+        "settings put global auto_time_zone 0; "
+        f"date {FIXED_CLOCK_COMMAND}"
+    )
+    proc = _shell(script, timeout=30)
     if proc.returncode != 0:
         raise RuntimeError(
             f"could not set fixed AVD clock via date {FIXED_CLOCK_COMMAND}: "
@@ -136,21 +138,32 @@ def _status_bar_from_displays(dump: str) -> int:
 
 
 def _status_bar_from_windows(dump: str) -> int:
-    # Fallback for an early boot dump before WindowInsetsStateController has a
-    # statusBars source: the StatusBar window block still has its frame line.
+    # Fallback for a dump without a statusBars InsetsSource (for example while
+    # the emulator is still booting): the StatusBar window block names the
+    # same top inset, either on its Frames line or in its providedInsets.
     #   Window #4 Window{26e5bef u0 StatusBar}:
+    #     InsetsFrameProvider: {..., type=statusBars, ..., insetsSize=Insets{left=0, top=136, ...}}
     #     Frames: ... frame=[0,0][1080,136] ...
     lines = dump.splitlines()
     for index, line in enumerate(lines):
         if "Window #" not in line or "StatusBar" not in line:
             continue
-        for sub in lines[index + 1:index + 120]:
+        block: list[str] = []
+        for sub in lines[index + 1:index + 160]:
             if "Window #" in sub:
                 break
+            block.append(sub)
+        for sub in block:
             if "Frames:" not in sub:
                 continue
             match = re.search(r"\bframe=\[0,0\]\[\d+,(\d+)\]", sub)
             if match:
+                return int(match.group(1))
+        for sub in block:
+            if "type=statusBars" not in sub:
+                continue
+            match = re.search(r"insetsSize=Insets\{left=0, top=(\d+),", sub)
+            if match and int(match.group(1)) > 0:
                 return int(match.group(1))
     return 0
 

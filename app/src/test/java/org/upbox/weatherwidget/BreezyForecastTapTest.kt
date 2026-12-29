@@ -29,6 +29,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowPackageManager
 import org.robolectric.shadows.ShadowToast
 import org.upbox.weatherwidget.data.BreezyForecastResolver
@@ -461,6 +462,20 @@ class BreezyForecastTapTest {
         widgetShows(WeatherSource.OPEN_METEO, 52.40, 13.06)
         val started = tapAndOpen("2026-12-23")
         assertEquals(cityId to LocalDate.parse("2026-12-23"), openedByBreezy(started))
+    }
+
+    @Test
+    fun `debug build logs what Breezy is sent but not the place`() {
+        twoPlaces(here, city)
+        val lines = listOf(52.40, 52.82).map { lat ->
+            widgetShows(WeatherSource.OPEN_METEO, lat, 13.41)
+            ShadowLog.clear()
+            tapAndOpen("2026-12-23")
+            ShadowLog.getLogsForTag("bitweather").map { it.msg }
+        }
+        val near = "day tap: date 2026-12-23, index 2, place id sent"
+        val startPage = "day tap: date 2026-12-23, index none, place id none"
+        assertEquals(listOf(listOf(near), listOf(startPage)), lines)
     }
 
     @Test

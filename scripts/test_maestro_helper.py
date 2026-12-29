@@ -16,9 +16,11 @@ import maestro_helper as helper  # noqa: E402
 
 FIXED_EPOCH = 1797883320.0  # 2026-12-21 21:02:00 Europe/Berlin
 
-# Real Android 16 output excerpts from the emulator (evidence folder
-# block9/.../record/evidence/*/dumpsys_window.txt and the lead's
-# real-dumpsys-window-{displays,windows}.txt captures, cut to the lines used).
+# Real Android 16 output excerpts from the emulator recording evidence
+# (block9/f6749a6297f3-ohne-statusleiste/record/evidence/
+# widget_taps-20261229-124642/dumpsys_window.txt, cut to the lines used). The
+# lead's real-dumpsys-window-displays.txt was captured during boot and has no
+# status bar line, so it is not used as positive test data.
 REAL_DISPLAYS_STATUS_BARS = """\
   WindowInsetsStateController
     InsetsState
@@ -36,15 +38,16 @@ WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)
 """
 
 REAL_WINDOWS_STATUS_BAR = """\
-WINDOW MANAGER WINDOWS (dumpsys window windows)
   Window #4 Window{26e5bef u0 StatusBar}:
     mDisplayId=0 mSession=Session{e20b642 901:u0a10124} mClient=android.os.BinderProxy@413a1c9
+    mOwnerUid=10124 showForAllUsers=true package=com.android.systemui appop=NONE
     mAttrs={(0,0)(fillx136) gr=TOP CENTER_VERTICAL sim={adjust=pan} layoutInDisplayCutoutMode=always ty=STATUS_BAR fmt=TRANSLUCENT
-    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
-    Frames: parent=[0,0][1080,2400] display=[0,0][1080,2400] frame=[0,0][1080,136] last=[0,0][1080,136] insetsChanged=false
-     surface=[0,0][0,0]
-  Window #5 Window{7fbc6a8 u0 InputMethod}:
-    Frames: parent=[0,0][1080,2400] display=[0,0][1080,2400] frame=[540,2400][540,2400] last=[540,2400][540,2400] insetsChanged=false
+      providedInsets:
+        InsetsFrameProvider: {id=#a5910000, index=0, type=statusBars, source=FRAME, flags=[], insetsSize=Insets{left=0, top=136, right=0, bottom=0}}
+        InsetsFrameProvider: {id=#a5910006, index=0, type=tappableElement, source=FRAME, flags=[], insetsSize=Insets{left=0, top=136, right=0, bottom=0}}
+    Requested w=1080 h=136 mLayoutSeq=238
+  Window #5 Window{190a048 u0 ShellDropTarget}:
+    Requested w=1080 h=2400 mLayoutSeq=6
 """
 
 REAL_EXIT_INFO_APP_CRASH = """\
@@ -120,6 +123,24 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(calls[2][:3], ("input", "keyevent", "KEYCODE_HOME"))
         self.assertEqual(len(calls), 3)
         self.assertNotIn("uiautomator", repr(calls))
+
+    def test_fix_clock_uses_one_shell_and_checks_exit_code(self) -> None:
+        calls: list[tuple[str, ...]] = []
+
+        def fake_shell(*args, timeout=30):
+            calls.append(tuple(str(a) for a in args))
+            return _completed(b"Mon Dec 21 21:02:00 CET 2026\n")
+
+        helper._shell = fake_shell  # type: ignore[assignment]
+        helper.fix_clock()
+        self.assertEqual(len(calls), 1)
+        script = calls[0][0]
+        self.assertIn("Europe/Berlin", script)
+        self.assertIn("auto_time 0", script)
+        self.assertIn("date 122121022026.00", script)
+        helper._shell = lambda *args, timeout=30: _completed(b"date: bad", rc=1)  # type: ignore[assignment]
+        with self.assertRaises(RuntimeError):
+            helper.fix_clock()
 
     def test_status_bar_height_parses_real_displays_dump(self) -> None:
         calls: list[tuple[str, ...]] = []

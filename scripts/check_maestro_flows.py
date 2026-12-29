@@ -3,6 +3,7 @@
 """Checks Maestro flows against layouts, ids, strings and the golden list without a device."""
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -34,13 +35,61 @@ def resource_ids() -> set[str]:
     return ids
 
 
-def string_values() -> list[str]:
-    values: list[str] = []
+def string_values() -> set[str]:
+    values: set[str] = set()
     for path in (ROOT / "app/src/main/res").glob("values*/strings.xml"):
         text = path.read_text(encoding="utf-8")
         for value in re.findall(r'<string name="[^"]+">(.*?)</string>', text, re.S):
-            values.append(value.replace("\\'", "'").replace("&amp;", "&"))
+            values.add(value.replace("\\'", "'").replace("&amp;", "&"))
     return values
+
+
+def font_names() -> set[str]:
+    data = json.loads((ROOT / "app/src/main/assets/fonts.json").read_text(encoding="utf-8"))
+    return {
+        entry["name"]
+        for entry in data.get("fonts", [])
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
+    }
+
+
+def run_script_targets(raw: str) -> list[tuple[int, str]]:
+    lines = raw.splitlines()
+    targets: list[tuple[int, str]] = []
+    for index, line in enumerate(lines):
+        match = re.match(r"^(\s*)-\s+runScript:\s*(.*)$", line)
+        if not match:
+            continue
+        indent = len(match.group(1))
+        value = match.group(2).strip()
+        if value:
+            target = value.strip("\"'")
+            if target.startswith("file:"):
+                target = target[5:].strip().strip("\"'")
+            targets.append((index + 1, target))
+            continue
+        for follow_index in range(index + 1, len(lines)):
+            follow = lines[follow_index]
+            if not follow.strip():
+                continue
+            follow_indent = len(follow) - len(follow.lstrip(" "))
+            if follow_indent <= indent:
+                break
+            file_match = re.match(r"^\s*file:\s*(.+?)\s*$", follow)
+            if file_match:
+                target = file_match.group(1).split("#", 1)[0].strip().strip("\"'")
+                targets.append((follow_index + 1, target))
+                break
+    return targets
+
+
+def ui_test_flows() -> set[str]:
+    text = (ROOT / "scripts/ui-test.sh").read_text(encoding="utf-8")
+    match = re.search(r"^FLOWS=\((.*?)^\)", text, re.MULTILINE | re.DOTALL)
+    if not match:
+        return set()
+    body = "\n".join(line.split("#", 1)[0] for line in match.group(1).splitlines())
+    return set(re.findall(r"[A-Za-z0-9_]+", body))
 
 
 def yaml_syntax_errors() -> list[str]:
@@ -74,7 +123,7 @@ def clean_literal(value: str) -> str:
 def main() -> int:
     errors: list[str] = yaml_syntax_errors()
     ids = resource_ids()
-    strings = string_values()
+    strings = string_values() | font_names()
     goldens = set()
     for line in (ROOT / "scripts/maestro-goldens.txt").read_text().splitlines():
         line = line.split("#", 1)[0].strip()
@@ -98,14 +147,15 @@ def main() -> int:
                 target = target if target.endswith(".yaml") else target + ".yaml"
                 if not (MAESTRO / target).is_file():
                     errors.append(f"{path.name}:{line_no}: missing runFlow {target}")
-            for target in re.findall(r"runScript:\s*([A-Za-z0-9_.]+)", line):
-                if "/" not in target and not (MAESTRO / target).is_file():
-                    errors.append(f"{path.name}:{line_no}: missing runScript {target}")
             stripped = line.strip()
-            if stripped.startswith("- assertVisible:") or stripped.startswith("- assertNotVisible:"):
-                m = re.search(r':\s*"(.*)"\s*$', stripped)
-                if m:
-                    check_text(flow, path, line_no, m.group(1), strings, errors)
+            if stripped.startswith(("- assertVisible:", "- assertNotVisible:", "- tapOn:")):
+                rest = stripped.split(":", 1)[1].strip()
+                if rest:
+                    if len(rest) >= 2 and rest[0] == rest[-1] and rest[0] in "\"'":
+                        value = rest[1:-1]
+                    else:
+                        value = rest
+                    check_text(flow, path, line_no, value, strings, errors)
             if stripped.startswith("- takeScreenshot:"):
                 name = stripped.split(":", 1)[1].strip()
                 marker = f"BOUNDS_{name}_NOT_PRESENT"
@@ -116,8 +166,9 @@ def main() -> int:
                         errors.append(f"{path.name}: golden screenshot {key} missing from maestro-goldens.txt")
                 elif key in goldens:
                     errors.append(f"{path.name}: golden screenshot {name} has no {marker} marker")
-            if stripped.startswith("- tapOn:"):
-                pass
+        for line_no, target in run_script_targets(raw):
+            if not target or not (MAESTRO / target).is_file():
+                errors.append(f"{path.name}:{line_no}: missing runScript {target}")
         # Multi-line text selectors (tapOn text etc.).
         for match in re.finditer(r'text:\s*"([^"]+)"', raw):
             value = match.group(1)
@@ -146,6 +197,17 @@ def main() -> int:
         if golden not in referenced_screens:
             errors.append(f"maestro-goldens.txt: {golden} is not taken by any flow")
 
+    ui_flows = ui_test_flows()
+    if not ui_flows:
+        errors.append("scripts/ui-test.sh: FLOWS list not found")
+    flow_names = {
+        path.stem for path in MAESTRO.glob("*.yaml") if not path.name.startswith("_")
+    }
+    for flow_name in sorted(flow_names - ui_flows):
+        errors.append(f"scripts/ui-test.sh: FLOWS is missing {flow_name}")
+    for flow_name in sorted(ui_flows - flow_names):
+        errors.append(f"scripts/ui-test.sh: FLOWS lists {flow_name} without maestro/{flow_name}.yaml")
+
     if errors:
         for error in errors:
             print(f"FAIL: {error}")
@@ -159,7 +221,7 @@ def check_text(
     path: Path,
     line_no: int,
     value: str,
-    strings: list[str],
+    strings: set[str],
     errors: list[str],
 ) -> None:
     if value in ALLOWED_SYSTEM_TEXTS or value.startswith((".*", "BOUNDS_")) or ".*" in value:
@@ -179,12 +241,13 @@ def check_text(
     }
     if literal in allowed_dynamic:
         return
-    if any(literal in string for string in strings):
+    if literal in strings:
         return
     for template in strings:
         if "%" in template:
             pattern = re.escape(template)
             pattern = pattern.replace(r"%1\$s", ".*").replace(r"%1\$d", ".*")
+            pattern = pattern.replace(r"%s", ".*").replace(r"%d", ".*")
             if re.fullmatch(pattern, literal):
                 return
     errors.append(f"{path.name}:{line_no}: text {value!r} does not occur in any string resource")

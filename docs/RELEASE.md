@@ -143,10 +143,13 @@ Before tagging, make all public facts match the release:
   `CHANGELOG.md` has the release date; the tagged commit must be on
   `origin/main`.
 - On the clean checkout at the exact commit to release, run
-  `bash scripts/check.sh` and wait for `PASS`. On a clean tree it records the
-  checked commit in `build/check-gate-commit.txt` (ignored by Git). The release
-  tag check refuses a missing stamp or one that does not match `HEAD`; fix the
-  cause, commit, push, and run the full gate again if needed.
+  `bash scripts/check.sh` and wait for `PASS`. If the working tree was clean at
+  the start and end and `HEAD` did not change during the run, it records the
+  checked commit in `build/check-gate-commit.txt` (ignored by Git). Otherwise
+  it still prints `PASS` and one note that no release stamp was written; commit
+  and run it again on the clean commit. The release tag check refuses a missing
+  stamp or one that does not match `HEAD`; fix the cause, commit, push, and run
+  the full gate again if needed.
 
 ## 6. Tag the release
 
@@ -161,14 +164,16 @@ git push origin "v${VERSION}"
 
 The tag must be `v<versionName>`, and its commit must be on `origin/main`
 (`git merge-base --is-ancestor <commit> origin/main`). The workflow checks out
-full history and all branch refs (`fetch-depth: 0`), then checks the tag against
-`versionName`, the exact release date and text of the `CHANGELOG.md` section,
-the previous `v*` tag's `versionCode`, and membership on `origin/main`. Then it
-runs the static Python checks (`scripts/check_static.sh`), lint, unit tests and
-`assembleRelease` with the four secrets. It names the APK `bitweather-<version>.apk`, extracts the
-matching `CHANGELOG.md` section and creates a draft GitHub release. If something
-fails, fix it and bump the version for a new tag; do not reuse a published
-tag/version.
+full history and all branch refs (`fetch-depth: 0`), refuses to run if a draft
+or published GitHub release for the tag already exists, then checks the tag
+against `versionName`, the exact release date and text of the `CHANGELOG.md`
+section, the previous `v*` tag's `versionCode`, and membership on `origin/main`.
+Then it runs the static Python checks (`scripts/check_static.sh`), lint, unit
+tests and `assembleRelease` with the four secrets. It names the APK
+`bitweather-<version>.apk`, extracts the matching `CHANGELOG.md` section and
+creates a draft GitHub release. If something fails, fix it and bump the version
+for a new tag; do not reuse a published tag/version or create a second draft
+for the same tag.
 
 ## 7. Check the draft
 
