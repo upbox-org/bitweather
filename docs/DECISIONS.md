@@ -7,8 +7,8 @@ Decision log for the bitweather bootstrap. Dates are UTC.
 **Environment.** The shared build host already had a user-local JDK and Android
 SDK, so nothing needed `sudo` and no duplicate SDK was installed:
 
-- JDK: Temurin 21.0.12.1+1 LTS (`~/opt/jdk-21.0.12.1+1`)
-- Android SDK: `~/opt/android-sdk`
+- JDK: Temurin 21.0.12.1+1 LTS (installed user-locally; `scripts/env.sh` finds it)
+- Android SDK: user-local SDK (location resolved by `scripts/env.sh`)
   - cmdline-tools 12.0 (`cmdline-tools/latest`)
   - platform-tools 37.0.3
   - platforms: API 35, API 36, API 37.0 (`platforms;android-37.0`, Android 17)
