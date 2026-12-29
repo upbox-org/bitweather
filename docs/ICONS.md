@@ -91,6 +91,8 @@ Every pack needs exactly **8×8** files for `feels`, `humidity`, `precip`,
 `pressure`, `uv`, and the eight wind-direction arrows `wind_n`, `wind_ne`,
 `wind_e`, `wind_se`, `wind_s`, `wind_sw`, `wind_w`, `wind_nw`. They are served
 through `content://org.upbox.weatherwidget.data/v1/icon/metric/<name>`.
+The file name is where the wind comes from; the arrow points to where the wind
+blows.
 
 ### File rules (all required PNGs)
 
@@ -183,14 +185,14 @@ hard edges):
 | `metric/precip.png` | precipitation (cloud with drops) | placeholder |
 | `metric/pressure.png` | sea-level pressure (gauge) | placeholder |
 | `metric/uv.png` | UV index (sun) | placeholder |
-| `metric/wind_n.png` | wind from north (arrow) | placeholder |
-| `metric/wind_ne.png` | wind from north-east (arrow) | placeholder |
-| `metric/wind_e.png` | wind from east (arrow) | placeholder |
-| `metric/wind_se.png` | wind from south-east (arrow) | placeholder |
-| `metric/wind_s.png` | wind from south (arrow) | placeholder |
-| `metric/wind_sw.png` | wind from south-west (arrow) | placeholder |
-| `metric/wind_w.png` | wind from west (arrow) | placeholder |
-| `metric/wind_nw.png` | wind from north-west (arrow) | placeholder |
+| `metric/wind_n.png` | wind from north (arrow points down) | placeholder |
+| `metric/wind_ne.png` | wind from north-east (arrow points down left) | placeholder |
+| `metric/wind_e.png` | wind from east (arrow points left) | placeholder |
+| `metric/wind_se.png` | wind from south-east (arrow points up left) | placeholder |
+| `metric/wind_s.png` | wind from south (arrow points up) | placeholder |
+| `metric/wind_sw.png` | wind from south-west (arrow points up right) | placeholder |
+| `metric/wind_w.png` | wind from west (arrow points right) | placeholder |
+| `metric/wind_nw.png` | wind from north-west (arrow points down right) | placeholder |
 
 Shared placeholder palette (opaque RGB):
 

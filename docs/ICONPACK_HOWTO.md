@@ -42,6 +42,7 @@ Follow the bitweather icon pack format v1 exactly:
   feels.png, humidity.png, precip.png, pressure.png, uv.png,
   wind_n.png, wind_ne.png, wind_e.png, wind_se.png, wind_s.png,
   wind_sw.png, wind_w.png, wind_nw.png.
+- Wind arrows: the file name is where the wind comes from; the arrow points where it blows: N down, NE down left, E left, SE up left, S up, SW up right, W right, NW down right.
 - Every PNG must be an 8-bit RGBA PNG, non-interlaced.
 - Transparent background (alpha 0) and hard edges only: alpha must be only 0 or 255,
   no anti-aliasing, no soft shadows, no glow, no semi-transparent pixels.

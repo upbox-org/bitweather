@@ -1474,3 +1474,24 @@ neither a manual choice nor a Breezy place is remembered.
 A Breezy place at exactly 0/0 is not a place: Breezy lists its current position like
 that until it has found the phone. It is never stored, a stored one reads as none, and
 the last good place stays. A manual 0/0 is allowed.
+
+## 2026-12-29 - Wind arrow points where the wind blows
+
+Breezy Weather draws the wind arrow pointing to where the wind blows, and many
+people see both apps side by side. Our placeholder arrows pointed to where the
+wind comes from, so the same wind showed two opposite arrows. The file names
+still mean where the wind comes from (`metric/wind_n.png` is wind from north
+and `windDir` keeps its meteorological FROM value); only the drawing turns 180
+degrees: N points down, NE down left, E left, SE up left, S up, SW up right, W
+right and NW down right. An older generator comment describing the base arrows
+as pointing north and north-east described the old drawing and is corrected.
+
+All 32 wind PNGs in the three built-in packs and the example pack were
+regenerated from the corrected pixel maps; no Kotlin code changes the icon
+choice and the format version stays 1. `scripts/check_wind_arrows.py` runs in
+`scripts/check_static.sh` without Pillow and checks all four packs from the
+pixels themselves (the ink centroid lies toward the arrow head), so swapped
+files fail even when their names match the table. Only references that show
+the arrow were re-recorded. The settings status line now uses the preview
+clock provider so the settings references stay deterministic and change only
+in the preview widget.

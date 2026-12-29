@@ -454,27 +454,28 @@ METRIC_ICONS: Dict[str, List[str]] = {
     ],
 }
 
-# Base arrows pointing north and north-east; the other six directions are
-# exact 90-degree rotations of these two pixel maps.
+# The file name is where the wind comes from; the arrow is where it blows.
+# Base arrows for wind from north (points down) and north-east (points down
+# left); the other six directions are exact 90-degree rotations.
 WIND_N = [
+    "...vv...",
+    "...vv...",
     "...VV...",
-    "..VVVV..",
-    ".VVVVVV.",
+    "...VV...",
     "VV.VV.VV",
+    ".VVVVVV.",
+    "..VVVV..",
     "...VV...",
-    "...VV...",
-    "...vv...",
-    "...vv...",
 ]
 WIND_NE = [
-    ".....VVV",
-    "......VV",
-    ".....VVV",
+    "......vv",
+    ".....vv.",
     "....VV..",
     "...VV...",
     "..VV....",
-    ".vv.....",
-    "vv......",
+    "VVV.....",
+    "VV......",
+    "VVV.....",
 ]
 
 
