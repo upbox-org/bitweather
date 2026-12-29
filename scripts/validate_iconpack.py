@@ -77,6 +77,7 @@ MAX_TEXT_BYTES = 65536  # inclusive
 MAX_JSON_DEPTH = 16
 MAX_TEXT_CHARS = 60
 MAX_FILES = 1000
+MAX_FOLDER_DEPTH = 8
 MAX_MESSAGE_CHARS = 80
 UTF8_BOM = b"\xef\xbb\xbf"
 OPTIONAL_ROOT_FILE_RE = re.compile(
@@ -236,6 +237,40 @@ def list_files(root: Path) -> List[str]:
                 continue
             files.append((Path(current) / name).relative_to(root).as_posix())
     return sorted(files)
+
+
+def png_chunk_problem(data: bytes) -> str | None:
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    saw_ihdr = False
+    saw_iend = False
+    idat_bytes = 0
+    while pos + 12 <= len(data):
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        if pos + 12 + length > len(data):
+            return "PNG chunk data is truncated."
+        chunk_type = data[pos + 4:pos + 8]
+        if chunk_type == b"IHDR":
+            saw_ihdr = True
+        elif chunk_type == b"IDAT":
+            idat_bytes += length
+        elif chunk_type == b"IEND":
+            saw_iend = True
+            break
+        pos += 12 + length
+    if not saw_ihdr or not saw_iend or idat_bytes == 0:
+        return "PNG is missing IHDR, IDAT or IEND chunks."
+    return None
+
+
+def folder_depth_exceeded(root: Path) -> bool:
+    for current, dirs, _ in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not is_ignored_name(d))
+        depth = len(Path(current).relative_to(root).parts)
+        if depth > MAX_FOLDER_DEPTH:
+            return True
+    return False
 
 
 def damaged_png_chunk(data: bytes) -> str | None:
@@ -460,6 +495,17 @@ def validate_png_file(
         )
         return
 
+    chunk_problem = png_chunk_problem(data)
+    if chunk_problem is not None:
+        reporter.check(
+            False,
+            "format",
+            relative_path,
+            chunk_problem,
+            "save the picture again in the drawing program and export it as PNG.",
+        )
+        return
+
     from io import BytesIO
 
     try:
@@ -622,6 +668,18 @@ def validate_folder(folder: Path) -> int:
             ".",
             "This folder has no pack.json. Choose the folder that contains "
             "pack.json directly.",
+        )
+        print("FAIL")
+        return 1
+
+    if folder_depth_exceeded(folder):
+        reporter.check(
+            False,
+            "folder",
+            ".",
+            f"folder nesting is too deep (limit {MAX_FOLDER_DEPTH} levels).",
+            "keep files in the pack root or at most 8 folders deep; normally "
+            "pack.json, weather/ and metric/ are at the top.",
         )
         print("FAIL")
         return 1

@@ -73,6 +73,10 @@ subfolder.
   LICENSE
 ```
 
+Folders may be nested at most 8 levels below the pack folder; deeper folders
+are refused. Normally `pack.json`, `weather/` and `metric/` sit directly at the
+top of the pack folder.
+
 A readme and a licence file are optional (the example pack contains both). In
 the root folder `readme`, `license` and `licence` are accepted in any upper and
 lower case, without extension or with `.md` or `.txt` (for example
@@ -171,7 +175,9 @@ The wind file name is where the wind comes from; the arrow in the picture points
   opaque pixels form the hard-edged silhouette. Every icon must have at least
   one opaque pixel: a completely transparent image is refused.
 - **PNG chunks:** the CRC checksum of every PNG chunk must be intact. A damaged
-  PNG is refused and must be re-exported.
+  PNG is refused and must be re-exported. The PNG must be complete: all chunks
+  through IEND must be present; a missing or cut-off end is refused, so save
+  the picture again in the drawing program and export it as PNG.
 - **Colours:** at most 32 distinct opaque RGB colours per file. Transparent
   pixels do not count. Use flat colours, no gradients or noise.
 - **File size:** each PNG must be strictly under 4096 bytes (at most 4095
@@ -195,7 +201,8 @@ The wind file name is where the wind comes from; the arrow in the picture points
 - [ ] every PNG is 8-bit RGBA (colour type 6), non-interlaced
 - [ ] alpha is only 0 or 255 everywhere (hard edges, no anti-aliasing)
 - [ ] every icon has at least one opaque pixel (not completely transparent)
-- [ ] every PNG chunk CRC is intact (the PNG is not damaged)
+- [ ] every PNG chunk CRC is intact and the PNG has a complete end (IEND)
+- [ ] no folder is nested more than 8 levels below the pack folder
 - [ ] each file has at most 32 distinct opaque colours
 - [ ] each PNG is under 4096 bytes and `pack.json`, readme and licence are at
       most 65,536 bytes

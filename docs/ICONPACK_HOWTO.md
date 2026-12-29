@@ -8,7 +8,7 @@ a small `pack.json` text file. It never contains code.
 
 ## What you need
 
-- A phone with bitweather 0.5.0 or newer installed.
+- A phone with bitweather 0.9.0 or newer installed.
 - A folder on your phone (or a way to move files to your phone).
 - An AI chat that can write files or make a zip, or a pixel-art editor if you
   prefer drawing yourself.
@@ -114,6 +114,9 @@ it. Common messages:
 - **folder contains N files; an icon pack may have at most 1000 files** — the
   folder has too many files. Remove extra files; a pack only needs `pack.json`,
   the 39 PNGs and optionally a readme and licence.
+- **folder nesting is too deep (limit 8 levels)** — folders are nested too
+  deeply. Keep `pack.json`, `weather/` and `metric/` at the top of the pack
+  folder; at most 8 folder levels below the pack folder are allowed.
 - **required file is missing** — a file is missing. Check the exact file names
   (capital letters matter: `CLEAR_day.png`, not `clear_day.png`).
 - **image is 32x32, expected exactly 16x16** (or **8x8**) — the picture was
@@ -136,6 +139,9 @@ it. Common messages:
   without transparency). Export as 8-bit RGBA PNG, not interlaced.
 - **file is not a valid PNG** — the file is corrupt or not really a PNG. Export
   it again as PNG.
+- **PNG is missing IHDR, IDAT or IEND chunks / PNG chunk data is truncated** —
+  the PNG file is incomplete (for example its end was cut off). Save the
+  picture again in the drawing program and export it as PNG.
 - **PNG chunk ... has a damaged CRC checksum** — the PNG bytes are damaged
   (for example edited by hand or an incomplete copy). Export the picture again
   from your editor.

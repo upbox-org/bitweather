@@ -275,6 +275,41 @@ def main() -> int:
             lambda folder, chunk=chunk: corrupt_crc(folder, "weather/CLEAR_day.png", chunk),
         )
 
+    def remove_tail(folder: Path, relative: str, count: int) -> None:
+        path = folder / relative
+        data = path.read_bytes()
+        path.write_bytes(data[:-count])
+
+    run_case(
+        "png_no_iend",
+        1,
+        "IEND chunks. Fix: save the picture again in the drawing program",
+        lambda folder: remove_tail(folder, "weather/CLEAR_day.png", 12),
+    )
+    run_case(
+        "png_cut_in_iend",
+        1,
+        "IEND chunks. Fix: save the picture again in the drawing program",
+        lambda folder: remove_tail(folder, "weather/CLEAR_day.png", 3),
+    )
+
+    def nested_dirs(folder: Path, depth: int) -> None:
+        (folder / "/".join("abcdefghij"[:depth])).mkdir(parents=True)
+
+    run_case(
+        "folder_depth_8_allowed",
+        0,
+        "PASS",
+        lambda folder: nested_dirs(folder, 8),
+    )
+    run_case(
+        "folder_depth_9_refused",
+        1,
+        "folder nesting is too deep (limit 8 levels).",
+        lambda folder: nested_dirs(folder, 9),
+        expected_fail_lines=1,
+    )
+
     def transparent_icon(folder: Path) -> None:
         raw = b"".join(b"\0" + b"\0\0\0\0" * 16 for _ in range(16))
         path = folder / "weather/CLEAR_day.png"
