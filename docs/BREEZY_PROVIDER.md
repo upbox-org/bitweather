@@ -220,8 +220,8 @@ bitweather sends no place in that case and Breezy opens on today.
 
 Weather from Open-Meteo belongs to the widget's place, which Breezy may not know.
 bitweather then reads all of Breezy's places (no `limit`) and opens the day in the
-nearest one within 30 km. If none is that near, or Breezy does not answer, it opens
-Breezy's start page (its launcher activity) without extras, because the page of a
+nearest one within 30 km. If none is that near, or Breezy does not answer or may not
+be read, it opens Breezy's start page (its launcher activity) without extras, because the page of a
 day does not name its place.
 
 ### Place name resolution

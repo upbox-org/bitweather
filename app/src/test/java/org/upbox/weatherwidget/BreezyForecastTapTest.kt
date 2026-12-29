@@ -488,10 +488,13 @@ class BreezyForecastTapTest {
     }
 
     @Test
-    fun `Open-Meteo weather without permission opens today as before`() {
+    fun `without permission Open-Meteo weather opens the start page and Breezy weather today`() {
         twoPlaces(city, here)
-        widgetShows(WeatherSource.OPEN_METEO, 1.0, 1.0)
+        widgetShows(WeatherSource.OPEN_METEO, 52.52, 13.41)
         Shadows.shadowOf(context as Application).denyPermissions(permission)
+        assertStartPage("no permission", tapAndOpen("2026-12-23"))
+
+        widgetShows(WeatherSource.BREEZY, 52.52, 13.41)
         val started = tapAndOpen("2026-12-23")
         assertEquals("org.breezyweather.ACTION_SHOW_DAILY_FORECAST", started.action)
         assertEquals(-1, started.getIntExtra("DAILY_INDEX", -99))
