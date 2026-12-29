@@ -16,6 +16,10 @@ captures/
 # Signing material
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.jks.b64
+*.keystore.b64
 keystore.properties
 
 # Local verification output (screenshots, rendered bitmaps)
