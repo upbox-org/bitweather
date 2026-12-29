@@ -517,4 +517,55 @@ class MainActivityTest {
         assertFalse(visibleMissing(activity))
         controller.pause().stop().destroy()
     }
+    @Test
+    fun `automatic mode hides Breezy absence when Open-Meteo succeeds`() {
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        SharedPrefsWeatherSettings(context).lastError =
+            "BREEZY: ProviderAbsentException: No Breezy Weather installation found"
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.main_weather_error).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.main_refresh_button).visibility)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `automatic mode shows Open-Meteo failure instead of ignored Breezy absence`() {
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        SharedPrefsWeatherSettings(context).lastError =
+            "BREEZY: ProviderAbsentException: No Breezy Weather installation found | " +
+            "OPEN_METEO: HttpException: Open-Meteo returned HTTP 500"
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val error = activity.findViewById<TextView>(R.id.main_weather_error)
+        assertEquals(View.VISIBLE, error.visibility)
+        assertEquals("The weather service did not answer.", error.text.toString())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.main_refresh_button).visibility)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `automatic mode keeps a connected Breezy failure after Open-Meteo fallback`() {
+        val info = android.content.pm.PackageInfo().apply {
+            packageName = "org.breezyweather"
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = "org.breezyweather"
+                enabled = true
+            }
+        }
+        (Shadows.shadowOf(context.packageManager) as
+            org.robolectric.shadows.ShadowPackageManager).installPackage(info)
+        Shadows.shadowOf(context as android.app.Application)
+            .grantPermissions("org.breezyweather.READ_PROVIDER")
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        SharedPrefsWeatherSettings(context).lastError =
+            "BREEZY: BreezyDataSharingDisabledException: Breezy Weather data sharing is disabled"
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val error = activity.findViewById<TextView>(R.id.main_weather_error)
+        assertEquals(View.VISIBLE, error.visibility)
+        assertEquals("Data sharing is turned off in Breezy Weather.", error.text.toString())
+        controller.pause().stop().destroy()
+    }
+
 }

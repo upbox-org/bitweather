@@ -843,7 +843,11 @@ class ConfigActivity : Activity() {
                     }
                     is RefreshResult.Failure -> WeatherStatus.failureSentence(
                         this,
-                        settings.lastError,
+                        WeatherStatus.effectiveError(
+                            settings.mode,
+                            settings.lastError,
+                            BreezyAccess.status(this).any { it.installed && it.permissionGranted },
+                        ),
                     ) ?: getString(R.string.config_refresh_failed)
                 }
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
@@ -1326,16 +1330,19 @@ class ConfigActivity : Activity() {
         val snapshot = repository.cachedSnapshot()
         currentPlaceView.text = currentPlaceText()
         weatherStatusView.text = WeatherStatus.statusLine(this, snapshot)
-        val failure = WeatherStatus.failureSentence(this, settings.lastError)
+        val statuses = BreezyAccess.status(this)
+        val installed = statuses.filter { it.installed }
+        val connected = installed.any { it.permissionGranted }
+        val failure = WeatherStatus.failureSentence(
+            this,
+            WeatherStatus.effectiveError(settings.mode, settings.lastError, connected),
+        )
         if (failure == null) {
             weatherErrorView.visibility = View.GONE
         } else {
             weatherErrorView.text = failure
             weatherErrorView.visibility = View.VISIBLE
         }
-        val statuses = BreezyAccess.status(this)
-        val installed = statuses.filter { it.installed }
-        val connected = installed.any { it.permissionGranted }
         val placeFromBreezy = settings.mode == SourceMode.BREEZY_ONLY ||
             (settings.mode == SourceMode.AUTO && connected)
         if (placeFromBreezy) {

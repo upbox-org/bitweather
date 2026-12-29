@@ -15,6 +15,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import org.upbox.weatherwidget.data.BreezyAccess
 import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.PlaceDisplay
 import org.upbox.weatherwidget.data.RefreshResult
@@ -180,7 +181,14 @@ class MainActivity : Activity() {
     private fun render() {
         val snapshot = repository.cachedSnapshot()
         weatherStatus.text = WeatherStatus.statusLine(this, snapshot)
-        val failure = WeatherStatus.failureSentence(this, settings.lastError)
+        val failure = WeatherStatus.failureSentence(
+            this,
+            WeatherStatus.effectiveError(
+                settings.mode,
+                settings.lastError,
+                breezyConnected(),
+            ),
+        )
         if (failure == null) {
             weatherError.visibility = View.GONE
         } else {
@@ -224,13 +232,20 @@ class MainActivity : Activity() {
                     }
                     is RefreshResult.Failure -> WeatherStatus.failureSentence(
                         this,
-                        settings.lastError,
+                        WeatherStatus.effectiveError(
+                            settings.mode,
+                            settings.lastError,
+                            breezyConnected(),
+                        ),
                     ) ?: getString(R.string.config_refresh_failed)
                 }
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             }
         }
     }
+
+    private fun breezyConnected(): Boolean =
+        BreezyAccess.status(this).any { it.installed && it.permissionGranted }
 
     private fun openRepository() {
         val intent = Intent(
