@@ -624,12 +624,14 @@ reserves the shadow pixel in every fit check, so tests can prove zero clipping.
 **Exact widget size.** `WidgetSizing` converts launcher options to pixels with
 the device density. Launcher3 unions portrait and landscape profile sizes into
 min/max bounds, so portrait uses (minWidth, maxHeight) and landscape uses
-(maxWidth, minHeight). Zero options fall back to 250x110 dp. Because Launcher3's
+(maxWidth, minHeight). For zero options see "Unknown widget size" (2026-12-29);
+before Android 12 they fall back to 250x110 dp. Because Launcher3's
 first-add permission flow otherwise drops the bind size options, an invisible,
 immediately finishing `WidgetConfigActivity` trampoline is declared as the
 widget configure activity; after its result Launcher3 calls
-`updateWidgetSizeRanges`, so the very first placement also receives its real
-cell size. On the API 36 `upbox-nogms` emulator a 4x2 widget reported
+`updateWidgetSizeRanges`, so a widget added from the widget list also receives
+its real cell size at once. (Pinning from the app does not, see "Unknown widget
+size".) On the API 36 `upbox-nogms` emulator a 4x2 widget reported
 382x187 dp at 420 dpi (1003x491 px, about 1.97 MB ARGB); the RemoteViews update
 succeeded and the bitmap is crisp at 1:1 without IPC errors. The emulator
 also confirmed a fresh add through the permission dialog immediately produced
@@ -1085,3 +1087,44 @@ values, overlapping rows, a missing precipitation value or an empty row. It has
 its own copy of the minimum and of the digit heights, so changing the planner
 constant alone cannot make it pass. Further tests cover the other text sizes,
 outlines, more densities, the smallest widget and the fixed positions.
+
+## 2026-12-29 - Unknown widget size
+
+**Problem.** When the widget is pinned from the app and the system asks for
+permission to create widgets, Launcher3 (and launchers based on it) binds the
+widget without passing its size. All size options stay 0 until the launcher
+restarts or the widget is resized. Measured on the API 36 emulator with a
+Launcher3-based launcher: 0x0 after pinning and still 0x0 a minute later, also
+with "always allow" ticked; 303x187 dp after a launcher restart. A second pin
+without the dialog has its size at once. bitweather drew 250x110 dp in the
+meantime, a small widget in the middle of a large cell.
+
+**Several sizes.** On Android 12 and later, and only while width or height is
+0, `WidgetUnknownSize` renders several sizes and sends them in one
+`RemoteViews(Map<SizeF, RemoteViews>)`. The launcher shows the closest one that
+fits its real cell. As soon as a size is reported, the single exact bitmap takes
+over. Older versions keep 250x110 dp.
+
+**Which sizes.** 250x110 dp comes first, so the worst case is the old behaviour.
+Phones add two rows of four cells in a 5x5 and a 4x4 Launcher3 grid, and the
+4x4 width with the lower 5x5 height. The height a launcher keeps for its bars,
+search and dock comes from cells measured on one 411x914 dp emulator. Large
+screens (shortest side 600 dp or more) use 450x290 dp for the six-column tablet
+grid of Launcher3 and the widths of four cells in six, five and four columns.
+Phones always use the upright display, because their home screen is upright even
+when a landscape app is open. The sizes were chosen with the grid definitions of
+Launcher3, Lawnchair and Fossify Home on displays from 360x640 to 1280x800 dp.
+In the 5x5 grid of a 411x914 dp phone the bitmap is about 5 dp narrower and
+lower than the cell. Cells whose height lies between two variants leave more
+room; the background is transparent, so this shows as a larger margin.
+
+**Memory.** The system rejects an update with more than 6 bytes of bitmaps per
+display pixel, and it clears the widget when it does. All variants together use
+at most half of that. If an update fails anyway, `WidgetUnknownSize.send` retries
+with half as many sizes, down to 250x110 dp alone.
+
+**Same behaviour in every variant.** Tap areas are the same layout, and all
+variants carry the screen reader texts of the largest one.
+`WidgetUnknownSizeTest` lets Android itself pick the variant and uses a fake
+widget service with the real memory rule. It does not replace a check with a
+real launcher.

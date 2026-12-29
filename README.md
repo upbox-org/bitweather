@@ -167,6 +167,9 @@ v1 in any way:
   Defaults are Feels like, Humidity, Wind, Precipitation, Pressure (optional).
   Precipitation reads `until 22:00` while it lasts and `60% from 23:00` when it
   is expected; this value stays visible even if others have to give way.
+- **Unknown widget size:** some launchers do not report the size of a widget
+  pinned from the app until they restart. On Android 12 and later bitweather
+  then sends several sizes and the launcher picks the one that fits.
 - **Tap zones:** transparent overlays over the bitmap: clock opens the alarm
   clock, date opens the calendar, place/temperature opens bitweather settings,
   each forecast column passes its ISO date to the non-exported UI-less

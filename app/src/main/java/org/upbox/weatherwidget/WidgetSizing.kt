@@ -29,6 +29,11 @@ object WidgetSizing {
     const val DEFAULT_WIDTH_DP = 250
     const val DEFAULT_HEIGHT_DP = 110
 
+    /** True when the launcher has not told the width or the height yet. */
+    fun isUnknown(options: WidgetOptions): Boolean =
+        firstPositive(options.minWidthDp, options.maxWidthDp) == null ||
+            firstPositive(options.minHeightDp, options.maxHeightDp) == null
+
     fun widthDp(options: WidgetOptions, landscape: Boolean): Int {
         val portrait = firstPositive(options.minWidthDp, options.maxWidthDp)
         val landscapeWidth = firstPositive(options.maxWidthDp, options.minWidthDp)
