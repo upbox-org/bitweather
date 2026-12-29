@@ -19,6 +19,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
     enabled: false
@@ -59,6 +60,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_slot_5"
     enabled: false
@@ -69,6 +71,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
     enabled: false
@@ -79,6 +82,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
     enabled: false
@@ -89,6 +93,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
     enabled: false
@@ -123,6 +128,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
     waitToSettleTimeoutMs: 100
@@ -136,6 +142,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
     enabled: true
@@ -146,6 +153,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
     enabled: true
@@ -156,6 +164,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
     enabled: true
@@ -174,6 +183,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
     waitToSettleTimeoutMs: 100
@@ -306,6 +316,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_pressure_hpa"
     checked: true
