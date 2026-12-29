@@ -141,7 +141,8 @@ directly and does not depend on the provider.
   never becomes empty when cached data exists.
 - **Refresh:** WorkManager periodic work every 30 minutes (network constraint
   only for Open-Meteo-only mode), plus boot, widget add/update and Breezy
-  update-notifier triggers and a manual **Refresh now**. Every refresh and
+  update-notifier triggers (at most one refresh in 5 minutes, later ones are
+  postponed) and a manual **Refresh now**. Every refresh and
   settings change notifies `content://org.upbox.weatherwidget.data/v1`
   descendants.
 - **Optional provider:** the same cache backs the contract v1 provider

@@ -281,7 +281,9 @@ returns `true`; the only gate is `android:readPermission`). The "Data sharing"
 screen in Breezy (Settings → External modules → Data sharing) manages
 **broadcast** sharing with other apps, not the ContentProvider; it is still
 useful because enabling the Breezy Weather Location Update Notifier for an app
-makes Breezy refresh up to 5 locations in the background.
+makes Breezy refresh up to 5 locations in the background. bitweather then loads the
+new weather. Any app can send this broadcast, so it starts at most one refresh in 5
+minutes; an update that comes earlier is loaded at the end of that time, not dropped.
 
 Steps on the phone:
 
