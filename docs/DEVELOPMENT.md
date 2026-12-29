@@ -255,9 +255,8 @@ python3 scripts/build_readme_images.py
 
 The script needs Python with Pillow and only uses files committed in the
 repository. `scripts/check.sh` runs the same script with `--check` to verify
-that `docs/images/` is up to date. For `settings.png` it uses the top part of
-the Maestro settings reference once that reference no longer matches the legacy
-old-screen hash.
+that `docs/images/` is up to date. For `settings.png` it uses the Maestro
+settings reference.
 
 The example weather for the README references in `screenshots/example/` and
 the launcher widget previews in `app/src/main/res/drawable-xxhdpi/widget_preview.png`

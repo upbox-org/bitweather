@@ -25,6 +25,7 @@ Download the APK attached to this release and open it, or add `https://github.co
 - On Android 8 to 11 the widget clock stands still while battery saver is on. The README says how to prevent that.
 - While battery saver is on, Android may delay weather updates. The widget shows "stale" when its data is older than 3 hours.
 - A forecast day opened from the widget needs Back twice, because Breezy Weather opens its page twice.
+- In time zones with a half-hour offset, such as India, rain times from Open-Meteo can be up to 30 minutes off.
 
 ### Changes since the test version 0.8.2
 
