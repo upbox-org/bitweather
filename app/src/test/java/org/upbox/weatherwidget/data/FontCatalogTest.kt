@@ -4,7 +4,6 @@ package org.upbox.weatherwidget.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -12,7 +11,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -84,37 +82,6 @@ class FontCatalogTest {
             listOf("press-start-2p", "micro5", "jersey15"),
             catalog.fonts.map { it.id },
         )
-    }
-
-    @Test
-    fun `fonts json gridUnit upm nativePx and monospace match check script output`() {
-        val root = repoRoot()
-        val python = fontPython()
-        val process = ProcessBuilder(python, "scripts/check_fonts.py")
-            .directory(root)
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        assertTrue("check_fonts.py timed out", process.waitFor(60, TimeUnit.SECONDS))
-        assertNotNull(output)
-        assertEquals("check_fonts.py failed:\n$output", 0, process.exitValue())
-        assertTrue("expected PASS in check_fonts output:\n$output", output.trim().endsWith("PASS"))
-    }
-
-    private fun repoRoot(): File {
-        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-        while (dir != null) {
-            if (File(dir, "scripts/check_fonts.py").isFile) return dir
-            dir = dir.parentFile
-        }
-        error("cannot locate repository root from ${System.getProperty("user.dir")}")
-    }
-
-    private fun fontPython(): String {
-        val configured = System.getenv("BITWEATHER_FONT_PYTHON")
-        if (!configured.isNullOrBlank()) return configured
-        val venv = File(System.getProperty("user.home"), "tools/fonttools-venv/bin/python")
-        return if (venv.canExecute()) venv.absolutePath else "python3"
     }
 
     companion object {

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CHECK_SH = ROOT / "scripts" / "check.sh"
 CHECK_STATIC_SH = ROOT / "scripts" / "check_static.sh"
+UNIT_TEST_DIR = ROOT / "app" / "src" / "test"
+EXTERNAL_PROCESS = re.compile(
+    r"\bProcessBuilder\b|"
+    r"\bRuntime\s*\.\s*(?:getRuntime\s*\(\s*\)\s*\.\s*)?exec\b"
+)
 
 
 def git(repo: Path, *args: str) -> str:
@@ -28,21 +34,43 @@ def git(repo: Path, *args: str) -> str:
     return proc.stdout.strip()
 
 
-def make_repo(tmp: Path) -> tuple[Path, Path]:
+def make_repo(tmp: Path) -> tuple[Path, Path, Path]:
     repo = tmp / "repo"
     (repo / "scripts").mkdir(parents=True)
     (repo / "app.txt").write_text("app\n", encoding="utf-8")
     (repo / ".gitignore").write_text("build/\n", encoding="utf-8")
     shutil.copy2(CHECK_SH, repo / "scripts" / "check.sh")
     (repo / "scripts" / "env.sh").write_text(":\n", encoding="utf-8")
-    (repo / "scripts" / "check_static.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
-    (repo / "scripts" / "screenshots.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (repo / "scripts" / "check_static.sh").write_text(
+        "#!/usr/bin/env bash\n"
+        "if [ \"${GATE_TEST_FAIL_CHECK_STATIC:-0}\" = 1 ]; then exit 1; fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    (repo / "scripts" / "screenshots.sh").write_text(
+        "#!/usr/bin/env bash\n"
+        "if [ \"${GATE_TEST_FAIL_SCREENSHOTS:-0}\" = 1 ]; then exit 1; fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
     (repo / "scripts" / "screenshots.sh").chmod(0o755)
+    python_log = tmp / "python-calls.log"
+    python_log.write_text("", encoding="utf-8")
     fake_python = tmp / "fake-python"
-    fake_python.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    fake_python.write_text(
+        """#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "${GATE_TEST_PYTHON_LOG:?}"
+if [ -n "${GATE_TEST_FAIL_MATCH:-}" ] && [[ "$*" == *"$GATE_TEST_FAIL_MATCH"* ]]; then
+    exit 1
+fi
+exit 0
+""",
+        encoding="utf-8",
+    )
     fake_python.chmod(0o755)
     (repo / "gradlew").write_text(
         """#!/usr/bin/env bash
+if [ "${GATE_TEST_FAIL_GRADLEW:-0}" = 1 ]; then exit 1; fi
 if [ -n "${GATE_TEST_DIRTY_END:-}" ]; then
     printf 'dirty\\n' >"$GATE_TEST_DIRTY_END"
 fi
@@ -61,22 +89,60 @@ exit 0
     git(repo, "config", "user.email", "bitweather-test@localhost")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "initial")
-    return repo, fake_python
+    return repo, fake_python, python_log
+
+
+def make_env(
+    fake_python: Path,
+    python_log: Path,
+    extra_env: dict[str, str] | None,
+) -> dict[str, str]:
+    env = dict(os.environ)
+    env.pop("GATE_TEST_FAIL_MATCH", None)
+    env.update(
+        BITWEATHER_PYTHON=str(fake_python),
+        BITWEATHER_FONT_PYTHON=str(fake_python),
+        GATE_TEST_PYTHON_LOG=str(python_log),
+    )
+    if extra_env:
+        env.update(extra_env)
+    return env
+
+
+def normalize_python_calls(repo: Path, python_log: Path) -> list[str]:
+    calls = []
+    root = str(repo.resolve())
+    for line in python_log.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        line = line.replace(root + "/", "")
+        line = line.replace(str(repo) + "/", "")
+        calls.append(line)
+    return calls
+
+
+EXPECTED_PYTHON_CALLS = [
+    "scripts/validate_iconpack.py app/src/main/assets/iconpack",
+    "scripts/validate_iconpack.py app/src/main/assets/iconpack-mono",
+    "scripts/validate_iconpack.py app/src/main/assets/iconpack-dark",
+    "scripts/validate_iconpack.py docs/examples/iconpack-example",
+    "scripts/test_validate_iconpack.py",
+    "scripts/build_readme_images.py --check",
+    "scripts/check_fonts.py",
+    "scripts/build_widget_previews.py --check",
+    "scripts/readability_negative_test.py",
+    "scripts/check_widget_ids.py app/build/outputs/apk/debug/app-debug.apk",
+]
 
 
 def run_case(name: str, *, dirty_start: bool, extra_env: dict[str, str] | None) -> None:
     with tempfile.TemporaryDirectory(prefix="bitweather-check-sh-test-") as td:
         tmp = Path(td)
-        repo, fake_python = make_repo(tmp)
+        repo, fake_python, python_log = make_repo(tmp)
         if dirty_start:
             (repo / "app.txt").write_text("modified\n", encoding="utf-8")
-        env = dict(os.environ)
-        env.update(
-            BITWEATHER_PYTHON=str(fake_python),
-            BITWEATHER_FONT_PYTHON=str(fake_python),
-        )
-        if extra_env:
-            env.update(extra_env)
+        env = make_env(fake_python, python_log, extra_env)
         proc = subprocess.run(
             ["bash", "scripts/check.sh"],
             cwd=repo,
@@ -103,6 +169,14 @@ def run_case(name: str, *, dirty_start: bool, extra_env: dict[str, str] | None) 
                 raise AssertionError(f"{name}: stamp {actual} != HEAD {head}")
             if "NOTE: no release stamp written" in output:
                 raise AssertionError(f"{name}: unexpected note:\n{output}")
+            calls = [c for c in normalize_python_calls(repo, python_log) if not c.startswith("-c ")]
+            if calls != EXPECTED_PYTHON_CALLS:
+                raise AssertionError(
+                    f"{name}: Python checks differ from check.sh's complete list "
+                    f"(missing {sorted(set(EXPECTED_PYTHON_CALLS) - set(calls))}, "
+                    f"extra {sorted(set(calls) - set(EXPECTED_PYTHON_CALLS))}, "
+                    f"order may differ):\nactual: {calls}"
+                )
         else:
             if stamp.exists():
                 raise AssertionError(f"{name}: stamp must not be written\n{output}")
@@ -114,6 +188,32 @@ def run_case(name: str, *, dirty_start: bool, extra_env: dict[str, str] | None) 
             if name == "other-head" and "HEAD changed during the run" not in note[0]:
                 raise AssertionError(f"{name}: wrong note: {note[0]}")
         print(f"PASS: check.sh {name}")
+
+
+def run_failure_case(label: str, extra_env: dict[str, str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="bitweather-check-sh-fail-") as td:
+        tmp = Path(td)
+        repo, fake_python, python_log = make_repo(tmp)
+        env = make_env(fake_python, python_log, extra_env)
+        proc = subprocess.run(
+            ["bash", "scripts/check.sh"],
+            cwd=repo,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        output = proc.stdout + proc.stderr
+        lines = output.strip().splitlines()
+        if proc.returncode == 0:
+            raise AssertionError(f"{label}: expected non-zero exit, got 0:\n{output}")
+        if "FAIL" not in lines:
+            raise AssertionError(f"{label}: expected a FAIL line:\n{output}")
+        if "PASS" in lines:
+            raise AssertionError(f"{label}: must not print PASS:\n{output}")
+        if (repo / "build" / "check-gate-commit.txt").exists():
+            raise AssertionError(f"{label}: must not write a release stamp:\n{output}")
+        print(f"PASS: check.sh fails without stamp when {label} fails")
 
 
 def check_static_scripts_are_stdlib_only() -> None:
@@ -141,9 +241,25 @@ def check_static_scripts_are_stdlib_only() -> None:
     print(f"PASS: {len(scripts)} check_static.sh Python scripts use only the standard library")
 
 
+def check_unit_tests_do_not_start_external_programs() -> None:
+    offenders = []
+    for path in sorted(UNIT_TEST_DIR.rglob("*.kt")):
+        for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if EXTERNAL_PROCESS.search(line):
+                offenders.append(f"{path.relative_to(ROOT)}:{line_no}")
+    if offenders:
+        raise AssertionError(
+            "unit tests must not start external programs "
+            f"({', '.join(offenders)}): the release workflow runs the unit tests "
+            "on a runner without our tools"
+        )
+    print("PASS: no Kotlin test starts an external program")
+
+
 def main() -> int:
     try:
         check_static_scripts_are_stdlib_only()
+        check_unit_tests_do_not_start_external_programs()
         run_case("clean", dirty_start=False, extra_env=None)
         run_case("dirty-start", dirty_start=True, extra_env=None)
         run_case(
@@ -156,6 +272,19 @@ def main() -> int:
             dirty_start=False,
             extra_env={"GATE_TEST_NEW_COMMIT": "1"},
         )
+        for script in (
+            "scripts/validate_iconpack.py",
+            "scripts/test_validate_iconpack.py",
+            "scripts/build_readme_images.py",
+            "scripts/check_fonts.py",
+            "scripts/build_widget_previews.py",
+            "scripts/readability_negative_test.py",
+            "scripts/check_widget_ids.py",
+        ):
+            run_failure_case(script, {"GATE_TEST_FAIL_MATCH": script})
+        run_failure_case("check_static.sh", {"GATE_TEST_FAIL_CHECK_STATIC": "1"})
+        run_failure_case("screenshots.sh", {"GATE_TEST_FAIL_SCREENSHOTS": "1"})
+        run_failure_case("gradlew", {"GATE_TEST_FAIL_GRADLEW": "1"})
     except Exception as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1

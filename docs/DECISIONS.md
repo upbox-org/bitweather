@@ -1522,3 +1522,13 @@ are in [DEVELOPMENT.md](DEVELOPMENT.md#widget-resource-numbers).
 **Not chosen.** A new layout number for every release would also work, but would
 need a copy of the layout or a build step that nobody sees. Asking the launcher
 for a reset is not possible for an app.
+
+## 2026-12-29 - Unit tests need only the JDK and Android SDK
+
+`FontCatalogTest` no longer starts `scripts/check_fonts.py`: fontTools is not
+installed on a GitHub runner, and the release job holds the signing key, so the
+workflow installs neither fontTools nor Pillow. Unit tests need only the JDK and
+the Android SDK; checks that need Pillow or fontTools belong in
+`scripts/check.sh` on the maintainer's machine. `scripts/test_check_sh.py`
+guards both sides: no Kotlin test starts an external program, and `check.sh`
+still runs every tool check and fails without a stamp when one fails.

@@ -147,9 +147,12 @@ Before tagging, make all public facts match the release:
   the start and end and `HEAD` did not change during the run, it records the
   checked commit in `build/check-gate-commit.txt` (ignored by Git). Otherwise
   it still prints `PASS` and one note that no release stamp was written; commit
-  and run it again on the clean commit. The release tag check refuses a missing
-  stamp or one that does not match `HEAD`; fix the cause, commit, push, and run
-  the full gate again if needed.
+  and run it again on the clean commit. Before the tag exists,
+  `python3 scripts/check_release_tag.py "v<version>"` refuses a missing stamp
+  or one that does not match `HEAD`; after the tag exists the workflow runs the
+  same check only for the tag, changelog and `origin/main`, because the stamp
+  is not in the repository. Fix the cause, commit, push, and run the full gate
+  again if needed.
 
 ## 6. Tag the release
 
@@ -158,9 +161,14 @@ VERSION=0.9.0        # must equal versionName and have the form vX.Y.Z
 git checkout main
 git pull --ff-only
 git status           # must be clean
+python3 scripts/check_release_tag.py "v${VERSION}"
 git tag -a "v${VERSION}" -m "bitweather ${VERSION}"
 git push origin "v${VERSION}"
 ```
+
+The check must end with `OK` for every point it checks; only this local run can
+check the stamp of the full gate, because the stamp is not in the repository
+and the tag exists already when the workflow runs.
 
 The tag must be `v<versionName>`, and its commit must be on `origin/main`
 (`git merge-base --is-ancestor <commit> origin/main`). The workflow checks out
