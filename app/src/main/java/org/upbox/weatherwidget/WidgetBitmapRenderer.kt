@@ -246,6 +246,7 @@ object WidgetBitmapRenderer {
             directionLabels = state.strings.directions,
             is24Hour = is24Hour,
             nowMillis = state.nowMillis,
+            zoneId = state.zoneId,
             precipitationStrings = state.strings.precipitation,
             locale = state.locale,
             pressureUnit = state.display.pressureUnit,

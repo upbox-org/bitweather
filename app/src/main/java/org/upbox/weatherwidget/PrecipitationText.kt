@@ -4,10 +4,11 @@ package org.upbox.weatherwidget
 
 import org.upbox.weatherwidget.data.PrecipWindow
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** What the cached precipitation window says at render time. */
+/** What the cached precipitation window says at render time, in the time zone of the widget's clock. */
 sealed interface PrecipitationState {
     /** Highest probability of the 12-hour window in percent, or null when the source gave none. */
     val chance: Int?
@@ -29,10 +30,10 @@ sealed interface PrecipitationState {
     val isTimed: Boolean get() = this is Now || this is Later
 
     companion object {
-        fun of(window: PrecipWindow?, nowMillis: Long): PrecipitationState {
+        fun of(window: PrecipWindow?, nowMillis: Long, zone: ZoneId): PrecipitationState {
             if (window == null) return Unknown
-            val start = parse(window.startsAt)
-            val end = parse(window.endsAt)
+            val start = parse(window.startsAt, zone)
+            val end = parse(window.endsAt, zone)
             val dry = window.probMax?.let(::Dry) ?: Unknown
             return when {
                 end != null && nowMillis >= end.toInstant().toEpochMilli() -> dry
@@ -43,8 +44,9 @@ sealed interface PrecipitationState {
             }
         }
 
-        private fun parse(value: String?): OffsetDateTime? =
-            value?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
+        private fun parse(value: String?, zone: ZoneId): OffsetDateTime? = value?.let {
+            runCatching { OffsetDateTime.parse(it).atZoneSameInstant(zone).toOffsetDateTime() }.getOrNull()
+        }
     }
 }
 

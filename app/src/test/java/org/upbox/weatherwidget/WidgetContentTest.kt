@@ -177,6 +177,7 @@ class WidgetContentTest {
             directionLabels = englishDirections,
             is24Hour = true,
             nowMillis = at("2026-12-17T10:00:00+01:00"),
+            zoneId = ZoneId.of("Europe/Berlin"),
             precipitationStrings = TestPrecipitationStrings.EN,
             locale = Locale.US,
         )
@@ -202,6 +203,7 @@ class WidgetContentTest {
             directionLabels = germanDirections,
             is24Hour = true,
             nowMillis = at("2026-12-17T10:00:00+01:00"),
+            zoneId = ZoneId.of("Europe/Berlin"),
             precipitationStrings = TestPrecipitationStrings.EN,
             locale = Locale.GERMAN,
         )
@@ -228,6 +230,7 @@ class WidgetContentTest {
             directionLabels = englishDirections,
             is24Hour = true,
             nowMillis = at("2026-12-17T10:00:00+01:00"),
+            zoneId = ZoneId.of("Europe/Berlin"),
             precipitationStrings = TestPrecipitationStrings.EN,
         )
         assertEquals(listOf("--", "--", "--", "--", "--"), missing.map { it.text })
@@ -240,6 +243,7 @@ class WidgetContentTest {
             directionLabels = englishDirections,
             is24Hour = true,
             nowMillis = at("2026-12-17T10:00:00+01:00"),
+            zoneId = ZoneId.of("Europe/Berlin"),
             precipitationStrings = TestPrecipitationStrings.EN,
         )
         assertEquals(listOf("--", "--", "--", "--", "--"), empty.map { it.text })

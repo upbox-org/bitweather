@@ -383,4 +383,13 @@ class WidgetDetailRowTest {
             .writeText(icons.entries.joinToString("\n", "font\tsize\tdpi\ticonPx\n") { "${it.key}\t${it.value}" })
         assertEquals(3 * sizesDp.size * 5 * 4, smallest.size)
     }
+
+    @Test
+    fun `row shows the rain of a far place on the clock of the widget`() {
+        // 07:00 in Tokyo is 23:00 of the day before on the widget's clock in Berlin.
+        val tokyo = states.getValue("later").copy(
+            startsAt = "${next}T07:00:00+09:00", endsAt = "${next}T10:00:00+09:00",
+        )
+        assertEquals(listOf("1°", "77%", "SW 19", "from 23:00"), shown(tokyo, standard))
+    }
 }
