@@ -47,6 +47,18 @@ if ! "$PYTHON_BIN" scripts/check_iconpack_docs.py; then
     exit 1
 fi
 
+# Every local Markdown link, image and heading anchor in the repository resolves.
+if ! python3 "$ROOT_DIR/scripts/check_links.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
+# The committed README pictures match the committed generator output.
+if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/build_readme_images.py" --check; then
+    echo "FAIL"
+    exit 1
+fi
+
 # The fixed font list must match the bundled TTFs and the font grid checker.
 FONT_PYTHON="${BITWEATHER_FONT_PYTHON:-}"
 if [ -z "$FONT_PYTHON" ]; then
@@ -57,6 +69,18 @@ if [ -z "$FONT_PYTHON" ]; then
     fi
 fi
 if ! "$FONT_PYTHON" scripts/check_fonts.py; then
+    echo "FAIL"
+    exit 1
+fi
+
+# Release tag/versionCode gate self-test (throwaway git repos, stdlib only).
+if ! python3 "$ROOT_DIR/scripts/test_check_release_tag.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
+# Privacy guard for tracked text/binary files and the SQLite test database.
+if ! python3 "$ROOT_DIR/scripts/check_private_data.py"; then
     echo "FAIL"
     exit 1
 fi

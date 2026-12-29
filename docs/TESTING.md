@@ -7,21 +7,47 @@ Maestro CLI 2.14.0 is installed outside the repository at
 disabled with `MAESTRO_CLI_NO_ANALYTICS=1` and
 `MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true` (set again by the script);
 `~/.maestro/analytics.json` has `"enabled": false`. The flows run on the
-existing `upbox-nogms` AVD (Android 16 / API 36, no Google services, 1080x2400,
-420 dpi, Wobblechair debug launcher). The image is userdebug, so
+existing `bitweather-ui` AVD (Android 16 / API 36, no Google services,
+1080x2400, 420 dpi, Wobblechair debug launcher). The image is userdebug, so
 `scripts/ui-test.sh` runs `adb root` after boot: the helper needs root to set
 the fixed AVD wall clock and to read Breezy's database for the daily-list log.
+`bitweather-ui` is an exact copy of the earlier stock AVD; `scripts/ui-test.sh`
+defaults to it (`BITWEATHER_AVD` overrides the AVD name).
+
+A suitable AVD can be created from the Android SDK command line:
+
+```bash
+sdkmanager "platform-tools" "emulator" "system-images;android-36;default;x86_64"
+avdmanager create avd -n bitweather-ui -d pixel_7 \
+  -k "system-images;android-36;default;x86_64"
+```
+
+Use the Pixel 7 profile with 1080x2400 resolution at 420 dpi, 3072 MB RAM,
+6 GB data, no Play Store and no Google APIs (the `default` x86_64 image is
+userdebug, so `adb root` works). Install Breezy Weather 6.2.3
+(`org.breezyweather`, versionCode 60203) from its release APK because the
+`widget_taps` flow asserts Breezy's DetailsActivity and database, and use a
+launcher with home-screen widget support (the reference AVD includes the
+Wobblechair debug launcher, which is not part of this repository). The test
+data and fixed fixtures are in the repository; nothing from this VM is needed.
+
+`scripts/ui-test.sh` refuses to start with a clear `FAIL:` message while any
+other emulator process (`qemu-system*`) is running that the script did not
+start, including emulators for other AVD names. It never shares or stops a
+foreign emulator. It holds the shared emulator only for its own run and stops
+the emulator on exit, including failures.
 
 ### How to run
 
 From the repository root:
 
 ```bash
-bash scripts/ui-test.sh                  # boot upbox-nogms, all flows
+bash scripts/ui-test.sh                  # boot bitweather-ui, all flows
 bash scripts/ui-test.sh widget_taps      # one flow (with or without .yaml)
 ```
 
-`scripts/ui-test.sh [flow]` builds the debug APK when needed, boots the AVD
+`scripts/ui-test.sh [flow]` builds the debug APK when needed, refuses to start
+if another emulator process is already running, boots `bitweather-ui`
 headless (`BITWEATHER_AVD_PORT`, default `5556`), installs a fresh debug APK
 and seeds the debug-only fixture before every flow, fixes the AVD clock, runs
 the Maestro flow, and writes JUnit XML (`out/maestro/junit-<flow>.xml`),
@@ -102,6 +128,7 @@ positive control and must contain roborazzi/robolectric entries):
 | `rows_and_formats` | Turns forecast, clock, date/place and detail rows off and back on, selects 3/4/5 forecast days, all date formats, 12-hour and 24-hour clocks, restores the system time format, and selects hPa/inHg/mmHg pressure units, with home screenshots and home changes verified. |
 | `widget_pin` | Taps "Pin bitweather widget", accepts the launcher sheet and the system confirm dialog, verifies the fixture widget on the home screen and captures its screenshot. |
 | `widget_taps` | Before the flow, restores the recorded Breezy Weather 6.2.3 database `maestro/fixtures/breezyweather.db` (raw daily list starting 2026-12-20) because an emulator boot can refresh Breezy with the host date; the flow then prints the first dates of Breezy's raw daily list (must start with yesterday 2026-12-20 under the fixed clock, otherwise reports the case as NOT proven), grants Breezy read permission, taps the widget clock, date, place and forecast columns 0 (2026-12-21) and 2 (2026-12-23), asserting the **selected** date in Breezy's DetailsActivity hierarchy (Maestro `selected: true` + `containsChild`, plus saved screen-hierarchy evidence) and the top-resumed activity; revokes Breezy permission, taps column 2, asserts Breezy shows today (day 21) and scans logcat for crashes/ANRs. Saves dumpsys evidence under `out/maestro/logs/widget_taps_*.dumpsys.txt`. |
+| `widget_tap_cold` | Restores the same Breezy database, force-stops Breezy and holds its next start for 3 s: a loop on the device waits for the new process and stops it with `SIGSTOP`, then continues it, so any app version meets the same slow start without a hook in the app. The first tap goes to forecast column 2 and must open 2026-12-23. `breezy_cold_check.js` reads the event log and fails unless this tap started Breezy through its provider and the start was really held. Then the same with 6 s and Home while waiting: the launcher must stay in front for 6 s after Breezy is running. Proof lines are in `out/maestro/logs/widget_tap_cold_proof.log`; the flow fails without them. |
 | `offline` | Uses the `OPEN_METEO_ONLY` writable fixture. Enables airplane mode, pins the widget and verifies the stale marker; opens settings, taps Refresh now and verifies last error starts with `OPEN_METEO` and names a network failure, cached values stay, `updatedAt` stays the stale fixture value and the stale marker stays visible; disables airplane mode, taps Refresh now again and verifies a new `updatedAt` (fresh), `lastError` is `none` and the stale marker is gone on the widget. |
 
 ### Full-resolution Maestro screenshot goldens
@@ -127,12 +154,18 @@ no clock masks):
   (crop rect plus widget tap-zone rects for the regions manifest). The same
   mechanism records Breezy selected-day evidence from `BREEZY_<name>_DAY_<n>`
   markers.
-- A pixel counts as changed when its largest RGB channel delta is greater
-  than 16. The crop is EQUAL when the changed-pixel fraction is at most
-  **0.1 percent** (0.001). Noise was measured over 5 identical full-resolution
-  widget captures (all 10 pairs: 0 changed pixels of 391632, max noise
-  0.00000 percent), so no raised noise allowance was needed; the script refuses
-  limits above 0.3 percent.
+- Comparison is **pixel-exact**: every RGB channel of every pixel must match
+  the committed golden. A pixel counts as changed when any channel differs by
+  any amount, and one changed pixel makes the crop FAIL. There is no area
+  tolerance and no per-channel colour tolerance, for widget and settings
+  screenshots alike. The `different` subcommand accepts `--threshold` only as
+  `0`; any non-zero value is rejected explicitly. The old tolerances (0.1
+  percent of the crop area and a per-channel delta of 16) are gone.
+- Every reference state was captured at least three times and the captures
+  were compared with each other to measure noise. The per-state noise table
+  is in the report for this change; no global tolerance is allowed if a state
+  ever shows noise (make the capture deterministic or exclude an exact region
+  with a written reason instead).
 - `fonts_and_packs`, `style_settings` and `rows_and_formats` also use the same
   cropped rule in the `different` check to prove the expected widget states
   actually change. The two scrolled ConfigActivity captures in
@@ -143,15 +176,23 @@ no clock masks):
   back to the clamped top title before the screenshot.
 - `scripts/test_visual_checks.py` is part of `scripts/check.sh`, uses only the
   standard library and works on the committed goldens. It requires EQUAL for
-  every golden with itself; DIFFERENT for a widget-erased mutant, a
-  main-weather-icon-erased mutant, a forecast column shifted by one font cell
-  (24 px: Press Start 2P nativePx 8 × forecast multiple 3), 12 h vs 24 h,
-  inHg vs mmHg, 3 vs 5 days, every font pair and every pack pair; and
+  every golden with itself and an unchanged copy; DIFFERENT for a widget-erased
+  mutant, a main-weather-icon-erased mutant, a forecast column shifted by one
+  font cell (24 px: Press Start 2P nativePx 8 × forecast multiple 3), 12 h vs
+  24 h, inHg vs mmHg, 3 vs 5 days, every font pair and every pack pair; and
   compares every pair of committed goldens, failing unless they are DIFFERENT
   or belong to an explicit equal group listed in the script with a reason
   (for example reset = default, invalid hex keeps amber, Outline is already
   the default, language restored to English, default pack while Jersey 15 is
-  active, or the same default ConfigActivity screen).
+  active, or the same default ConfigActivity screen). For every committed
+  widget reference (all Maestro widget goldens and all Roborazzi widget
+  goldens) it also builds and requires DIFFERENT for: erasing the last 20 px
+  of a text line, erasing one single character, changing one pixel, shifting
+  a text line by one pixel, and changing the text colour slightly. Every
+  committed golden, settings included, gets a single changed background pixel
+  check. It also checks that a one-channel difference of 1 fails, that the
+  CLI rejects `--threshold 0.001`, that no caller passes `--threshold`, and
+  that screenshots_diff exposes no tolerance constants.
 
 Record and verify as part of `scripts/screenshots.sh`:
 
@@ -178,7 +219,7 @@ flows.
 
 ### Verification limits
 
-These flows verify the app on the existing `upbox-nogms` emulator only. They
+These flows verify the app on the existing `bitweather-ui` emulator only. They
 do not verify real-device behaviour, OEM launchers, other emulator images,
 real live-weather network updates, or release signing. The fixture contents,
 the recorded Breezy database fixture and the fixed forecast are test data, not
@@ -188,6 +229,32 @@ dates of its daily list and report the case as not proven if that list does
 not start with yesterday (2026-12-20) under the fixed clock. The fixed AVD
 clock is emulator test state set by the helper; no app behaviour depends on
 it.
+
+## Clock check on a real phone or emulator
+
+The Maestro flows run with a fixed clock, so they cannot see a late minute
+change. `scripts/clock-check.sh` measures it with the running clock:
+
+```bash
+bash scripts/clock-check.sh                       # home, app, screen, kill
+bash scripts/clock-check.sh --minutes 10 home app # longer
+bash scripts/clock-check.sh late timezone doze    # phases that change settings
+```
+
+It needs only bash and adb: no repository, no root and no debug build, so the
+one file can be copied to any computer. Place the widget on the home screen
+first. The script reads the identity of the widget's `RemoteViews` in `dumpsys
+appwidget`, which changes with every redraw, and compares the time of each
+change with the full minute. It fails if a redraw comes more than 2 s after the
+minute or after switching the screen on, or if the widget is drawn while the
+screen is off. It changes no app data and restores every setting it touches.
+The `hour24` phase needs root, because only the system may announce that
+change. `saver` measures the known limit with battery saver.
+
+The script also prints the load of the device and whether the system froze the
+app: on an overloaded emulator a late redraw says nothing about the app, and
+without freezing the easy case was measured. The emulator's processor never
+really sleeps, so waking from deep sleep has to be checked on a phone.
 
 ## Roborazzi screenshot regression tests
 
@@ -229,10 +296,15 @@ From the repository root:
 ```
 
 Both commands source `scripts/env.sh` themselves. Run `scripts/screenshots.sh
---help` for the usage text. `verify` compares widget bitmaps with tolerance 0
-(the widget renderer is deterministic); a mismatch writes `*_compare.png` and
+--help` for the usage text. `verify` compares widget bitmaps with Roborazzi's
+custom pixel-exact options: `SimpleImageComparator(maxDistance = 0f)` and
+`ThresholdValidator(0f)` (the widget renderer is deterministic). Roborazzi's
+default comparator ignored normalised RGB distances up to 0.007 (a one-step
+change in a 0-255 channel is 1/255 = 0.0039), which was found by changing one
+pixel by 1 in a temporary golden copy and seeing `verify` pass; with the exact
+comparator the same mutation fails. A mismatch writes `*_compare.png` and
 `*_actual.png` images to `out/screenshots/` and fails the run. The
-`settings_*.png` screens are also compared with Roborazzi's pixel-exact check.
+`settings_*.png` screens are compared with the same exact options.
 The screenshot tests also emit per-image readability metadata into
 `out/screenshots/readability-metadata/`; `scripts/screenshots.sh` assembles it
 with `scripts/assemble_readability_manifest.py` into

@@ -1,0 +1,52 @@
+appId: org.upbox.weatherwidget
+---
+# Breezy is not running and needs three seconds longer than usual to start.
+# The very first tap goes to the third forecast day.
+- runFlow: _pin_widget.yaml
+- runScript: breezy_daily.js
+- runScript:
+    file: breezy_permission.js
+    env:
+      MODE: "grant"
+- runScript:
+    file: breezy_cold.js
+    env:
+      DELAY: "3000"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/tap_forecast_d2"
+    waitToSettleTimeoutMs: 100
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_tap_cold"
+      EXPECT: "org.breezyweather/.ui.details.DetailsActivity"
+      WAIT: "30000"
+- runScript: breezy_cold_check.js
+- extendedWaitUntil:
+    visible:
+      selected: true
+      containsChild:
+        text: ".*23\\. Dezember.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "BREEZY_widget_tap_cold_DAY_23_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- takeScreenshot: widget_tap_cold
+- pressKey: HOME
+- runFlow: _ensure_widget_page.yaml
+# The user goes home while the tap still waits: Breezy must not open later.
+- runScript:
+    file: breezy_cold.js
+    env:
+      DELAY: "6000"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/tap_forecast_d2"
+    waitToSettleTimeoutMs: 100
+- pressKey: HOME
+- runScript: breezy_cold_check.js
+- runScript:
+    file: stays_home.js
+    env:
+      TIME: "6000"
+- runScript: no_crash.js

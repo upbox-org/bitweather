@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Run bitweather Maestro UI flows on the upbox-nogms emulator.
+# Run bitweather Maestro UI flows on the bitweather-ui emulator.
 set -euo pipefail
 
 ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 OUT_DIR=${BITWEATHER_OUT_DIR:-"$ROOT_DIR/out"}
 MAESTRO_OUT="$OUT_DIR/maestro"
 MAESTRO_BIN=${MAESTRO_BIN:-"$HOME/.maestro/bin/maestro"}
-AVD_NAME=${BITWEATHER_AVD:-upbox-nogms}
+AVD_NAME=${BITWEATHER_AVD:-bitweather-ui}
 AVD_PORT=${BITWEATHER_AVD_PORT:-5556}
 SERIAL="emulator-$AVD_PORT"
 PACKAGE=org.upbox.weatherwidget
@@ -23,6 +23,7 @@ FLOWS=(
     rows_and_formats
     widget_pin
     widget_taps
+    widget_tap_cold
     offline
 )
 
@@ -38,14 +39,14 @@ usage() {
     cat <<'EOF'
 usage: scripts/ui-test.sh [flow]
 
-Runs the Maestro UI flows in maestro/ against the upbox-nogms emulator.
+Runs the Maestro UI flows in maestro/ against the bitweather-ui emulator.
 It boots the AVD, installs a fresh debug APK per flow with a debug-only
 deterministic weather fixture, runs the flows, writes JUnit XML and screenshots
 to out/maestro/ and prints PASS or FAIL per flow. It keeps going after a flow
 failure and stops the emulator on exit.
 
 Flows: settings_en_de, fonts_and_packs, style_settings, rows_and_formats,
-       widget_pin, widget_taps, offline
+       widget_pin, widget_taps, widget_tap_cold, offline
        (a flow name may be passed with or without .yaml; no argument runs all)
 
 Output:
@@ -58,7 +59,7 @@ Output:
 
 Environment:
   BITWEATHER_OUT_DIR       output directory (default: <repo>/out)
-  BITWEATHER_AVD           AVD name (default: upbox-nogms)
+  BITWEATHER_AVD           AVD name (default: bitweather-ui)
   BITWEATHER_AVD_PORT      emulator port (default: 5556)
   BITWEATHER_UI_SKIP_BUILD set to 1 to use an existing debug APK
   MAESTRO_BIN              Maestro CLI binary (default: ~/.maestro/bin/maestro)
@@ -114,6 +115,22 @@ export MAESTRO_CLI_NO_ANALYTICS=1
 export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
 MAESTRO_VERSION=$("$MAESTRO_BIN" --version 2>/dev/null | tail -n1 | tr -d '\r') || true
 
+all_emulator_pids() {
+    ps -eo pid=,comm= | awk '$2 ~ /^qemu-system/ {print $1}'
+}
+
+refuse_foreign_emulator() {
+    local pids
+    pids=$(all_emulator_pids)
+    if [[ -n $pids ]]; then
+        local listing
+        listing=$(ps -o pid=,args= -p "$(paste -sd, - <<<"$pids")" 2>/dev/null || true)
+        fail "another emulator process is already running that this script did not start (pids: ${pids//$'\n'/ }): ${listing:-unknown}; stop it first, scripts/ui-test.sh never shares or stops a foreign emulator"
+    fi
+}
+
+refuse_foreign_emulator
+
 needs_build=0
 if [[ ${BITWEATHER_UI_SKIP_BUILD:-0} != 1 ]]; then
     if [[ ! -f $APK ]]; then
@@ -136,7 +153,15 @@ fi
 [[ -f $APK ]] || fail "debug APK not found: $APK (run scripts/check.sh or omit BITWEATHER_UI_SKIP_BUILD)"
 
 emu_pids() {
-    pgrep -f -- "qemu-system.*-avd ${AVD_NAME}( |\$)" 2>/dev/null || true
+    ps -eo pid=,comm=,args= | awk -v avd="$AVD_NAME" '
+        $2 ~ /^qemu-system/ {
+            for (i = 1; i <= NF; i++) {
+                if ($i == "-avd" && $(i + 1) == avd) {
+                    print $1
+                    break
+                }
+            }
+        }'
 }
 
 is_running() {
@@ -196,6 +221,7 @@ set_fixed_clock() {
 boot_emulator() {
     local i focus home_pkg
     mkdir -p "$OUT_DIR"
+    refuse_foreign_emulator
     if ! is_running; then
         if "$ADB" devices | grep -q "^${SERIAL}[[:space:]]"; then
             fail "$SERIAL is occupied although no $AVD_NAME process is running (set BITWEATHER_AVD_PORT)"
@@ -344,7 +370,7 @@ prepare_flow() {
         "$ADB" -s "$SERIAL" shell am force-stop com.android.settings >/dev/null 2>&1 || true
         "$ADB" -s "$SERIAL" shell am force-stop com.android.settings.intelligence >/dev/null 2>&1 || true
     fi
-    if [[ $flow == widget_taps ]]; then
+    if [[ $flow == widget_taps || $flow == widget_tap_cold ]]; then
         # Restore the recorded Breezy Weather 6.2.3 database whose raw daily
         # list starts with 2026-12-20 (yesterday under the fixed clock). Boot
         # may refresh Breezy from the live API with the host date otherwise.
@@ -419,7 +445,7 @@ check_different() {
 post_check() {
     local flow=$1
     POST_DETAIL=
-    local expected=() line
+    local expected=() line log
     while IFS= read -r line; do
         expected+=("$line")
     done < <(flow_goldens "$flow")
@@ -468,7 +494,7 @@ post_check() {
             check_different "$flow" rows_and_formats_pressure_inhg.png rows_and_formats_pressure_mmhg.png || return 1
             ;;
         widget_taps)
-            local entry name expect log
+            local entry name expect
             for entry in \
                 "clock:com.android.deskclock/.DeskClock" \
                 "date:com.android.calendar/.AllInOneActivity" \
@@ -515,6 +541,13 @@ post_check() {
                 return 1
             fi
             ;;
+        widget_tap_cold)
+            log="$MAESTRO_OUT/logs/widget_tap_cold_proof.log"
+            if [[ $(grep -c "^PASS: the tap started Breezy" "$log" 2>/dev/null) != 2 ]]; then
+                POST_DETAIL="no proof that both taps met a stopped, slowly starting Breezy: $log"
+                return 1
+            fi
+            ;;
     esac
     return 0
 }
@@ -530,6 +563,9 @@ run_flow() {
     rm -rf -- "$flow_art" "$screen_dir" "$junit" "$log"
     if [[ $flow == widget_taps ]]; then
         rm -f -- "$MAESTRO_OUT/logs/widget_taps_"*.dumpsys.txt
+    fi
+    if [[ $flow == widget_tap_cold ]]; then
+        rm -f -- "$MAESTRO_OUT/logs/widget_tap_cold_proof.log"
     fi
     mkdir -p "$flow_art" "$screen_dir"
     local rc=0 detail=

@@ -375,10 +375,10 @@ class BitweatherWidgetProviderTest {
     }
 
     @Test
-    fun `clock ticker schedules at next minute boundary and cancels when screen off`() {
-        assertEquals(60_500L, WidgetClockTicker.nextMinuteTrigger(0L))
-        assertEquals(120_500L, WidgetClockTicker.nextMinuteTrigger(60_001L))
-        assertEquals(60_500L, WidgetClockTicker.nextMinuteTrigger(59_999L))
+    fun `clock ticker knows the next minute boundary and cancels without widgets`() {
+        assertEquals(60_000L, WidgetClockTicker.millisToNextMinute(0L))
+        assertEquals(59_999L, WidgetClockTicker.millisToNextMinute(60_001L))
+        assertEquals(1L, WidgetClockTicker.millisToNextMinute(59_999L))
 
         val power = context.getSystemService(android.os.PowerManager::class.java)
         val shadowPower = org.robolectric.Shadows.shadowOf(power)

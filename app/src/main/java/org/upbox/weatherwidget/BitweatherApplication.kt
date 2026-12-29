@@ -23,8 +23,11 @@ class BitweatherApplication : Application() {
     }
 
     private fun refreshWidgetsIfPresent() {
-        if (BitweatherWidgetProvider.widgetIds(this).isNotEmpty()) {
+        if (WidgetClockTicker.isInteractive(this)) {
             BitweatherWidgetProvider.updateAllWidgets(this)
+        } else {
+            // Nobody looks: the first tick after switching the screen on draws.
+            WidgetClockTicker.scheduleNextTick(this)
         }
     }
 }

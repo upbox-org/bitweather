@@ -13,9 +13,12 @@ import android.content.pm.PackageInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Looper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,15 +26,19 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowPackageManager
+import org.robolectric.shadows.ShadowToast
 import org.upbox.weatherwidget.data.BreezyForecastResolver
 import org.upbox.weatherwidget.data.BreezyParser
 import org.upbox.weatherwidget.data.Gzip
 import org.upbox.weatherwidget.data.Place
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -54,6 +61,9 @@ class BreezyForecastTapTest {
         Shadows.shadowOf(context as Application).grantPermissions(permission)
         installBreezy(standard)
     }
+
+    @After
+    fun tearDown() = FakeBreezyProvider.reset()
 
     private fun installBreezy(packageName: String) {
         val info = PackageInfo().apply {
@@ -115,10 +125,9 @@ class BreezyForecastTapTest {
         expectedIndex: Int,
         expectedDate: String,
         zoneId: ZoneId = zone,
-        timeoutMillis: Long = BreezyForecastResolver.TIMEOUT_MILLIS,
     ): org.upbox.weatherwidget.data.BreezyForecastResolution? {
         FakeBreezyProvider.weatherJson = weatherJson(rawDates)
-        val resolution = BreezyForecastResolver.resolve(context, targetDate, timeoutMillis)
+        val resolution = BreezyForecastResolver.resolve(context, targetDate)
         assertEquals(expectedIndex, resolution?.dailyIndex)
         assertEquals(
             "date behind index $expectedIndex for $targetDate",
@@ -220,23 +229,6 @@ class BreezyForecastTapTest {
     }
 
     @Test
-    fun `slow provider over one second sends minus one`() {
-        val dates = listOf("2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25")
-            .map { localMidnight(it) }
-        FakeBreezyProvider.weatherJson = weatherJson(dates)
-        FakeBreezyProvider.weatherDelayMs = 1500L
-        val start = System.currentTimeMillis()
-        val resolution = BreezyForecastResolver.resolve(context, "2026-12-21")
-        val elapsed = System.currentTimeMillis() - start
-        assertEquals(-1, resolution?.dailyIndex)
-        assertTrue("resolver waited $elapsed ms beyond its one second limit", elapsed < 1400L)
-        assertEquals(
-            LocalDate.parse("2026-12-21"),
-            dateBehindBreezyIndex(resolution!!.dailyIndex, dates),
-        )
-    }
-
-    @Test
     fun `unreadable provider sends minus one`() {
         val dates = listOf("2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25")
             .map { localMidnight(it) }
@@ -270,47 +262,214 @@ class BreezyForecastTapTest {
         assertEquals(LocalDate.parse("2026-12-20"), localDate(utcDates.single(), ZoneId.of("UTC")))
     }
 
+    private val weekFromYesterday =
+        listOf("2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25")
+
+    private fun tap(date: String): ActivityController<BreezyForecastTapActivity> {
+        val intent = Intent(context, BreezyForecastTapActivity::class.java)
+            .putExtra(WidgetTapIntents.EXTRA_DATE, date)
+        return Robolectric.buildActivity(BreezyForecastTapActivity::class.java, intent).setup()
+    }
+
+    /** Breezy with a normal list whose weather query blocks until the returned latch opens. */
+    private fun slowBreezy(): CountDownLatch {
+        FakeBreezyProvider.weatherJson = weatherJson(weekFromYesterday.map { localMidnight(it) })
+        return CountDownLatch(1).also { FakeBreezyProvider.weatherGate = it }
+    }
+
+    private fun runMain(time: Duration = Duration.ZERO) =
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(time)
+
+    /** Waits in real time for the lookup thread, then runs what it posted. */
+    private fun awaitLookup() {
+        Thread.getAllStackTraces().keys
+            .filter { it.name == "breezy-forecast-index" }
+            .forEach { it.join(10_000L) }
+        runMain()
+    }
+
+    /** Oldest start by any activity of the app that was not looked at yet. */
+    private fun nextStarted(): Intent? =
+        Shadows.shadowOf(context as Application).nextStartedActivity
+
     @Test
-    fun `tap activity sends the resolved date index to Breezy without UI`() {
-        val dates = listOf("2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25")
-            .map { localMidnight(it) }
-        FakeBreezyProvider.weatherJson = weatherJson(dates)
-        val intent = Intent(context, BreezyForecastTapActivity::class.java).apply {
-            putExtra(WidgetTapIntents.EXTRA_COLUMN, 1)
-            putExtra(WidgetTapIntents.EXTRA_DATE, "2026-12-21")
-        }
-        val controller = Robolectric.buildActivity(BreezyForecastTapActivity::class.java, intent).setup()
-        val activity = controller.get()
-        assertTrue(activity.isFinishing)
-        val started = Shadows.shadowOf(activity).nextStartedActivity
+    fun `tap opens Breezy on the tapped day`() {
+        FakeBreezyProvider.weatherJson = weatherJson(weekFromYesterday.map { localMidnight(it) })
+        val tap = tap("2026-12-21")
+        awaitLookup()
+        assertTrue(tap.get().isFinishing)
+        val started = nextStarted()!!
         assertEquals("org.breezyweather.ACTION_SHOW_DAILY_FORECAST", started.action)
         assertEquals(standard, started.`package`)
         assertEquals(1, started.getIntExtra("DAILY_INDEX", -99))
         assertTrue(started.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         assertTrue(started.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
-        assertEquals(
-            LocalDate.parse("2026-12-21"),
-            localDate(dates[started.getIntExtra("DAILY_INDEX", -99)]),
-        )
+        assertNull("Breezy is opened once", nextStarted())
     }
 
     @Test
-    fun `tap activity sends minus one when the date is absent`() {
-        val dates = listOf("2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25")
-            .map { localMidnight(it) }
-        FakeBreezyProvider.weatherJson = weatherJson(dates)
-        val intent = Intent(context, BreezyForecastTapActivity::class.java).apply {
-            putExtra(WidgetTapIntents.EXTRA_COLUMN, 0)
-            putExtra(WidgetTapIntents.EXTRA_DATE, "2026-12-27")
-        }
-        val controller = Robolectric.buildActivity(BreezyForecastTapActivity::class.java, intent).setup()
-        val started = Shadows.shadowOf(controller.get()).nextStartedActivity
-        assertEquals("org.breezyweather.ACTION_SHOW_DAILY_FORECAST", started.action)
-        assertEquals(-1, started.getIntExtra("DAILY_INDEX", -99))
+    fun `tap waits without blocking while Breezy starts and then opens the right day`() {
+        val breezyStarted = slowBreezy()
+        // Returning from here at all shows that the main thread does not wait.
+        val tap = tap("2026-12-23")
+        runMain(Duration.ofSeconds(9))
+        assertNull(nextStarted())
+        assertFalse(tap.get().isFinishing)
+        breezyStarted.countDown()
+        awaitLookup()
+        assertEquals(3, nextStarted()!!.getIntExtra("DAILY_INDEX", -99))
+        assertTrue(tap.get().isFinishing)
+    }
+
+    private fun openingToasts(): List<ShadowToast> =
+        Shadows.shadowOf(context as Application).shownToasts
+            .map { Shadows.shadowOf(it) }
+
+    @Test
+    fun `long wait shows a toast that disappears with the answer`() {
+        val breezyStarted = slowBreezy()
+        tap("2026-12-23")
+        // Setting up the activity already moved the clock a little.
+        runMain(Duration.ofMillis(500))
+        assertEquals(0, openingToasts().size)
+        runMain(Duration.ofMillis(400))
+        assertEquals(1, openingToasts().size)
         assertEquals(
-            LocalDate.parse("2026-12-21"),
-            dateBehindBreezyIndex(started.getIntExtra("DAILY_INDEX", -99), dates),
+            context.getString(R.string.widget_breezy_opening),
+            ShadowToast.getTextOfLatestToast(),
         )
+        assertFalse(openingToasts().single().isCancelled)
+        breezyStarted.countDown()
+        awaitLookup()
+        assertTrue(openingToasts().single().isCancelled)
+    }
+
+    @Test
+    fun `toast disappears when the user leaves`() {
+        val breezyStarted = slowBreezy()
+        val tap = tap("2026-12-23")
+        runMain(Duration.ofSeconds(1))
+        assertFalse(openingToasts().single().isCancelled)
+        tap.pause().stop()
+        assertTrue(openingToasts().single().isCancelled)
+        breezyStarted.countDown()
+        awaitLookup()
+    }
+
+    @Test
+    fun `quick answer shows no toast`() {
+        FakeBreezyProvider.weatherJson = weatherJson(weekFromYesterday.map { localMidnight(it) })
+        tap("2026-12-23")
+        awaitLookup()
+        runMain(Duration.ofSeconds(5))
+        assertEquals(0, openingToasts().size)
+    }
+
+    @Test
+    fun `Breezy that never answers opens on today after the limit`() {
+        val never = slowBreezy()
+        val tap = tap("2026-12-23")
+        runMain(Duration.ofMillis(BreezyForecastTapActivity.MAX_WAIT_MILLIS))
+        assertEquals(-1, nextStarted()!!.getIntExtra("DAILY_INDEX", -99))
+        assertTrue(tap.get().isFinishing)
+        never.countDown()
+        awaitLookup()
+        assertNull("a late answer does not open Breezy again", nextStarted())
+    }
+
+    @Test
+    fun `Back while waiting opens nothing`() {
+        val breezyStarted = slowBreezy()
+        val tap = tap("2026-12-23")
+        @Suppress("DEPRECATION")
+        tap.get().onBackPressed()
+        assertTrue(tap.get().isFinishing)
+        breezyStarted.countDown()
+        awaitLookup()
+        runMain(Duration.ofSeconds(20))
+        assertNull(nextStarted())
+    }
+
+    @Test
+    fun `Home while waiting opens nothing later`() {
+        val breezyStarted = slowBreezy()
+        val tap = tap("2026-12-23").pause().stop()
+        assertTrue(tap.get().isFinishing)
+        breezyStarted.countDown()
+        awaitLookup()
+        runMain(Duration.ofSeconds(20))
+        assertNull(nextStarted())
+    }
+
+    @Test
+    fun `answer behind another window is used only when the tap is in front again`() {
+        val breezyStarted = slowBreezy()
+        val tap = tap("2026-12-23").pause()
+        breezyStarted.countDown()
+        awaitLookup()
+        assertNull(nextStarted())
+        tap.resume()
+        assertEquals(3, nextStarted()!!.getIntExtra("DAILY_INDEX", -99))
+        assertTrue(tap.get().isFinishing)
+    }
+
+    @Test
+    fun `second tap replaces the first`() {
+        val breezyStarted = slowBreezy()
+        val first = tap("2026-12-22")
+        // FLAG_ACTIVITY_CLEAR_TOP destroys the waiting activity.
+        first.pause().stop().destroy()
+        tap("2026-12-24")
+        breezyStarted.countDown()
+        awaitLookup()
+        assertEquals(4, nextStarted()!!.getIntExtra("DAILY_INDEX", -99))
+        assertNull(nextStarted())
+    }
+
+    @Test
+    fun `activity recreated while waiting opens Breezy once`() {
+        val breezyStarted = slowBreezy()
+        val tap = tap("2026-12-23")
+        tap.recreate()
+        breezyStarted.countDown()
+        awaitLookup()
+        assertEquals(3, nextStarted()!!.getIntExtra("DAILY_INDEX", -99))
+        assertNull(nextStarted())
+    }
+
+    @Test
+    fun `tap opens today without permission, for an empty list and for a missing day`() {
+        val cases = listOf<Pair<String, () -> Unit>>(
+            "empty list" to { FakeBreezyProvider.weatherJson = weatherJson(emptyList()) },
+            "day missing" to {
+                FakeBreezyProvider.weatherJson = weatherJson(listOf(localMidnight("2026-12-21")))
+            },
+            "no permission" to {
+                Shadows.shadowOf(context as Application).denyPermissions(permission)
+            },
+        )
+        for ((name, prepare) in cases) {
+            prepare()
+            val tap = tap("2026-12-23")
+            awaitLookup()
+            assertEquals(name, -1, nextStarted()!!.getIntExtra("DAILY_INDEX", -99))
+        }
+    }
+
+    @Test
+    fun `tap after uninstalling Breezy explains it and opens the settings`() {
+        Shadows.shadowOf(packageManager).removePackage(standard)
+        val tap = tap("2026-12-23")
+        awaitLookup()
+        assertEquals(
+            ComponentName(context, ConfigActivity::class.java),
+            nextStarted()!!.component,
+        )
+        assertEquals(
+            context.getString(R.string.widget_breezy_missing),
+            ShadowToast.getTextOfLatestToast(),
+        )
+        assertTrue(tap.get().isFinishing)
     }
 
     @Test
@@ -368,7 +527,7 @@ class FakeBreezyProvider : ContentProvider() {
             "weather" -> {
                 queriedWeatherSelections.add(selection)
                 if (weatherCursorNull) return null
-                if (weatherDelayMs > 0) Thread.sleep(weatherDelayMs)
+                weatherGate?.await()
                 if (weatherRowNull) return MatrixCursor(arrayOf("weather"))
                 MatrixCursor(arrayOf("weather")).apply {
                     addRow(arrayOf<Any>(Gzip.compress(weatherJson)))
@@ -392,7 +551,9 @@ class FakeBreezyProvider : ContentProvider() {
         var versionMajor = 0
         var locations = listOf(FakeLocation("loc", 52.52, 13.41, true, "Europe/Berlin"))
         var weatherJson = "{}"
-        var weatherDelayMs = 0L
+        /** The weather query blocks until this latch opens. */
+        @Volatile
+        var weatherGate: CountDownLatch? = null
         var weatherCursorNull = false
         var weatherRowNull = false
         var queriedLocations = 0
@@ -402,7 +563,8 @@ class FakeBreezyProvider : ContentProvider() {
             versionMajor = 0
             locations = listOf(FakeLocation("loc", 52.52, 13.41, true, "Europe/Berlin"))
             weatherJson = "{}"
-            weatherDelayMs = 0L
+            weatherGate?.countDown()
+            weatherGate = null
             weatherCursorNull = false
             weatherRowNull = false
             queriedLocations = 0

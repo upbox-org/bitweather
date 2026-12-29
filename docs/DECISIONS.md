@@ -7,8 +7,8 @@ Decision log for the bitweather bootstrap. Dates are UTC.
 **Environment.** The shared build host already had a user-local JDK and Android
 SDK, so nothing needed `sudo` and no duplicate SDK was installed:
 
-- JDK: Temurin 21.0.12.1+1 LTS (`~/opt/jdk-21.0.12.1+1`)
-- Android SDK: `~/opt/android-sdk`
+- JDK: Temurin 21.0.12.1+1 LTS (installed user-locally; `scripts/env.sh` finds it)
+- Android SDK: user-local SDK (location resolved by `scripts/env.sh`)
   - cmdline-tools 12.0 (`cmdline-tools/latest`)
   - platform-tools 37.0.3
   - platforms: API 35, API 36, API 37.0 (`platforms;android-37.0`, Android 17)
@@ -119,9 +119,9 @@ the left half answers the question. See `docs/SPIKE.md`.
 
 ## 2026-12-15 - Font spike observation on the bootstrap emulator
 
-Before Dennis's phone test, the debug APK was installed on a local headless
-emulator (Pixel 7 profile, AOSP Android 16 / API 36 default x86_64 image,
-AOSP Launcher3, 420 dpi) and the widget was pinned via the app's
+Before the maintainer's phone test, the debug APK was installed on a local
+headless emulator (AOSP Android 16 / API 36 default x86_64 image, AOSP
+Launcher3, 420 dpi) and the widget was pinned via the app's
 `requestPinAppWidget` button.
 
 - Launcher3 accepted the widget as `4 × 1` and rendered both halves.
@@ -138,10 +138,11 @@ Screenshot: `docs/emulator-font-test.png` (2x nearest-neighbour crop, showing A
 in the default font and B in the pixel font, both `02:54`).
 
 This is an emulator/Launcher3 result, not a real-device result. It is evidence
-for the expected likely outcome but does not replace Dennis's phone test in
-`docs/SPIKE.md`, since OEM launchers may behave differently. If confirmed on the
-phone, the final widget must draw the clock with the pixel font via bitmap (or
-another mechanism that does not rely on `TextClock`'s `fontFamily`).
+for the expected likely outcome but does not replace the maintainer's phone
+test in `docs/SPIKE.md`, since OEM launchers may behave differently. If
+confirmed on a real phone, the final widget must draw the clock with the pixel
+font via bitmap (or another mechanism that does not rely on `TextClock`'s
+`fontFamily`).
 
 ## 2026-12-15 - Weather data layer
 
@@ -389,7 +390,7 @@ and monochrome antialias off, at 8 px and 32 px; nearest 4x downsample equals
 the 8 px render pixel for pixel (0 mismatches), and saves
 `docs/font-preview.png`. Font resource references in the two widget layouts
 and bitmap renderers were updated to `press_start_2p` as part of the font
-replacement; replacement instructions for Dennis's own grid font are in
+replacement; replacement instructions for the maintainer's own grid font are in
 [`FONT.md`](FONT.md).
 
 **Legacy RemoteViews widget freeze.** The 4x2 clock + weather widget and the
@@ -682,7 +683,8 @@ shows a toast and opens bitweather settings. On the emulator with Breezy
 Weather installed, tapping the Thursday column opened Breezy on 17 Dec and
 tapping Friday opened it on 18 Dec, confirming date-mapped indexes end to end.
 
-**Clock freshness and battery.** The manifest provider handles `TIME_SET`,
+**Clock freshness and battery.** (Replaced on 2026-12-29, see the last
+section.) The manifest provider handles `TIME_SET`,
 `TIMEZONE_CHANGED`, `DATE_CHANGED`, `LOCALE_CHANGED`, `SCREEN_ON`, resize and
 a custom minute tick. Because `ACTION_SCREEN_ON`/`ACTION_TIME_TICK` are not
 delivered to manifest receivers, `WidgetClockTicker` also registers a dynamic
@@ -964,7 +966,7 @@ same variant/location/weather selection as `BreezySource` (shared
 `daily[].date` into the location's timezone without filtering entries (unlike
 `BreezyParser`, which drops entries without temperatures). It sends the first
 matching raw index, or `-1` for missing dates, provider/permission errors or a
-query exceeding 1000 ms. The installed Breezy Weather 6.2.3 source
+query exceeding 1000 ms (limit replaced on 2026-12-29, see the last section). The installed Breezy Weather 6.2.3 source
 (`cf26da4c6b396a6afda796552e999686a59d99cd`) maps `-1` to `todayIndex ?: 0`
 in `DetailsViewModel.kt` lines 96–102 (`Weather.kt` lines 56–59 define
 `todayIndex`). Tests assert the local date behind each returned index for raw
@@ -1128,3 +1130,104 @@ variants carry the screen reader texts of the largest one.
 `WidgetUnknownSizeTest` lets Android itself pick the variant and uses a fake
 widget service with the real memory rule. It does not replace a check with a
 real launcher.
+
+## 2026-12-29 - Clock at the full minute and day tap with Breezy stopped
+
+**What was wrong with the clock.** Measured on the Android 16 emulator with the
+running clock and another app in front, 0.8.2 redrew 0.98, 45.6, 0.94, 45.9 and
+0.66 s after five full minutes. After four minutes with the screen off it still
+showed the old time 20 s after switching on. Reasons, from the measurement and
+the AOSP sources of Android 8, 11 and 12 to 16:
+
+- The app has no visible component, so its process is cached and frozen. Since
+  Android 14 `TIME_TICK` and `SCREEN_ON` wait until something else unfreezes it.
+- The fallback alarm was due 500 ms after the minute. An app alarm without the
+  exact-alarm permission may be delivered up to 75 percent of its remaining
+  time late (`window=+45s301ms` in `dumpsys alarm`), and the exact minute alarm
+  of the system does not take others along.
+- An alarm delivered while the screen was still off only set the next one.
+
+**Clock now.** `WidgetClockTicker` aims a plain non-wakeup `AlarmManager.set`
+so early that even its latest delivery is 3 s before the minute. Alarms less
+than 10 s away have no window, so an early delivery is followed by a second,
+exact one. The receiver keeps its broadcast open (`goAsync`) for the last
+seconds, at most 8, and redraws at the minute. While the screen is off nothing
+is drawn; the alarm stays due, and Android delivers it when the screen comes
+on. The same measurement then gave 0.48, 0.36, 0.41, 0.16 and 0.40 s, and
+0.65 s after switching the screen on.
+
+**Rejected.** `USE_EXACT_ALARM` and `SCHEDULE_EXACT_ALARM` are visible to users
+and not needed for this. A foreground service would show a notification.
+`TextClock` cannot use the bundled pixel font.
+
+**Cost.** With the screen on one to three alarms per minute instead of one, and one
+redraw as before. The process is kept running for at most 8 s per minute, almost
+all of it idle: 16.5 s of open broadcasts and 7 alarms in ten measured minutes. With the screen off no redraw and no wakeup (0 wakeups measured).
+
+**Known limit.** Battery saver holds back alarms of apps without an exemption,
+so the clock can be late while it is on.
+
+**Day tap.** `BreezyForecastTapActivity` waited up to 1000 ms on the main thread
+and then opened today. On the emulator under load, starting Breezy took 2.3 to
+8.5 s, so the first tap landed on the wrong day. The lookup now runs on its own
+thread, for at most 10 s, the time after which Android itself gives up on a
+provider that does not start. Then, without permission or without a matching
+date, Breezy opens on today; an index is never guessed. Breezy opens only while
+the invisible activity is in front: Back, Home or another tap drop the lookup.
+The home screen stays visible while waiting. After 800 ms without an answer a
+short toast says that Breezy Weather is being opened; it disappears with the
+answer or when the user leaves.
+`maestro/widget_tap_cold.yaml` holds Breezy's start for 3 s; 0.8.2 selects
+21 December there, the new code the tapped 23 December.
+
+## 2026-12-29 - Release rehearsal and APK hardening
+
+**Signing rehearsal and guide (0.8.2).** A throwaway PKCS12 keystore was
+created outside the repository and the release workflow command was run
+locally with the four `BITWEATHER_*` environment variables. PKCS12 has a single
+password: `keytool` prompts only for the keystore password and ignores a
+different `-keypass` value with a warning, so `docs/RELEASE.md` now requires
+`BITWEATHER_KEY_PASSWORD` to equal `BITWEATHER_KEYSTORE_PASSWORD` instead of
+claiming separate passwords. `app/build.gradle.kts` validates the decoded
+PKCS12 keystore, store password, key alias and key password at configuration
+time and fails with an error naming the offending variable; missing variables,
+a wrong store password and a wrong key password all exit non-zero and produce
+no APK, and release signing never falls back to the debug key. `docs/RELEASE.md`
+was rewritten in owner-step order (create key, store it, set secrets, change
+version/changelog, tag, check draft, publish, Obtainium) and warns that an
+installed debug build must be uninstalled first, losing its settings and
+placed widget.
+
+**Release APK hardening.** `dependenciesInfo` is disabled so the APK contains
+no Google Play dependency metadata block; `android:usesCleartextTraffic="false"`
+is explicit; the unused `FOREGROUND_SERVICE` permission merged from
+WorkManager is removed with `tools:node="remove"`. WorkManager 2.11.2 only
+enters `WorkForegroundKt.workForeground` (the API 26-30 foreground-service
+path) when `WorkSpec.expedited` is true, and `RefreshWorker`/`RefreshScheduler`
+use plain `Worker`/periodic/one-time builders without `setExpedited`,
+`setForeground` or `getForegroundInfo`. Verified on the signed release APK:
+APK Signature Scheme v2 with the throwaway certificate, versionName `0.8.2` /
+versionCode `11`, not debuggable, no fixture receiver/classes, `zipalign -c -P 16`
+successful, no build paths or user names in entries, and no debug markers.
+Remaining permissions and reasons: INTERNET (HTTPS Open-Meteo weather and
+geocoding), RECEIVE_BOOT_COMPLETED (BootReceiver refresh after boot),
+SET_ALARM (clock tap `ACTION_SHOW_ALARMS`, protected by DeskClock with this
+permission), Breezy standard/debug `READ_PROVIDER` (optional read-only Breezy
+integration), WAKE_LOCK and ACCESS_NETWORK_STATE (merged by WorkManager for
+worker execution and the Open-Meteo-only network constraint), AndroidX Core
+`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (signature-protected dynamic
+receivers), and the exported provider's `READ_WEATHER` permission.
+
+**Workflow.** `release.yml` and `build.yml` pin actions to commit SHAs with
+version comments (checkout v7.0.1, setup-java v6.3.0, setup-android v4.0.4,
+upload-artifact v7.0.2), checkout fetches all tags without persisting
+credentials, and a new `scripts/check_release_tag.py` step rejects a tag that
+does not match `versionName` or whose `versionCode` is not higher than the
+previous `v*` release tag. The changelog script extracts the 0.8.2 section and
+fails for an unknown version.
+
+**Licences.** `licenses/README.md` now lists all resolved runtime Apache-2.0
+libraries (and OkHttp's MPL-2.0 Public Suffix notice), and the APK ships
+`assets/licenses/Apache-2.0.txt`, `GPL-3.0-or-later.txt` and
+`THIRD-PARTY-NOTICES.txt` alongside the three OFL font texts and the existing
+OkHttp notice; built-in icon packs and docs images are GPL-3.0-or-later.

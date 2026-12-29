@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import java.io.ByteArrayInputStream
+import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import java.util.Base64
 
 plugins {
@@ -42,6 +45,49 @@ if (releaseSigningConfigured) {
     }
     if (keystoreBytes.isEmpty()) {
         throw GradleException("BITWEATHER_KEYSTORE_BASE64 decodes to an empty keystore")
+    }
+    val storePassword = signingEnvironment.getValue("BITWEATHER_KEYSTORE_PASSWORD")!!
+    val keyAlias = signingEnvironment.getValue("BITWEATHER_KEY_ALIAS")!!
+    val keyPassword = signingEnvironment.getValue("BITWEATHER_KEY_PASSWORD")!!
+    val keyStore = try {
+        KeyStore.getInstance("PKCS12").apply {
+            load(ByteArrayInputStream(keystoreBytes), storePassword.toCharArray())
+        }
+    } catch (e: Exception) {
+        throw GradleException(
+            "Release signing failed: BITWEATHER_KEYSTORE_BASE64 could not be opened with " +
+                "BITWEATHER_KEYSTORE_PASSWORD (expected a PKCS12 keystore). Check both values. " +
+                "Cause: ${e.message}",
+        )
+    }
+    if (!keyStore.containsAlias(keyAlias)) {
+        val aliasList = mutableListOf<String>()
+        val aliasIterator = keyStore.aliases()
+        while (aliasIterator.hasMoreElements()) aliasList.add(aliasIterator.nextElement())
+        val aliases = aliasList.joinToString(", ").ifEmpty { "none" }
+        throw GradleException(
+            "Release signing failed: BITWEATHER_KEY_ALIAS '$keyAlias' is not in the keystore " +
+                "(available aliases: $aliases).",
+        )
+    }
+    val key = try {
+        keyStore.getKey(keyAlias, keyPassword.toCharArray())
+    } catch (e: UnrecoverableKeyException) {
+        throw GradleException(
+            "Release signing failed: BITWEATHER_KEY_PASSWORD is incorrect for key alias " +
+                "'$keyAlias'. PKCS12 keystores use the keystore password as key password, so " +
+                "BITWEATHER_KEY_PASSWORD must equal BITWEATHER_KEYSTORE_PASSWORD. See docs/RELEASE.md.",
+        )
+    } catch (e: Exception) {
+        throw GradleException(
+            "Release signing failed: could not read key alias '$keyAlias' with " +
+                "BITWEATHER_KEY_PASSWORD. Cause: ${e.message}",
+        )
+    }
+    if (key == null) {
+        throw GradleException(
+            "Release signing failed: BITWEATHER_KEY_ALIAS '$keyAlias' has no private key entry.",
+        )
     }
     decodedReleaseKeystore.parentFile.mkdirs()
     decodedReleaseKeystore.writeBytes(keystoreBytes)
@@ -108,6 +154,13 @@ android {
     lint {
         abortOnError = true
         checkDependencies = true
+    }
+
+    dependenciesInfo {
+        // Do not add the Google Play dependency metadata block to the APK/bundle;
+        // bitweather is distributed through GitHub releases, not Play.
+        includeInApk = false
+        includeInBundle = false
     }
 
     buildFeatures {

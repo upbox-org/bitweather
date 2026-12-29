@@ -5,6 +5,9 @@ package org.upbox.weatherwidget.screenshot
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import com.dropbox.differ.SimpleImageComparator
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.ThresholdValidator
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -81,8 +84,22 @@ internal object ScreenshotSupport {
         return File(root, "$name.png").apply { parentFile?.mkdirs() }
     }
 
+    /**
+     * Pixel-exact Roborazzi comparison. Roborazzi's default
+     * SimpleImageComparator uses maxDistance 0.007 on normalised RGB
+     * distance, so a one-step colour change (1/255) was ignored. maxDistance
+     * 0 and ThresholdValidator(0f) require identical pixels with no area
+     * tolerance.
+     */
+    private val exactCompareOptions = RoborazziOptions(
+        compareOptions = RoborazziOptions.CompareOptions(
+            imageComparator = SimpleImageComparator(maxDistance = 0f),
+            resultValidator = ThresholdValidator(0f),
+        ),
+    )
+
     fun captureBitmap(name: String, bitmap: Bitmap) {
-        bitmap.captureRoboImage(goldenFile(name).absolutePath)
+        bitmap.captureRoboImage(goldenFile(name).absolutePath, exactCompareOptions)
     }
 
     private fun readabilityMetadataDir(): File =
