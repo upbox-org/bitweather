@@ -3,6 +3,7 @@
 package org.upbox.weatherwidget
 
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.os.Bundle
 import android.content.Context
@@ -13,16 +14,20 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import java.io.File
 import java.time.OffsetDateTime
 import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,6 +38,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowAppWidgetManager
 import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
@@ -42,6 +48,8 @@ import org.upbox.weatherwidget.data.Place
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.TemperatureUnit
+import org.upbox.weatherwidget.data.WeatherDataSource
+import org.upbox.weatherwidget.data.WeatherRepository
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 
@@ -566,6 +574,75 @@ class MainActivityTest {
         assertEquals(View.VISIBLE, error.visibility)
         assertEquals("Data sharing is turned off in Breezy Weather.", error.text.toString())
         controller.pause().stop().destroy()
+    }
+
+    private class BlockingSource(override val source: WeatherSource) : WeatherDataSource {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        lateinit var result: WeatherSnapshot
+
+        override fun fetch(place: Place?): WeatherSnapshot {
+            started.countDown()
+            try {
+                release.await()
+                return result
+            } finally {
+                finished.countDown()
+            }
+        }
+    }
+
+    private fun widgetDescription(manager: ShadowAppWidgetManager, id: Int): String? =
+        manager.getViewFor(id)?.findViewById<ImageView>(R.id.widget_bitmap)
+            ?.contentDescription?.toString()
+
+    @Test
+    fun `leaving main screen during refresh keeps result and updates widgets`() {
+        val providerInfo = AppWidgetProviderInfo().apply {
+            provider = ComponentName(context, BitweatherWidgetProvider::class.java)
+        }
+        val shadowManager = Shadows.shadowOf(AppWidgetManager.getInstance(context))
+            as ShadowAppWidgetManager
+        shadowManager.addBoundWidget(41, providerInfo)
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        BitweatherWidgetProvider.updateAllWidgets(context)
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val source = BlockingSource(WeatherSource.OPEN_METEO)
+        source.result = snapshot(WeatherSource.OPEN_METEO).copy(
+            place = Place("München", 48.1372, 11.5756),
+        )
+        val fakeRepository = WeatherRepository(
+            source,
+            source,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.repository = fakeRepository
+        activity.findViewById<Button>(R.id.main_refresh_button).performClick()
+        assertTrue("refresh did not start", source.started.await(5, TimeUnit.SECONDS))
+        controller.pause().stop().destroy()
+        source.release.countDown()
+        assertTrue("refresh did not finish", source.finished.await(5, TimeUnit.SECONDS))
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            (FileWeatherCache.forContext(context).read()?.place?.name != "München" ||
+                !widgetDescription(shadowManager, 41).orEmpty().contains("München"))
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertNull("leaving the screen stored an error", settings.lastError)
+        assertEquals(
+            "München",
+            FileWeatherCache.forContext(context).read()?.place?.name,
+        )
+        assertTrue(
+            widgetDescription(shadowManager, 41).orEmpty().contains("München"),
+        )
     }
 
 }
