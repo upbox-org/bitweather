@@ -1,0 +1,4 @@
+# One line per version of the widget layout, newest last. See "Widget resource numbers" in docs/DEVELOPMENT.md.
+# Changed the layout? Raise its number by one in stable-ids.txt and add a line here. Never change or remove a line.
+# number   layout             checksum of its content without comments and spacing (scripts/check_widget_ids.py prints it)
+0x7f080101 widget_bitweather 7bb7510751d69d7efe23f239e92ab8141e8fd6e90366994287db5a29e46cc06f

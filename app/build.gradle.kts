@@ -109,6 +109,8 @@ if (!releaseSigningConfigured && requestedReleaseTask) {
     throw GradleException(releaseSigningErrorMessage)
 }
 
+val widgetStableIds = file("widget-ids/stable-ids.txt")
+
 android {
     namespace = "org.upbox.weatherwidget"
     compileSdk = 37
@@ -156,6 +158,12 @@ android {
         checkDependencies = true
     }
 
+    androidResources {
+        // Launchers can apply a new version's RemoteViews to views of the old one,
+        // so the numbers of the widget resources must never move.
+        additionalParameters += listOf("--stable-ids", widgetStableIds.absolutePath)
+    }
+
     dependenciesInfo {
         // Do not add the Google Play dependency metadata block to the APK/bundle;
         // bitweather is distributed through GitHub releases, not Play.
@@ -171,6 +179,13 @@ android {
         unitTests {
             isIncludeAndroidResources = true
         }
+    }
+}
+
+// The Android plugin only sees the path, not a change of the content.
+tasks.configureEach {
+    if (name.startsWith("process") && name.endsWith("Resources")) {
+        inputs.file(widgetStableIds).withPathSensitivity(PathSensitivity.NONE)
     }
 }
 

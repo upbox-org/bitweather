@@ -31,6 +31,8 @@ run_check python3 scripts/test_check_release_tag.py
 run_check python3 scripts/test_check_sh.py
 run_check python3 scripts/check_private_data.py
 run_check python3 scripts/test_check_private_data.py
+run_check python3 scripts/check_widget_ids.py
+run_check python3 scripts/test_widget_ids.py
 run_check python3 scripts/check_widget_colors.py
 run_check python3 scripts/test_widget_colors.py
 run_check python3 scripts/test_maestro_helper.py

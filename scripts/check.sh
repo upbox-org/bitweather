@@ -99,6 +99,11 @@ fi
 set +e
 ./gradlew --no-daemon lint testDebugUnitTest assembleDebug
 status=$?
+if [ "$status" -eq 0 ]; then
+    # The numbers of the widget resources in the finished APK.
+    "$PYTHON_BIN" "$ROOT_DIR/scripts/check_widget_ids.py" app/build/outputs/apk/debug/app-debug.apk
+    status=$?
+fi
 set -e
 
 if [ "$status" -eq 0 ]; then
