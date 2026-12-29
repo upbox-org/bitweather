@@ -22,7 +22,7 @@ class OpenMeteoSource(
 
         val request = Request.Builder()
             .url(buildUrl(target.lat, target.lon))
-            .header("User-Agent", "bitweather/0.5 (Android)")
+            .header("User-Agent", USER_AGENT)
             .build()
 
         try {

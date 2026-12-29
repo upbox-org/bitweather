@@ -116,7 +116,7 @@ class GeocodingClient(
         if (trimmed.isEmpty()) return emptyList()
         val request = Request.Builder()
             .url(GeocodingApi.buildUrl(trimmed, language.takeIf { it.isNotBlank() } ?: "en"))
-            .header("User-Agent", "bitweather/0.4 (Android)")
+            .header("User-Agent", USER_AGENT)
             .build()
         try {
             client.newCall(request).execute().use { response ->
