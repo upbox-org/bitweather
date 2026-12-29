@@ -29,6 +29,15 @@ REF_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
 HTML_RE = re.compile(r"""(?:href|src)\s*=\s*["']([^"']+)["']""")
 FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
+INLINE_CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
+CODE_PATH_SUFFIXES = (".md", ".kt", ".py", ".sh")
+# Source files of the upstream Breezy Weather repositories cited in docs.
+UPSTREAM_SOURCE_PREFIXES = (
+    "app/src/main/kotlin/org/breezyweather/",
+    "app/src/main/java/org/breezyweather/",
+    "domain/src/main/kotlin/breezyweather/",
+    "lib/src/main/java/org/breezyweather/",
+)
 HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$", re.MULTILINE)
 EXPLICIT_ANCHOR_RE = re.compile(r"""(?:\bid=["']([^"']+)["']|<a\s+[^>]*\bname=["']([^"']+)["'])""")
 
@@ -48,6 +57,31 @@ def strip_code(text: str) -> str:
 
     text = FENCE_RE.sub(blank, text)
     return INLINE_CODE_RE.sub("", text)
+
+
+def backtick_paths(text: str):
+    """Yield offsets and tokens of repository-looking paths in inline code."""
+    without_fences = FENCE_RE.sub(
+        lambda match: "\n" * match.group(0).count("\n"),
+        text,
+    )
+    for match in INLINE_CODE_SPAN_RE.finditer(without_fences):
+        token = match.group(1).strip()
+        if not token.endswith(CODE_PATH_SUFFIXES) or "/" not in token:
+            continue
+        if any(char.isspace() for char in token):
+            continue
+        if token.startswith(("http://", "https://", "/", "~", "#")):
+            continue
+        if any(char in token for char in "<>*?{}"):
+            continue
+        if token.startswith(UPSTREAM_SOURCE_PREFIXES):
+            continue
+        yield match.start(1), token
+
+
+def code_path_exists(token: str, source: Path, base: Path) -> bool:
+    return (source.parent / token).exists() or (base / token).exists()
 
 
 def github_slug(text: str) -> str:
@@ -149,6 +183,11 @@ def check_file(path: Path, base: Path, anchor_cache: dict[Path, set[str]]) -> tu
             else:
                 problems.append(LinkProblem(path, line, target, "anchor on a non-Markdown target"))
 
+    for offset, token in backtick_paths(raw):
+        line = line_of(offset)
+        if not code_path_exists(token, path, base):
+            problems.append(LinkProblem(path, line, token, "backticked path does not exist"))
+
     return local_count, external_count, problems
 
 
@@ -170,7 +209,10 @@ def run(base: Path, quiet: bool = False) -> int:
             except ValueError:
                 relative = problem.source
             print(f"{relative}:{problem.line}: {problem.target}: {problem.reason}")
-        print(f"FAIL: {len(problems)} broken local link(s) in {len(files)} Markdown file(s)")
+        print(
+            f"FAIL: {len(problems)} broken local link(s) or backticked path(s) "
+            f"in {len(files)} Markdown file(s)"
+        )
         return 1
     if not quiet:
         print(
@@ -195,12 +237,22 @@ def self_test() -> int:
             "[ok](docs/other.md#part-two)\n"
             "[anchor](#second-heading)\n"
             "![image](docs/pic.png)\n"
+            "`docs/other.md` is a backticked path.\n"
             "`[code](missing.md)`\n"
             "https://example.invalid is not a link target.\n",
             encoding="utf-8",
         )
         if run(base, quiet=True) != 0:
             print("SELF-TEST FAIL: valid fixture was rejected")
+            return 1
+
+        (base / "README.md").write_text(
+            "# Title\n\n"
+            "See `docs/missing.md`.\n",
+            encoding="utf-8",
+        )
+        if run(base, quiet=True) == 0:
+            print("SELF-TEST FAIL: dead backticked path was accepted")
             return 1
 
         (base / "README.md").write_text(
@@ -214,7 +266,10 @@ def self_test() -> int:
         if run(base, quiet=True) == 0:
             print("SELF-TEST FAIL: broken fixture was accepted")
             return 1
-        print("SELF-TEST PASS: valid links pass, missing files, images and anchors fail")
+        print(
+            "SELF-TEST PASS: valid links and backticked paths pass; "
+            "missing files, images, anchors and backticked paths fail"
+        )
     return 0
 
 
