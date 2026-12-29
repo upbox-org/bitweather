@@ -1,36 +1,9 @@
 appId: org.upbox.weatherwidget
 ---
 - runScript: home_widget.js
-- extendedWaitUntil:
-    visible:
-      id: "org.upbox.weatherwidget:id/widget_root"
-    timeout: 1500
-    optional: true
-- repeat:
-    times: 4
-    while:
-      notVisible:
-        id: "org.upbox.weatherwidget:id/widget_root"
-    commands:
-      - pressKey: HOME
-      - extendedWaitUntil:
-          visible:
-            id: "org.upbox.weatherwidget:id/widget_root"
-          timeout: 1000
-          optional: true
-      - runFlow:
-          when:
-            notVisible:
-              id: "org.upbox.weatherwidget:id/widget_root"
-          commands:
-            - swipe:
-                direction: LEFT
-                duration: 300
-            - extendedWaitUntil:
-                visible:
-                  id: "org.upbox.weatherwidget:id/widget_root"
-                timeout: 1000
-                optional: true
+# The optional wait and repeated not-visible checks cost several seconds on
+# every home screenshot even when the widget is already visible; a single hard
+# wait still covers slow draws and fails clearly when the widget is missing.
 - extendedWaitUntil:
     visible:
       id: "org.upbox.weatherwidget:id/widget_root"
