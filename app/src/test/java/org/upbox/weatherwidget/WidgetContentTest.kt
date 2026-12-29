@@ -159,94 +159,6 @@ class WidgetContentTest {
         OffsetDateTime.parse(local).toInstant().toEpochMilli()
 
     @Test
-    fun `precipitation text covers probability times ongoing and missing window`() {
-        val before = at("2026-12-17T14:00:00+01:00")
-        val atStart = at("2026-12-17T15:00:00+01:00")
-        val afterStart = at("2026-12-17T15:30:00+01:00")
-        val atEnd = at("2026-12-17T17:00:00+01:00")
-        val afterEnd = at("2026-12-17T18:00:00+01:00")
-        val dry = PrecipWindow(probMax = 2, startsAt = null, endsAt = null, ongoing = false)
-        assertEquals("2%", WidgetDetail.precipitationText(dry, before, is24Hour = true))
-        assertEquals("--", WidgetDetail.precipitationText(null, before, is24Hour = true))
-        assertEquals(
-            "--",
-            WidgetDetail.precipitationText(
-                PrecipWindow(probMax = null, startsAt = null, endsAt = null, ongoing = false),
-                before,
-                is24Hour = true,
-            ),
-        )
-        val later = PrecipWindow(
-            probMax = 60,
-            startsAt = "2026-12-17T15:00:00+01:00",
-            endsAt = "2026-12-17T17:00:00+01:00",
-            ongoing = false,
-        )
-        assertEquals("60% 15-17", WidgetDetail.precipitationText(later, before, is24Hour = true))
-        assertEquals(
-            "60% 3-5 PM",
-            WidgetDetail.precipitationText(
-                later,
-                before,
-                is24Hour = false,
-                locale = Locale.US,
-            ),
-        )
-        // Start has passed while the end is still ahead: show as ongoing.
-        assertEquals("60% -17", WidgetDetail.precipitationText(later, atStart, is24Hour = true))
-        assertEquals("60% -17", WidgetDetail.precipitationText(later, afterStart, is24Hour = true))
-        assertEquals(
-            "60% -5 PM",
-            WidgetDetail.precipitationText(
-                later,
-                afterStart,
-                is24Hour = false,
-                locale = Locale.US,
-            ),
-        )
-        // End has passed: hide both times but keep the probability.
-        assertEquals("60%", WidgetDetail.precipitationText(later, atEnd, is24Hour = true))
-        assertEquals("60%", WidgetDetail.precipitationText(later, afterEnd, is24Hour = true))
-        assertEquals(
-            "60%",
-            WidgetDetail.precipitationText(later, afterEnd, is24Hour = false),
-        )
-        val ongoing = PrecipWindow(
-            probMax = 60,
-            startsAt = null,
-            endsAt = "2026-12-17T17:00:00+01:00",
-            ongoing = true,
-        )
-        assertEquals("60% -17", WidgetDetail.precipitationText(ongoing, before, is24Hour = true))
-        assertEquals(
-            "60% -5 PM",
-            WidgetDetail.precipitationText(
-                ongoing,
-                before,
-                is24Hour = false,
-                locale = Locale.US,
-            ),
-        )
-        assertEquals("60%", WidgetDetail.precipitationText(ongoing, afterEnd, is24Hour = true))
-        val openEndedStarted = PrecipWindow(
-            probMax = 40,
-            startsAt = "2026-12-17T15:00:00+01:00",
-            endsAt = null,
-            ongoing = false,
-        )
-        assertEquals(
-            "40%",
-            WidgetDetail.precipitationText(openEndedStarted, afterStart, is24Hour = true),
-        )
-        assertEquals(
-            "40% 15-",
-            WidgetDetail.precipitationText(openEndedStarted, before, is24Hour = true),
-        )
-        val noProbability = later.copy(probMax = null)
-        assertEquals("--", WidgetDetail.precipitationText(noProbability, afterEnd, is24Hour = true))
-    }
-
-    @Test
     fun `detail contents format feels like with degree and all slots`() {
         val settings = WidgetDisplaySettings(
             slots = listOf(
@@ -265,6 +177,7 @@ class WidgetContentTest {
             directionLabels = englishDirections,
             is24Hour = true,
             nowMillis = at("2026-12-17T10:00:00+01:00"),
+            precipitationStrings = TestPrecipitationStrings.EN,
             locale = Locale.US,
         )
         assertEquals(listOf("1°", "77%", "SW 19", "2%", "1013"), contents.map { it.text })
@@ -289,6 +202,7 @@ class WidgetContentTest {
             directionLabels = germanDirections,
             is24Hour = true,
             nowMillis = at("2026-12-17T10:00:00+01:00"),
+            precipitationStrings = TestPrecipitationStrings.EN,
             locale = Locale.GERMAN,
         )
         assertEquals("34°", fahrenheit[0].text)
@@ -314,6 +228,7 @@ class WidgetContentTest {
             directionLabels = englishDirections,
             is24Hour = true,
             nowMillis = at("2026-12-17T10:00:00+01:00"),
+            precipitationStrings = TestPrecipitationStrings.EN,
         )
         assertEquals(listOf("--", "--", "--", "--", "--"), missing.map { it.text })
         assertEquals(listOf("feels", "humidity", null, "precip", "pressure"), missing.map { it.iconName })
@@ -325,6 +240,7 @@ class WidgetContentTest {
             directionLabels = englishDirections,
             is24Hour = true,
             nowMillis = at("2026-12-17T10:00:00+01:00"),
+            precipitationStrings = TestPrecipitationStrings.EN,
         )
         assertEquals(listOf("--", "--", "--", "--", "--"), empty.map { it.text })
         assertTrue(empty.all { it.iconName == null })

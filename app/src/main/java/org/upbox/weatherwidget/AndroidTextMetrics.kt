@@ -25,6 +25,7 @@ class AndroidTextMetrics(typeface: Typeface) : WidgetTextMetrics {
         textAlign = Paint.Align.LEFT
     }
     private val cache = HashMap<Pair<String, Int>, TextInkMetrics>()
+    private val inkCache = HashMap<Pair<String, Int>, TextInkMetrics>()
     private val bounds = Rect()
 
     override fun measure(text: String, textPx: Int): TextInkMetrics {
@@ -44,6 +45,16 @@ class AndroidTextMetrics(typeface: Typeface) : WidgetTextMetrics {
                 left = max(0, -bounds.left),
                 right = max(ceil(measured.toDouble()).toInt(), bounds.right),
             )
+        }
+    }
+
+    override fun ink(text: String, textPx: Int): TextInkMetrics {
+        if (text.isEmpty()) return measure(text, textPx)
+        return inkCache.getOrPut(text to textPx) {
+            val line = measure(text, textPx)
+            paint.textSize = textPx.toFloat()
+            paint.getTextBounds(text, 0, text.length, bounds)
+            line.copy(ascent = -bounds.top, descent = bounds.bottom)
         }
     }
 }

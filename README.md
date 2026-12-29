@@ -38,7 +38,7 @@ Android 8.0 or newer is required. There is no Google Play listing.
    - **Open-Meteo only** uses a place. Type a city under **Search for a city** and pick a result, or use **Advanced: raw coordinates and display name**. The default place is Berlin.
 3. Pick the temperature unit and tap **Refresh now** to fetch weather at once. Refresh also runs in the background every 30 minutes.
 
-While Android's battery saver is on, the clock in the widget can be late.
+On Android 8 to 11 the clock in the widget stands still while battery saver is on. To prevent that, open the battery optimisation list in the system settings and choose **Don't optimise** for bitweather.
 
 Taps on the widget:
 
@@ -49,7 +49,7 @@ Taps on the widget:
 
 ## Privacy
 
-There is no account, no ads, no trackers and no Google services. The app asks for no location permission. Weather data and settings stay on the phone.
+There is no account, no ads, no trackers and no Google services. The app asks for no location permission. In its permission list you will find one for alarms and reminders; the app uses it only to keep the widget clock right. Weather data and settings stay on the phone.
 
 | What is sent | When | To |
 |---|---|---|

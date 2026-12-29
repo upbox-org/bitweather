@@ -130,4 +130,24 @@ class WidgetStringsTest {
         assertEquals("Wecker öffnen", german.getValue("tap_clock_description"))
         assertEquals("Vorhersage %1\$s: Höchstwert %2\$s, Tiefstwert %3\$s, %4\$s", german.getValue("widget_a11y_forecast"))
     }
+
+    @Test
+    fun `precipitation strings match the ones used in tests without resources`() {
+        for ((resources, expected) in listOf(
+            english to TestPrecipitationStrings.EN,
+            german to TestPrecipitationStrings.DE,
+        )) {
+            assertEquals(
+                expected,
+                PrecipitationStrings(
+                    until = resources.getValue("widget_precip_until"),
+                    from = resources.getValue("widget_precip_from"),
+                    now = resources.getValue("widget_precip_now"),
+                    hour24 = resources.getValue("widget_precip_hour_24"),
+                    spokenChance = resources.getValue("widget_a11y_precip_chance"),
+                    spokenUnknown = resources.getValue("widget_a11y_precip_unknown"),
+                ),
+            )
+        }
+    }
 }

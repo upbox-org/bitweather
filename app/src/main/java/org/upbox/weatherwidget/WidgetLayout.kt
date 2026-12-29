@@ -71,6 +71,14 @@ data class WidgetDetailSlotInput(
     val metric: DetailMetric,
     val iconKey: String?,
     val text: String,
+    /** Same statement in less space, used before the text of the row shrinks. */
+    val shortText: String = text,
+    /** Must stay visible, even if other values have to go. */
+    val essential: Boolean = false,
+    /** Transparent columns at the right edge of the 8x8 icon. */
+    val iconBlankColumns: Int = 0,
+    /** Texts this value can show in any weather; they fix the row geometry. */
+    val reference: List<String> = listOf(shortText),
 )
 
 data class WidgetForecastColumnInput(
@@ -90,6 +98,13 @@ data class TextInkMetrics(
 /** Measures one string at a whole pixel text size with the active typeface. */
 fun interface WidgetTextMetrics {
     fun measure(text: String, textPx: Int): TextInkMetrics
+
+    /**
+     * Like [measure], but with the vertical extents of the drawn pixels of
+     * [text] only. The descent is negative when all of them are above the
+     * baseline, as for digits in Press Start 2P.
+     */
+    fun ink(text: String, textPx: Int): TextInkMetrics = measure(text, textPx)
 }
 
 /**
@@ -197,7 +212,6 @@ data class WidgetLayoutPlan(
  */
 object WidgetLayoutPlanner {
     private const val CURRENT_ICON_SIZE = 16
-    private const val METRIC_ICON_SIZE = 8
     private const val FORECAST_ICON_SIZE = 16
     private const val MAX_CURRENT_ICON_SCALE = 6
     private const val MAX_DETAIL_ICON_SCALE = 3
@@ -217,7 +231,7 @@ object WidgetLayoutPlanner {
         WidgetTextSize.LARGE -> ScalePreferences(clock = 8, row2 = 5, detail = 4, forecast = 4, stale = 3)
     }
 
-    private data class Decoration(
+    internal data class Decoration(
         val left: Int,
         val top: Int,
         val right: Int,
@@ -329,7 +343,7 @@ object WidgetLayoutPlanner {
         return result
     }
 
-    private fun decoration(outlineMode: OutlineMode, cell: Int): Decoration = when (outlineMode) {
+    internal fun decoration(outlineMode: OutlineMode, cell: Int): Decoration = when (outlineMode) {
         OutlineMode.OFF -> Decoration(0, 0, 0, 0)
         OutlineMode.SHADOW -> Decoration(0, 0, cell, cell)
         OutlineMode.OUTLINE -> Decoration(cell, cell, cell, cell)
@@ -619,8 +633,6 @@ object WidgetLayoutPlanner {
         val row1H = rowRects[RowSlot.CLOCK]?.height ?: 0
         val row2Top = rowRects[RowSlot.DATE]?.top ?: 0
         val row2H = rowRects[RowSlot.DATE]?.height ?: 0
-        val detailTop = rowRects[RowSlot.DETAIL]?.top ?: 0
-        val detailH = rowRects[RowSlot.DETAIL]?.height ?: 0
         val forecastTop = rowRects[RowSlot.FORECAST]?.top ?: 0
         val forecastH = rowRects[RowSlot.FORECAST]?.height ?: 0
         val row1 = rowRects[RowSlot.CLOCK] ?: RectI(0, 0, 0, 0)
@@ -775,168 +787,22 @@ object WidgetLayoutPlanner {
         val date = datePlacement ?: emptyPlacement(nativePx)
         val placeTemp = placePlacement ?: emptyPlacement(nativePx)
 
-        // Detail row: four fixed slots plus an optional fifth when all five fit.
-        val detailSlots = ArrayList<WidgetDetailSlotPlacement>(5)
-        var detailVisibleSlots = 0
-        if (input.detailEnabled && detailRow != null) {
-            val normalized = List(WidgetDisplaySettings.SLOT_COUNT) { index ->
-                input.detailSlots.getOrNull(index)
-                    ?: WidgetDetailSlotInput(DetailMetric.NONE, null, "")
-            }
-            val fifthActive = normalized[4].metric != DetailMetric.NONE
-
-            data class SlotRequirement(
-                val width: Int,
-                val height: Int,
-                val textBox: MeasuredBox?,
-            )
-
-            fun requirement(slot: WidgetDetailSlotInput, px: Int, multiple: Int, iconScale: Int): SlotRequirement {
-                val hasText = slot.text.isNotEmpty()
-                val hasIcon = slot.iconKey != null
-                if (slot.metric == DetailMetric.NONE || (!hasText && !hasIcon)) {
-                    return SlotRequirement(0, 0, null)
-                }
-                val textBox = if (hasText) {
-                    measureBox(slot.text, px, multiple, outlineMode, metrics)
-                } else {
-                    null
-                }
-                val iconSize = if (hasIcon) METRIC_ICON_SIZE * iconScale else 0
-                val cell = cellPx(multiple)
-                val deco = decoration(outlineMode, cell)
-                val iconOuterWidth = if (hasIcon) iconSize + deco.left + deco.right else 0
-                val iconOuterHeight = if (hasIcon) iconSize + deco.top + deco.bottom else 0
-                val textWidth = textBox?.width ?: 0
-                val gap = if (iconSize > 0 && textWidth > 0) innerGap else 0
-                return SlotRequirement(
-                    width = iconOuterWidth + gap + textWidth,
-                    height = max(textBox?.height ?: 0, iconOuterHeight),
-                    textBox = textBox,
-                )
-            }
-
-            fun fits(count: Int, multiple: Int, iconScale: Int): Boolean {
-                val px = nativePx * multiple
-                val minSlotWidth = contentWidth / count
-                val availableSlotWidth = minSlotWidth - cellGap
-                if (availableSlotWidth <= 0) return false
-                for (index in 0 until count) {
-                    val slot = normalized[index]
-                    val req = requirement(slot, px, multiple, iconScale)
-                    if (slot.metric == DetailMetric.NONE || (slot.text.isEmpty() && slot.iconKey == null)) {
-                        continue
-                    }
-                    if (req.width > availableSlotWidth || req.height > detailH) return false
-                }
-                return true
-            }
-
-            var chosenMultiple = 1
-            var chosenIconScale = 1
-            var found = false
-            val preferredIconScale = when (input.textSize) {
-                WidgetTextSize.COMPACT -> 2
-                WidgetTextSize.STANDARD, WidgetTextSize.LARGE -> MAX_DETAIL_ICON_SCALE
-            }
-            val maxIconByHeight = (detailH / METRIC_ICON_SIZE)
-                .coerceIn(1, preferredIconScale)
-            outer@ for (multiple in preferences.detail downTo 1) {
-                for (iconScale in maxIconByHeight downTo 1) {
-                    if (fits(WidgetDisplaySettings.FIXED_SLOT_COUNT, multiple, iconScale)) {
-                        chosenMultiple = multiple
-                        chosenIconScale = iconScale
-                        found = true
-                        break@outer
-                    }
-                }
-            }
-            if (!found) {
-                chosenMultiple = 1
-                chosenIconScale = 1
-            }
-            val visibleCount = if (
-                fifthActive &&
-                fits(WidgetDisplaySettings.SLOT_COUNT, chosenMultiple, chosenIconScale)
-            ) {
-                WidgetDisplaySettings.SLOT_COUNT
-            } else {
-                WidgetDisplaySettings.FIXED_SLOT_COUNT
-            }
-            detailVisibleSlots = visibleCount
-            val chosenPx = nativePx * chosenMultiple
-            val chosenCell = cellPx(chosenMultiple)
-            val chosenDeco = decoration(outlineMode, chosenCell)
-            val iconSize = METRIC_ICON_SIZE * chosenIconScale
-            for (index in 0 until visibleCount) {
-                val slot = normalized[index]
-                val slotLeft = contentLeft + contentWidth * index / visibleCount
-                val slotRight = contentLeft + contentWidth * (index + 1) / visibleCount
-                val slotWidth = (slotRight - slotLeft).coerceAtLeast(1)
-                val availableSlotWidth = slotWidth - cellGap
-                val req = requirement(slot, chosenPx, chosenMultiple, chosenIconScale)
-                if (slot.metric == DetailMetric.NONE ||
-                    (slot.text.isEmpty() && slot.iconKey == null) ||
-                    availableSlotWidth <= 0 ||
-                    req.width > availableSlotWidth ||
-                    req.height > detailH
-                ) {
-                    detailSlots.add(WidgetDetailSlotPlacement(index, slot.metric, null, null))
-                    continue
-                }
-                val hasIcon = slot.iconKey != null
-                val hasText = slot.text.isNotEmpty()
-                val actualIconSize = if (hasIcon) iconSize else 0
-                val iconOuterWidth = if (hasIcon) {
-                    actualIconSize + chosenDeco.left + chosenDeco.right
-                } else {
-                    0
-                }
-                val iconOuterHeight = if (hasIcon) {
-                    actualIconSize + chosenDeco.top + chosenDeco.bottom
-                } else {
-                    0
-                }
-                val textBox = req.textBox
-                val textWidth = textBox?.width ?: 0
-                val gap = if (actualIconSize > 0 && textWidth > 0) innerGap else 0
-                val totalWidth = iconOuterWidth + gap + textWidth
-                val startX = slotLeft + ((slotWidth - totalWidth) / 2).coerceAtLeast(0)
-                val icon = if (hasIcon) {
-                    val iconOuterTop = detailTop + ((detailH - iconOuterHeight) / 2).coerceAtLeast(0)
-                    WidgetIconPlacement(
-                        key = slot.iconKey,
-                        x = startX + chosenDeco.left,
-                        y = iconOuterTop + chosenDeco.top,
-                        size = actualIconSize,
-                        scale = chosenIconScale,
-                        decoration = chosenCell,
-                        decorationMode = outlineMode,
-                    )
-                } else {
-                    null
-                }
-                val text = if (hasText && textBox != null) {
-                    val textX = startX + iconOuterWidth + gap
-                    val top = detailTop + ((detailH - textBox.height) / 2).coerceAtLeast(0)
-                    WidgetTextPlacement(
-                        text = slot.text,
-                        x = textX,
-                        top = top,
-                        width = textBox.width,
-                        height = textBox.height,
-                        textPx = chosenPx,
-                        multiple = chosenMultiple,
-                        baseline = top + textBox.baselineOffset,
-                        truncated = false,
-                        originX = textX + textBox.originOffsetX,
-                    )
-                } else {
-                    null
-                }
-                detailSlots.add(WidgetDetailSlotPlacement(index, slot.metric, text, icon))
-            }
+        val detailPlan = detailRow?.let { row ->
+            WidgetDetailRowPlanner(
+                row = row,
+                density = density,
+                nativePx = nativePx,
+                preferredMultiple = preferences.detail,
+                preferredIconScale = when (input.textSize) {
+                    WidgetTextSize.COMPACT -> 2
+                    WidgetTextSize.STANDARD, WidgetTextSize.LARGE -> MAX_DETAIL_ICON_SCALE
+                },
+                innerGap = innerGap,
+                outlineMode = outlineMode,
+                metrics = metrics,
+            ).plan(input.detailSlots)
         }
+        val detailSlots = detailPlan?.slots.orEmpty()
 
         // Forecast row: equal columns with label, integer-scaled icon and high/low.
         val columnCount = if (forecastRowEnabled) {
@@ -1156,9 +1022,7 @@ object WidgetLayoutPlanner {
                     datePlacement?.takeIf { it.text.isNotEmpty() }?.bounds,
                     placePlacement?.takeIf { it.text.isNotEmpty() }?.bounds,
                 )
-                RowSlot.DETAIL -> detailSlots.flatMap { detail ->
-                    listOfNotNull(detail.text?.bounds, detail.icon?.bounds)
-                }
+                RowSlot.DETAIL -> listOfNotNull(detailPlan?.block)
                 RowSlot.FORECAST -> forecastColumns.flatMap { column ->
                     listOfNotNull(
                         column.label.bounds.takeIf { column.label.text.isNotEmpty() },
@@ -1256,7 +1120,7 @@ object WidgetLayoutPlanner {
             date = finalDate,
             placeTemp = finalPlaceTemp,
             detailSlots = finalDetailSlots,
-            detailVisibleSlots = detailVisibleSlots,
+            detailVisibleSlots = finalDetailSlots.size,
             forecastColumns = finalForecastColumns,
             textSize = input.textSize,
             nativePx = nativePx,

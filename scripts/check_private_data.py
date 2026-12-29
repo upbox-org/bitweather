@@ -14,14 +14,16 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SQLITE_MAGIC = b"SQLite format 3\x00"
 
-# Short allowlist of public places and their published coordinates. Only
-# coordinates with more than four decimal places are checked.
+# Short allowlist of public places and their published coordinates.
+# Coordinates with three or more decimal places are checked.
 PUBLIC_PLACES: dict[str, tuple[str, ...]] = {
     "Berlin, Germany": (
         "52.52", "13.41", "52.52437", "13.41053",
         "52.512604", "13.419517",
     ),
     "Cologne Cathedral, Cologne, Germany": ("50.941278", "6.958281"),
+    "Munich, Germany": ("48.1372", "11.5756"),
+    "Hamburg, Germany": ("53.5511", "9.9937"),
     "Berlin, New Hampshire, USA": ("44.46867", "-71.18508"),
     "Berlin, New Jersey, USA": ("39.79123", "-74.92905"),
     "Berlin, Wisconsin, USA": ("43.96804", "-88.94345"),
@@ -34,12 +36,12 @@ ALLOWED_COORDINATES: dict[Decimal, str] = {
 }
 ALLOWED_EMAILS = {"cody@zone38.net"}
 
-HIGH_PRECISION = re.compile(r"(?<![\d.])-?\d{1,3}\.\d{5,}(?!\d)")
+HIGH_PRECISION = re.compile(r"(?<![\d.])-?\d{1,3}\.\d{3,}(?!\d)")
 COORD_ASSIGN = re.compile(
     r'(?i)(?:lat|latitude|lon|longitude|formatted_id)["\']?\s*[:=]\s*$'
 )
 COORD_PAIR = re.compile(
-    r"(?<![\d.])(-?\d{1,3}\.\d{5,})\s*[,&;]\s*(-?\d{1,3}\.\d{5,})(?![\d.])"
+    r"(?<![\d.])(-?\d{1,3}\.\d{3,})\s*[,&;]\s*(-?\d{1,3}\.\d{3,})(?![\d.])"
 )
 PATH_PATTERNS = (
     ("home path", re.compile(r"/(?:home|Users|root)/[A-Za-z0-9._-]+")),
@@ -117,7 +119,7 @@ def scan_text(
         if check_coordinates:
             for token in coordinate_violations(line):
                 violations.append(
-                    f"{display_name}:{lineno}: coordinate with more than four "
+                    f"{display_name}:{lineno}: coordinate with three or more "
                     f"decimals not in the public-places allowlist: {token}"
                 )
     return violations
@@ -159,7 +161,7 @@ def scan_sqlite(path: Path, relative: str) -> list[str]:
                     ) else text
                     for token in coordinate_violations(coordinate_text):
                         violations.append(
-                            f"{location}: coordinate with more than four decimals "
+                            f"{location}: coordinate with three or more decimals "
                             f"not in the public-places allowlist: {token}"
                         )
     finally:
