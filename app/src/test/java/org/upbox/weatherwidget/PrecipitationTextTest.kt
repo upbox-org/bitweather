@@ -18,6 +18,10 @@ class PrecipitationTextTest {
 
     private fun at(time: String) = "2026-12-${time}:00+01:00"
 
+    /** Rain with its times: the probability is that of the rain itself. */
+    private fun rain(chance: Int?, start: String?, end: String? = null, ongoing: Boolean = false) =
+        PrecipWindow(chance, start, end, ongoing, runProbMax = chance)
+
     private data class Case(
         val name: String,
         val window: PrecipWindow?,
@@ -34,47 +38,47 @@ class PrecipitationTextTest {
         Case("dry", PrecipWindow(40), "40%", "40%", "40%", "40%", false),
         Case("dry with zero", PrecipWindow(0), "0%", "0%", "0%", "0%", false),
         Case(
-            "now, end known", PrecipWindow(40, null, at("20T22:00"), true),
+            "now, end known", rain(40, null, at("20T22:00"), true),
             "until 10 PM", "until 22:00", "bis 10 PM", "bis 22 Uhr", true,
         ),
         Case(
-            "now, end without probability", PrecipWindow(null, null, at("20T22:00"), true),
+            "now, end without probability", rain(null, null, at("20T22:00"), true),
             "until 10 PM", "until 22:00", "bis 10 PM", "bis 22 Uhr", true,
         ),
         Case(
-            "now, longer than the window", PrecipWindow(40, null, null, true),
+            "now, longer than the window", rain(40, null, null, true),
             "now", "now", "jetzt", "jetzt", true,
         ),
         Case(
-            "later, end known", PrecipWindow(60, at("20T23:00"), at("21T02:00")),
+            "later, end known", rain(60, at("20T23:00"), at("21T02:00")),
             "60% from 11 PM", "60% from 23:00", "60% ab 11 PM", "60% ab 23 Uhr", true,
         ),
         Case(
-            "later, end unknown", PrecipWindow(60, at("21T03:00")),
+            "later, end unknown", rain(60, at("21T03:00")),
             "60% from 3 AM", "60% from 03:00", "60% ab 3 AM", "60% ab 3 Uhr", true,
         ),
         Case(
-            "later without probability", PrecipWindow(null, at("21T00:00"), at("21T02:00")),
+            "later without probability", rain(null, at("21T00:00"), at("21T02:00")),
             "from 12 AM", "from 00:00", "ab 12 AM", "ab 0 Uhr", true,
         ),
         Case(
-            "started since the last update, end known", PrecipWindow(60, at("20T20:00"), at("20T22:00")),
+            "started since the last update, end known", rain(60, at("20T20:00"), at("20T22:00")),
             "until 10 PM", "until 22:00", "bis 10 PM", "bis 22 Uhr", true,
         ),
         Case(
-            "started since the last update, end unknown", PrecipWindow(60, at("20T20:00")),
+            "started since the last update, end unknown", rain(60, at("20T20:00")),
             "now", "now", "jetzt", "jetzt", true,
         ),
         Case(
-            "ended since the last update", PrecipWindow(60, at("20T18:00"), at("20T20:00")),
+            "ended since the last update", rain(60, at("20T18:00"), at("20T20:00")),
             "60%", "60%", "60%", "60%", false,
         ),
         Case(
-            "ended without probability", PrecipWindow(null, at("20T18:00"), at("20T20:00")),
+            "ended without probability", rain(null, at("20T18:00"), at("20T20:00")),
             "--", "--", "--", "--", false,
         ),
         Case(
-            "half hours", PrecipWindow(60, null, at("20T22:30"), true),
+            "half hours", rain(60, null, at("20T22:30"), true),
             "until 10:30 PM", "until 22:30", "bis 10:30 PM", "bis 22:30", true,
         ),
         Case("unreadable times", PrecipWindow(60, "soon", "later"), "60%", "60%", "60%", "60%", false),
@@ -110,7 +114,7 @@ class PrecipitationTextTest {
 
     @Test
     fun `boundaries switch exactly at the start and the end`() {
-        val window = PrecipWindow(60, at("20T21:00"), at("20T22:00"))
+        val window = rain(60, at("20T21:00"), at("20T22:00"))
         fun text(time: String): String {
             val millis = OffsetDateTime.parse("2026-12-20T$time+01:00").toInstant().toEpochMilli()
             return wording(german = false, is24Hour = true).describe(PrecipitationState.of(window, millis, berlin)).text
@@ -123,7 +127,7 @@ class PrecipitationTextTest {
 
     @Test
     fun `short form drops only the percentage and is spoken without it`() {
-        val later = PrecipitationState.of(PrecipWindow(60, at("20T23:00"), at("21T02:00")), now, berlin)
+        val later = PrecipitationState.of(rain(60, at("20T23:00"), at("21T02:00")), now, berlin)
         val en = wording(german = false, is24Hour = true).describe(later)
         assertEquals("from 23:00", en.short)
         assertEquals("from 23:00, probability 60 percent", en.spoken)
@@ -162,5 +166,16 @@ class PrecipitationTextTest {
         assertEquals("bis 15 Uhr", value("2026-12-21T14:30:00+01:00", berlin, german = true).spoken)
         assertEquals("from 22:00", value("2026-12-21T12:00:00+01:00", ZoneId.of("Asia/Tokyo")).short)
         assertEquals("from 18:30", value("2026-12-21T12:00:00+01:00", ZoneId.of("Asia/Kolkata")).short)
+    }
+
+    @Test
+    fun `percentage next to a time is that of the shown rain`() {
+        fun text(window: PrecipWindow) =
+            wording(german = false, is24Hour = true).describe(PrecipitationState.of(window, now, berlin))
+        val low = PrecipWindow(80, at("20T23:00"), at("21T02:00"), runProbMax = 20)
+        assertEquals("20% from 23:00", text(low).text)
+        assertEquals("from 23:00, probability 20 percent", text(low).spoken)
+        assertEquals("from 23:00", text(low.copy(runProbMax = null)).text)
+        assertEquals("80%", text(PrecipWindow(80)).text)
     }
 }

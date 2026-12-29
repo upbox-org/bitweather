@@ -77,6 +77,7 @@ object WidgetPreviewRenderer {
             startsAt = "2026-12-21T23:00:00+01:00",
             endsAt = "2026-12-22T01:00:00+01:00",
             ongoing = false,
+            runProbMax = 60,
         ),
     )
 

@@ -15,6 +15,8 @@ data class PrecipWindow(
     val startsAt: String? = null,
     val endsAt: String? = null,
     val ongoing: Boolean = false,
+    /** Highest probability inside the wet run; only for the widget, not part of the provider. */
+    val runProbMax: Int? = null,
 )
 
 /**
@@ -95,6 +97,10 @@ fun precipitationWindow(
     val probabilities = slots.mapNotNull { it?.probabilityPercent }
     val probMax = probabilities.maxOrNull()?.roundToInt()
 
+    // From the first wet hour on, up to the first hour known to be dry.
+    val run = wet.withIndex().dropWhile { it.value != true }.takeWhile { it.value != false }
+    val runProbMax = run.mapNotNull { slots[it.index]?.probabilityPercent }.maxOrNull()?.roundToInt()
+
     val ongoing = wet[0] == true
     val startsAt: String?
     val endsAt: String?
@@ -119,6 +125,7 @@ fun precipitationWindow(
         startsAt = startsAt,
         endsAt = endsAt,
         ongoing = ongoing,
+        runProbMax = runProbMax,
     )
 }
 

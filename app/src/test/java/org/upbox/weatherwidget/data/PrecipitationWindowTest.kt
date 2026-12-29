@@ -254,4 +254,20 @@ class PrecipitationWindowTest {
         assertTrue(result.ongoing)
         assertEquals("2026-12-17T13:00:00+01:00", result.endsAt)
     }
+
+    @Test
+    fun `probability of the rain is separate from that of the window`() {
+        val later = window(
+            startHour = 12,
+            precipitation = mapOf(3 to 0.4, 4 to 0.4, 5 to 0.0, 7 to 1.0),
+            probability = mapOf(0 to 80.0, 3 to 20.0, 4 to 30.0, 5 to 60.0, 7 to 90.0),
+        )
+        assertEquals(90, later.probMax)
+        assertEquals(30, later.runProbMax)
+        val dry = window(startHour = 12, precipitation = mapOf(0 to 0.0), probability = mapOf(0 to 80.0))
+        assertEquals(80, dry.probMax)
+        assertNull(dry.runProbMax)
+        val unknown = window(startHour = 12, precipitation = mapOf(3 to 0.4), probability = mapOf(0 to 80.0))
+        assertNull(unknown.runProbMax)
+    }
 }

@@ -10,7 +10,10 @@ import java.util.Locale
 
 /** What the cached precipitation window says at render time, in the time zone of the widget's clock. */
 sealed interface PrecipitationState {
-    /** Highest probability of the 12-hour window in percent, or null when the source gave none. */
+    /**
+     * In percent, or null when the source gave none: next to a time the highest
+     * probability of that rain, otherwise that of the 12-hour window.
+     */
     val chance: Int?
 
     /** Neither a probability nor a time is known. */
@@ -37,9 +40,9 @@ sealed interface PrecipitationState {
             val dry = window.probMax?.let(::Dry) ?: Unknown
             return when {
                 end != null && nowMillis >= end.toInstant().toEpochMilli() -> dry
-                window.ongoing -> Now(window.probMax, end)
-                start != null && nowMillis < start.toInstant().toEpochMilli() -> Later(window.probMax, start)
-                start != null || end != null -> Now(window.probMax, end)
+                window.ongoing -> Now(window.runProbMax, end)
+                start != null && nowMillis < start.toInstant().toEpochMilli() -> Later(window.runProbMax, start)
+                start != null || end != null -> Now(window.runProbMax, end)
                 else -> dry
             }
         }
