@@ -91,6 +91,13 @@ if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then
     exit 1
 fi
 
+# The committed launcher widget previews match the renderer references
+# (verified by ExampleWeatherImagesTest) and stay below the size budget.
+if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/build_widget_previews.py" --check; then
+    echo "FAIL"
+    exit 1
+fi
+
 # Self-tests for the full-resolution Maestro golden comparison (mutations and
 # every pair of committed golden states), standard library only.
 if ! python3 "$ROOT_DIR/scripts/test_visual_checks.py"; then
