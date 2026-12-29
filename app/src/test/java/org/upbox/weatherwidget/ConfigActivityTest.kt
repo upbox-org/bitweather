@@ -70,6 +70,14 @@ import java.util.concurrent.TimeUnit
 class ConfigActivityTest {
 
     private val context = RuntimeEnvironment.getApplication()
+    private val placeWorkName = RefreshScheduler.PLACE_WORK_NAME
+
+    private fun activeWork(name: String): List<androidx.work.WorkInfo> =
+        WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get()
+            .filter {
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                    it.state == androidx.work.WorkInfo.State.RUNNING
+            }
 
     @Before
     fun setUp() {
@@ -732,6 +740,7 @@ class ConfigActivityTest {
         val finished = CountDownLatch(1)
         val requestedPlaces = mutableListOf<Place?>()
         lateinit var result: WeatherSnapshot
+        var resultProvider: ((Place?) -> WeatherSnapshot)? = null
         var error: Exception? = null
 
         override fun fetch(place: Place?): WeatherSnapshot {
@@ -740,7 +749,7 @@ class ConfigActivityTest {
             try {
                 release.await()
                 error?.let { throw it }
-                return result
+                return resultProvider?.invoke(place) ?: result
             } finally {
                 finished.countDown()
             }
@@ -828,7 +837,7 @@ class ConfigActivityTest {
                 .getWorkInfosForUniqueWork(RefreshScheduler.PERIODIC_WORK_NAME).get().isNotEmpty(),
         )
         val immediate = WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+            .getWorkInfosForUniqueWork(placeWorkName).get()
             .filter {
                 it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                     it.state == androidx.work.WorkInfo.State.RUNNING
@@ -1092,7 +1101,7 @@ class ConfigActivityTest {
             activity.findViewById<View>(R.id.config_weather_error).visibility,
         )
         val failed = WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+            .getWorkInfosForUniqueWork(placeWorkName).get()
             .filter {
                 it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                     it.state == androidx.work.WorkInfo.State.RUNNING
@@ -1128,7 +1137,7 @@ class ConfigActivityTest {
         val deadlineSuccess = System.currentTimeMillis() + 5_000L
         while (System.currentTimeMillis() < deadlineSuccess) {
             val active = WorkManager.getInstance(context)
-                .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+                .getWorkInfosForUniqueWork(placeWorkName).get()
                 .filter {
                     it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                         it.state == androidx.work.WorkInfo.State.RUNNING
@@ -1137,7 +1146,7 @@ class ConfigActivityTest {
             Thread.sleep(10)
         }
         val immediate = WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+            .getWorkInfosForUniqueWork(placeWorkName).get()
             .filter {
                 it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                     it.state == androidx.work.WorkInfo.State.RUNNING
@@ -1278,7 +1287,7 @@ class ConfigActivityTest {
             }
             assertTrue("$mode foreground refresh did not start", blockingSource.started.await(5, TimeUnit.SECONDS))
             val active = WorkManager.getInstance(context)
-                .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+                .getWorkInfosForUniqueWork(placeWorkName).get()
                 .filter {
                     it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                         it.state == androidx.work.WorkInfo.State.RUNNING
@@ -1322,7 +1331,7 @@ class ConfigActivityTest {
         while (System.currentTimeMillis() < deadline) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             val active = WorkManager.getInstance(context)
-                .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+                .getWorkInfosForUniqueWork(placeWorkName).get()
                 .filter {
                     it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                         it.state == androidx.work.WorkInfo.State.RUNNING
@@ -1333,7 +1342,7 @@ class ConfigActivityTest {
         assertTrue(
             "success after destroy must cancel the delayed retry",
             WorkManager.getInstance(context)
-                .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+                .getWorkInfosForUniqueWork(placeWorkName).get()
                 .none {
                     it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                         it.state == androidx.work.WorkInfo.State.RUNNING
@@ -1365,7 +1374,7 @@ class ConfigActivityTest {
         while (System.currentTimeMillis() < failureDeadline) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             activeFailure = WorkManager.getInstance(context)
-                .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+                .getWorkInfosForUniqueWork(placeWorkName).get()
                 .filter {
                     it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                         it.state == androidx.work.WorkInfo.State.RUNNING
@@ -1379,6 +1388,177 @@ class ConfigActivityTest {
             androidx.work.NetworkType.CONNECTED,
             activeFailure.single().constraints.requiredNetworkType,
         )
+    }
+
+    @Test
+    fun `a source change after place change keeps place retry and adds normal refresh`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.AUTO
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        RefreshScheduler.enqueueAfterPlaceChange(context, 60_000L)
+        activity.findViewById<RadioButton>(R.id.mode_open_meteo).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val place = activeWork(placeWorkName)
+        val normal = activeWork(RefreshScheduler.IMMEDIATE_WORK_NAME)
+        assertEquals("place retry must stay waiting: $place", 1, place.size)
+        assertEquals(60_000L, place.single().initialDelayMillis)
+        assertEquals(
+            androidx.work.NetworkType.CONNECTED,
+            place.single().constraints.requiredNetworkType,
+        )
+        assertEquals("source change must add normal refresh: $normal", 1, normal.size)
+        assertTrue(
+            normal.single().initialDelayMillis == 0L
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `b place refresh success does not cancel waiting normal refresh`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val source = BlockingSource(WeatherSource.OPEN_METEO)
+        source.result = snapshot(WeatherSource.OPEN_METEO, Place("München", 48.1372, 11.5756))
+        activity.repository = WeatherRepository(
+            source,
+            source,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        activity.findViewById<EditText>(R.id.manual_name).setText("München")
+        activity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        activity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        activity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        assertTrue(source.started.await(5, TimeUnit.SECONDS))
+        RefreshScheduler.enqueueImmediate(context, settings.mode)
+        assertEquals(1, activeWork(RefreshScheduler.IMMEDIATE_WORK_NAME).size)
+        source.release.countDown()
+        assertTrue(source.finished.await(5, TimeUnit.SECONDS))
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            activity.findViewById<Button>(R.id.refresh_now_button).isEnabled.not()
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        val cancelDeadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < cancelDeadline && activeWork(placeWorkName).isNotEmpty()) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertTrue("place retry should be cancelled after success", activeWork(placeWorkName).isEmpty())
+        assertEquals(
+            "success must keep a waiting normal refresh",
+            1,
+            activeWork(RefreshScheduler.IMMEDIATE_WORK_NAME).size,
+        )
+        source.release.countDown()
+        controller.pause().stop().destroy()
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+    }
+
+    @Test
+    fun `c place change still removes waiting normal refresh`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val source = BlockingSource(WeatherSource.OPEN_METEO)
+        source.result = snapshot(WeatherSource.OPEN_METEO, Place("München", 48.1372, 11.5756))
+        activity.repository = WeatherRepository(
+            source,
+            source,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        RefreshScheduler.enqueueImmediate(context, settings.mode)
+        assertEquals(1, activeWork(RefreshScheduler.IMMEDIATE_WORK_NAME).size)
+        activity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        activity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        activity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        assertTrue(source.started.await(5, TimeUnit.SECONDS))
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline && activeWork(RefreshScheduler.IMMEDIATE_WORK_NAME).isNotEmpty()) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertTrue("place change must cancel waiting normal refresh", activeWork(RefreshScheduler.IMMEDIATE_WORK_NAME).isEmpty())
+        val place = activeWork(placeWorkName)
+        assertEquals(1, place.size)
+        assertEquals(60_000L, place.single().initialDelayMillis)
+        source.release.countDown()
+        controller.pause().stop().destroy()
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+    }
+
+    @Test
+    fun `d older place refresh success keeps retry of newer place`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val controller1 = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity1 = controller1.get()
+        val source1 = BlockingSource(WeatherSource.OPEN_METEO)
+        source1.resultProvider = { place ->
+            snapshot(WeatherSource.OPEN_METEO, place ?: Place("Berlin", 52.52, 13.41))
+        }
+        activity1.repository = WeatherRepository(
+            source1,
+            source1,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        activity1.findViewById<EditText>(R.id.manual_name).setText("München")
+        activity1.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        activity1.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        activity1.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        assertTrue(source1.started.await(5, TimeUnit.SECONDS))
+
+        val controller2 = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity2 = controller2.get()
+        val source2 = BlockingSource(WeatherSource.OPEN_METEO)
+        source2.result = snapshot(WeatherSource.OPEN_METEO, Place("Hamburg", 53.55, 9.99))
+        activity2.repository = WeatherRepository(
+            source2,
+            source2,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        activity2.findViewById<EditText>(R.id.manual_name).setText("Hamburg")
+        activity2.findViewById<EditText>(R.id.manual_lat).setText("53.55")
+        activity2.findViewById<EditText>(R.id.manual_lon).setText("9.99")
+        activity2.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        assertTrue(source2.started.await(5, TimeUnit.SECONDS))
+        assertEquals(1, activeWork(placeWorkName).size)
+
+        source1.release.countDown()
+        assertTrue(source1.finished.await(5, TimeUnit.SECONDS))
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            activity1.findViewById<Button>(R.id.refresh_now_button).isEnabled.not()
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        val cancelDeadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < cancelDeadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            if (activeWork(placeWorkName).isNotEmpty()) break
+            Thread.sleep(10)
+        }
+        val waiting = activeWork(placeWorkName)
+        assertEquals("older success must leave newer retry waiting: $waiting", 1, waiting.size)
+        assertEquals(60_000L, waiting.single().initialDelayMillis)
+        source2.release.countDown()
+        controller1.pause().stop().destroy()
+        controller2.pause().stop().destroy()
+        WorkManager.getInstance(context).cancelAllWork().result.get()
     }
 
 }
