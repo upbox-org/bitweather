@@ -77,7 +77,7 @@ object OpenMeteoParser {
         val dto = try {
             json.decodeFromString<OpenMeteoResponseDto>(jsonText)
         } catch (e: Exception) {
-            throw ParseException("Could not parse Open-Meteo JSON: ${e.message}", e)
+            throw ParseException("Could not parse the Open-Meteo answer", e)
         }
 
         // The whole answer uses this one offset, also for the days after a time change,

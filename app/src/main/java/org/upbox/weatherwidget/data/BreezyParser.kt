@@ -105,7 +105,7 @@ object BreezyParser {
         val dto = try {
             json.decodeFromString<BreezyWeatherDto>(jsonText)
         } catch (e: Exception) {
-            throw ParseException("Could not parse Breezy weather JSON: ${e.message}", e)
+            throw ParseException("Could not parse the Breezy Weather answer", e)
         }
 
         val currentDto = dto.current

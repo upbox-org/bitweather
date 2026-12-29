@@ -67,7 +67,7 @@ object GeocodingParser {
         val dto = try {
             json.decodeFromString<GeocodingResponseDto>(jsonText)
         } catch (e: Exception) {
-            throw ParseException("Could not parse Open-Meteo geocoding JSON: ${e.message}", e)
+            throw ParseException("Could not parse the Open-Meteo geocoding answer", e)
         }
         return dto.results.orEmpty().mapNotNull { result ->
             val name = result.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
