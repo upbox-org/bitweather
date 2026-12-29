@@ -29,6 +29,16 @@ appId: org.upbox.weatherwidget
 - tapOn:
     id: "org.upbox.weatherwidget:id/diagnostics_toggle"
     waitToSettleTimeoutMs: 100
+# Center a stable control of the expanded panel. This also works when the app
+# scrolls to the Diagnostics heading by itself after opening the panel.
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/open_app_settings_button"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/diagnostics_panel"
 - assertVisible:
