@@ -390,4 +390,49 @@ class ConfigActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test
+    fun `automatic mode hides Breezy absence in settings but diagnostics keep it`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.AUTO
+        settings.lastError =
+            "BREEZY: ProviderAbsentException: No Breezy Weather installation found"
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.config_weather_error).visibility)
+        assertTrue(
+            activity.findViewById<TextView>(R.id.last_error).text.toString()
+                .contains("BREEZY: ProviderAbsentException"),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `automatic mode shows Open-Meteo failure in settings when Breezy is absent`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.AUTO
+        settings.lastError =
+            "BREEZY: ProviderAbsentException: No Breezy Weather installation found | " +
+            "OPEN_METEO: HttpException: Open-Meteo returned HTTP 500"
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val error = activity.findViewById<TextView>(R.id.config_weather_error)
+        assertEquals(View.VISIBLE, error.visibility)
+        assertEquals("The weather service did not answer.", error.text.toString())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `Breezy only keeps the Breezy absence error`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.BREEZY_ONLY
+        settings.lastError =
+            "BREEZY: ProviderAbsentException: No Breezy Weather installation found"
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val error = activity.findViewById<TextView>(R.id.config_weather_error)
+        assertEquals(View.VISIBLE, error.visibility)
+        assertEquals("Breezy Weather is not installed.", error.text.toString())
+        controller.pause().stop().destroy()
+    }
+
 }
