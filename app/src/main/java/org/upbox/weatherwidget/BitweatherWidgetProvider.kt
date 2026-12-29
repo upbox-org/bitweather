@@ -2,6 +2,7 @@
 
 package org.upbox.weatherwidget
 
+import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -70,6 +71,9 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             WidgetClockTicker.ACTION_MINUTE_TICK -> WidgetClockTicker.onTick(context) { goAsync() }
+            WidgetClockTicker.ACTION_FULL_MINUTE,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+            -> WidgetClockTicker.onTick(context, exactAlarmGone = true) { goAsync() }
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED,

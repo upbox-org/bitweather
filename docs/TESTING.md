@@ -249,7 +249,8 @@ change with the full minute. It fails if a redraw comes more than 2 s after the
 minute or after switching the screen on, or if the widget is drawn while the
 screen is off. It changes no app data and restores every setting it touches.
 The `hour24` phase needs root, because only the system may announce that
-change. `saver` measures the known limit with battery saver.
+change. `saver` must pass on Android 12 and later; on Android 8 to 11 it fails
+unless the app is exempt from battery optimisation.
 
 The script also prints the load of the device and whether the system froze the
 app: on an overloaded emulator a late redraw says nothing about the app, and
