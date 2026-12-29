@@ -67,18 +67,7 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            WidgetClockTicker.ACTION_MINUTE_TICK -> {
-                if (widgetIds(context).isEmpty()) {
-                    WidgetClockTicker.cancel(context)
-                } else if (WidgetClockTicker.isInteractive(context)) {
-                    updateAllWidgets(context, scheduleTick = false)
-                    WidgetClockTicker.scheduleNextTick(context)
-                } else {
-                    // Screen off: do not redraw; keep the non-wakeup check for
-                    // screen-on catch-up.
-                    WidgetClockTicker.scheduleNextTick(context)
-                }
-            }
+            WidgetClockTicker.ACTION_MINUTE_TICK -> WidgetClockTicker.onTick(context) { goAsync() }
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED,
@@ -106,6 +95,7 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
         manager: AppWidgetManager,
         appWidgetId: Int,
         optionsOverride: Bundle? = null,
+        now: Long = System.currentTimeMillis(),
     ) {
         val app = context.applicationContext
         val options = optionsOverride ?: manager.getAppWidgetOptions(appWidgetId)
@@ -118,7 +108,6 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
         val landscape = app.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val density = app.resources.displayMetrics.density
         val pixelSize = WidgetSizing.pixelSize(sizeOptions, density, landscape)
-        val now = System.currentTimeMillis()
         val settings = SharedPrefsWeatherSettings(app)
         val snapshot = FileWeatherCache.forContext(app).read()
         val font = FontCatalog.load(app).resolve(settings.fontId)
@@ -279,6 +268,8 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private val drawLock = Any()
+
         fun widgetIds(context: Context): IntArray {
             val app = context.applicationContext
             val manager = AppWidgetManager.getInstance(app) ?: return IntArray(0)
@@ -294,8 +285,14 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val manager = AppWidgetManager.getInstance(app) ?: return
             val provider = BitweatherWidgetProvider()
-            ids.forEach { id ->
-                provider.updateWidget(app, manager, id)
+            // The refresh worker draws on its own thread. Without the lock it could
+            // put an old minute over the one the clock has just drawn.
+            synchronized(drawLock) {
+                val now = WidgetClockTicker.wallClock()
+                ids.forEach { id ->
+                    provider.updateWidget(app, manager, id, now = now)
+                }
+                WidgetClockTicker.onDrawn(Math.floorDiv(now, WidgetClockTicker.MINUTE_MILLIS))
             }
             if (scheduleTick) WidgetClockTicker.scheduleNextTick(app)
         }
