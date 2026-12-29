@@ -72,7 +72,9 @@ METRIC_SIZE = 8
 MAX_COLOURS = 32
 MAX_FILE_BYTES = 4096  # "under 4 KB" means strictly less than 4096 bytes
 MAX_TEXT_BYTES = 65536  # inclusive
+MAX_JSON_DEPTH = 16
 MAX_TEXT_CHARS = 60
+UTF8_BOM = b"\xef\xbb\xbf"
 ALLOWED_OPTIONAL_ROOT_FILES = frozenset(
     {"README", "README.md", "README.txt", "LICENSE", "LICENSE.txt"}
 )
@@ -82,6 +84,31 @@ FORBIDDEN_TEXT_CATEGORIES = frozenset({"Cc", "Zl", "Zp", "Cs"})
 
 def contains_forbidden_text_character(value: str) -> bool:
     return any(unicodedata.category(ch) in FORBIDDEN_TEXT_CATEGORIES for ch in value)
+
+
+def json_exceeds_max_depth(text: str) -> bool:
+    depth = 0
+    in_string = False
+    escaped = False
+    for ch in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch in "[{":
+            depth += 1
+            if depth > MAX_JSON_DEPTH:
+                return True
+        elif ch in "]}":
+            if depth > 0:
+                depth -= 1
+    return False
 
 
 def check_text_field(
@@ -212,9 +239,31 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
             "version, name, author and license.",
         )
         return
+    raw_bytes = data[len(UTF8_BOM):] if data.startswith(UTF8_BOM) else data
     try:
-        parsed = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as error:
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            f"pack.json is not valid UTF-8 JSON ({error}).",
+            "write pack.json as a UTF-8 JSON object with the keys format, "
+            "version, name, author and license.",
+        )
+        return
+    if json_exceeds_max_depth(text):
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            f"pack.json is nested too deeply (more than {MAX_JSON_DEPTH} levels).",
+            "keep pack.json flat with only the keys format, version, name, author and license.",
+        )
+        return
+    try:
+        parsed = json.loads(text)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
         reporter.check(
             False,
             "pack.json",

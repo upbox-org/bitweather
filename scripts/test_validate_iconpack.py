@@ -77,8 +77,12 @@ def run_case(
 
 def main() -> int:
     if PYTHON is None:
-        print("SKIP icon pack validator tests: Pillow is not available")
-        return 0
+        print(
+            "Pillow is required to validate icon packs; install it for your Python with "
+            "`pip install --no-input pillow` or set BITWEATHER_PYTHON.",
+            file=sys.stderr,
+        )
+        return 1
     for field in ("name", "author", "license"):
         run_case(
             f"{field}_60_chars",
@@ -149,6 +153,47 @@ def main() -> int:
         0,
         "PASS",
         lambda folder: big_text(folder, "README", 65536),
+    )
+
+    def nested_json(depth: int) -> bytes:
+        nest = "[" * depth + "0" + "]" * depth
+        payload = (
+            '{"format":"bitweather-iconpack","version":1,"name":"N",'
+            '"author":"A","license":"MIT","extra":' + nest + "}"
+        )
+        return payload.encode("utf-8")
+
+    run_case(
+        "json_depth_200000",
+        1,
+        "pack.json is larger than the limit of 65536 bytes (64 KB).",
+        lambda folder: (folder / "pack.json").write_bytes(b"[" * 200000),
+    )
+    run_case(
+        "json_depth_1000",
+        1,
+        "pack.json is nested too deeply (more than 16 levels).",
+        lambda folder: (folder / "pack.json").write_bytes(b"[" * 1000),
+    )
+    run_case(
+        "json_depth_16_levels",
+        0,
+        "PASS",
+        lambda folder: (folder / "pack.json").write_bytes(nested_json(15)),
+    )
+    run_case(
+        "json_depth_17_levels",
+        1,
+        "pack.json is nested too deeply (more than 16 levels).",
+        lambda folder: (folder / "pack.json").write_bytes(nested_json(16)),
+    )
+    run_case(
+        "json_bom",
+        0,
+        "PASS",
+        lambda folder: (folder / "pack.json").write_bytes(
+            b"\xef\xbb\xbf" + (folder / "pack.json").read_bytes()
+        ),
     )
     print("PASS all icon pack validator tests")
     return 0

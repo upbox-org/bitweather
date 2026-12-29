@@ -22,6 +22,7 @@ object IconPackFormat {
     const val MAX_PNG_BYTES = 4096 // must be strictly less than 4096
     const val MAX_FILE_BYTES = MAX_PNG_BYTES
     const val MAX_TEXT_BYTES = 65_536
+    const val MAX_JSON_DEPTH = 16
     const val MAX_TEXT_CHARS = 60
 
     val METRIC_NAMES: List<String> = listOf(
@@ -302,6 +303,33 @@ object IconPackValidator {
         Character.SURROGATE.toInt(),
     )
 
+    private fun jsonExceedsMaxDepth(text: String): Boolean {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (ch in text) {
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inString = false
+                }
+                continue
+            }
+            when (ch) {
+                '"' -> inString = true
+                '{', '[' -> {
+                    depth++
+                    if (depth > IconPackFormat.MAX_JSON_DEPTH) return true
+                }
+                '}', ']' -> if (depth > 0) depth--
+            }
+        }
+        return false
+    }
+
     private fun containsForbiddenTextCharacter(value: String): Boolean {
         var index = 0
         while (index < value.length) {
@@ -433,7 +461,25 @@ object IconPackValidator {
             issues += oversizedTextIssue(path)
             return null to issues
         }
-        val text = bytes.toString(Charsets.UTF_8)
+        val offset = if (bytes.size >= 3 &&
+            bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() &&
+            bytes[2] == 0xBF.toByte()
+        ) {
+            3
+        } else {
+            0
+        }
+        val text = String(bytes, offset, bytes.size - offset, Charsets.UTF_8)
+        if (jsonExceedsMaxDepth(text)) {
+            fail(
+                "pack.json is nested too deeply (more than " +
+                    "${IconPackFormat.MAX_JSON_DEPTH} levels).",
+                "keep pack.json flat with only the keys format, version, name, author " +
+                    "and license.",
+            )
+            return null to issues
+        }
         val element = try {
             json.parseToJsonElement(text)
         } catch (e: Exception) {
