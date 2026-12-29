@@ -659,7 +659,7 @@ class MainActivityTest {
         )
     }
 
-    private fun installConnectedBreezy() {
+    private fun installBreezyPackage() {
         val info = android.content.pm.PackageInfo().apply {
             packageName = "org.breezyweather"
             applicationInfo = android.content.pm.ApplicationInfo().apply {
@@ -669,6 +669,10 @@ class MainActivityTest {
         }
         (Shadows.shadowOf(context.packageManager) as
             org.robolectric.shadows.ShadowPackageManager).installPackage(info)
+    }
+
+    private fun installConnectedBreezy() {
+        installBreezyPackage()
         Shadows.shadowOf(context as android.app.Application)
             .grantPermissions("org.breezyweather.READ_PROVIDER")
     }
@@ -774,6 +778,93 @@ class MainActivityTest {
         assertEquals(
             "Hamburg, updated at 21:02, from Open-Meteo",
             activity.findViewById<TextView>(R.id.main_weather_status).text.toString(),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    private fun assertBreezyOnlyHasNoHint(
+        withOldSnapshot: Boolean,
+        lastError: String,
+        expectedError: String,
+    ) {
+        SharedPrefsWeatherSettings(context).mode = SourceMode.BREEZY_ONLY
+        SharedPrefsWeatherSettings(context).lastError = lastError
+        if (withOldSnapshot) {
+            FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(
+            View.GONE,
+            activity.findViewById<View>(R.id.main_place_hint_container).visibility,
+        )
+        val error = activity.findViewById<TextView>(R.id.main_weather_error)
+        assertEquals(View.VISIBLE, error.visibility)
+        assertEquals(expectedError, error.text.toString())
+        assertEquals(
+            if (withOldSnapshot) {
+                "Berlin, updated at 21:02, from Open-Meteo"
+            } else {
+                "No weather yet"
+            },
+            activity.findViewById<TextView>(R.id.main_weather_status).text.toString(),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `Breezy only without Breezy shows no hint without a snapshot`() {
+        assertBreezyOnlyHasNoHint(
+            withOldSnapshot = false,
+            lastError = "BREEZY: ProviderAbsentException: No Breezy Weather installation found",
+            expectedError = "Breezy Weather is not installed.",
+        )
+    }
+
+    @Test
+    fun `Breezy only without Breezy shows no hint with an old snapshot`() {
+        assertBreezyOnlyHasNoHint(
+            withOldSnapshot = true,
+            lastError = "BREEZY: ProviderAbsentException: No Breezy Weather installation found",
+            expectedError = "Breezy Weather is not installed.",
+        )
+    }
+
+    @Test
+    fun `Breezy only without access shows no hint without a snapshot`() {
+        installBreezyPackage()
+        assertBreezyOnlyHasNoHint(
+            withOldSnapshot = false,
+            lastError = "BREEZY: PermissionMissingException: Breezy permission " +
+                "org.breezyweather.READ_PROVIDER is not granted",
+            expectedError = "Access to Breezy Weather is not allowed.",
+        )
+    }
+
+    @Test
+    fun `Breezy only without access shows no hint with an old snapshot`() {
+        installBreezyPackage()
+        assertBreezyOnlyHasNoHint(
+            withOldSnapshot = true,
+            lastError = "BREEZY: PermissionMissingException: Breezy permission " +
+                "org.breezyweather.READ_PROVIDER is not granted",
+            expectedError = "Access to Breezy Weather is not allowed.",
+        )
+    }
+
+    @Test
+    fun `Open-Meteo only shows the old-snapshot hint like automatic mode`() {
+        SharedPrefsWeatherSettings(context).mode = SourceMode.OPEN_METEO_ONLY
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(
+            View.VISIBLE,
+            activity.findViewById<View>(R.id.main_place_hint_container).visibility,
+        )
+        assertEquals(
+            "This is the weather for Berlin. Choose your place.",
+            activity.findViewById<TextView>(R.id.main_place_hint).text.toString(),
         )
         controller.pause().stop().destroy()
     }
