@@ -100,6 +100,8 @@
     <string name="config_icon_pack_builtin_dark">Dark, one colour</string>
     <string name="config_icon_pack_installed_details">Installed pack: %1$s, %2$s, %3$s</string>
     <string name="config_icon_pack_unknown">The icon pack could not be read.</string>
+    <string name="config_icon_pack_installed_broken">The installed icon pack breaks a rule. The widget shows the built-in icons.</string>
+    <string name="config_icon_pack_installed_broken_no_widget">The installed icon pack breaks a rule.</string>
     <string name="config_icon_pack_checking">Checking icon pack…</string>
     <string name="config_icon_pack_installed">Icon pack installed: %1$s</string>
     <string name="config_icon_pack_failed">The icon pack was not installed. The previous pack is still in use.</string>
