@@ -1284,6 +1284,22 @@ libraries (and OkHttp's MPL-2.0 Public Suffix notice), and the APK ships
 `THIRD-PARTY-NOTICES.txt` alongside the three OFL font texts and the existing
 OkHttp notice; built-in icon packs and docs images are GPL-3.0-or-later.
 
+## 2026-12-29 - Widget-list preview and shared example weather
+
+Android 12 to 14 prefer a scalable `previewLayout` (it takes precedence over
+`previewImage`), Android 15 and later can receive a generated preview through
+`AppWidgetManager.setWidgetPreview`, and both fall back to `previewImage`; we
+keep `android:previewImage` alone because the widget is one bitmap without
+theme-dependent views and a layout would not show the real picture. Launchers
+size widget previews to the widget's default size (`targetCellWidth` and
+`targetCellHeight`, or `minWidth` and `minHeight` on older versions), so the
+static preview is 960x450 px in `drawable-xxhdpi` (320x150 dp), close to a real
+4x2 widget (the test reference is 864x420 px at density 2.75, 314x153 dp). The
+English default and German `drawable-de-xxhdpi` picture are drawn by the real
+renderer from the shared example weather (Mon 2026-12-21 21:02 in Berlin,
+cloudy, 60% rain from 23:00), which also drives the regenerated README
+pictures.
+
 ## 2026-12-29 - Letter height instead of equal steps
 
 **Problem.** All fonts used the same text steps (whole multiples of their

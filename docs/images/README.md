@@ -13,21 +13,21 @@ files do not match the generator.
 
 ## Sources
 
-- `hero.png`: `screenshots/roborazzi/widget_press-start-2p_5x2_en_standard.png`
-  (21:02 rain, Press Start 2P) on a drawn night sky.
+- `hero.png`: `screenshots/example/readme_hero_5x2_en.png` (21:02 on
+  Mon 2026-12-21, Press Start 2P) on a drawn night sky.
 - `styles.png`: four tiles on night, dusk, dawn and day skies from
-  `screenshots/roborazzi/widget_jersey15_4x2_en_standard.png`,
-  `widget_micro5_4x2_en_standard.png`,
-  `widget_press-start-2p_5x2_en_style-mono-pack-dark.png` and
-  `widget_press-start-2p_5x2_en_style-dark-pack-light.png`; transparent gaps
-  separate the tiles.
+  `screenshots/example/readme_styles_jersey15_4x2_en.png`,
+  `readme_styles_micro5_4x2_en.png`, `readme_styles_mono_5x2_en.png` and
+  `readme_styles_dark_light_5x2_en.png`; transparent gaps separate the tiles.
 - `settings.png`: crop of
   `screenshots/maestro/settings_en_de/settings_en_de_settings_en.png`.
 
-The plain background colour of each widget reference is removed by exact
-equality, so the drawn sky shows through. The widgets are pasted at 1:1 pixel
-size without scaling or smoothing. The labels use the bundled Press Start 2P
-font (SIL Open Font License 1.1).
+The `screenshots/example/` references come from the shared `ExampleWeather`
+fixture in `ExampleWeatherImagesTest`, rendered by the real widget renderer
+with a transparent background; the same fixture drives the launcher previews
+in `app/src/main/res/drawable-xxhdpi/` and `drawable-de-xxhdpi/`. The widgets
+are pasted at 1:1 pixel size without scaling or smoothing. The labels use the
+bundled Press Start 2P font (SIL Open Font License 1.1).
 
 ## Licence
 
