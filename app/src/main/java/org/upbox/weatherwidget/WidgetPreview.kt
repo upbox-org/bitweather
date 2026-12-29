@@ -183,6 +183,8 @@ class WidgetPreviewView @JvmOverloads constructor(
         setWillNotDraw(false)
     }
 
+    internal fun previewBitmapForTest(): Bitmap? = previewBitmap
+
     fun setPreview(result: WidgetPreviewResult) {
         previewBitmap = result.bitmap
         aspectWidth = result.bitmap.width.coerceAtLeast(1)
@@ -244,6 +246,8 @@ class WidgetPreviewController(
         private set
     var lastUsedExample: Boolean? = null
         private set
+    internal var completedVersion: Int = 0
+        private set
     var onRendered: ((WidgetPreviewResult) -> Unit)? = null
 
     init {
@@ -288,6 +292,7 @@ class WidgetPreviewController(
                 view.setPreview(result)
                 lastDurationMs = result.durationMs
                 lastUsedExample = result.usedExample
+                completedVersion++
                 if (result.usedExample) {
                     caption.visibility = android.view.View.VISIBLE
                     caption.text = context.getString(R.string.preview_example_caption)

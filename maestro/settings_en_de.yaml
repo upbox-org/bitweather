@@ -1,7 +1,9 @@
 appId: org.upbox.weatherwidget
 ---
 - launchApp
-- assertVisible: "weather data, pixel assets and standalone widget"
+- assertVisible: "Pixel weather for your home screen"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/main_preview_image"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/pin_widget_button"
 - assertVisible:
@@ -16,11 +18,16 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/open_config_button"
     waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
-    visible: "Source mode"
+    visible:
+      id: "org.upbox.weatherwidget:id/config_section_weather_heading"
     timeout: 120000
-- assertVisible: "Place, data source, display and last snapshot\\. Refresh runs every 30 min in the background\\."
-- assertVisible: "Current place \\(used when no Breezy place is known\\)"
-- assertVisible: "Berlin — State of Berlin, Germany"
+- assertVisible: "Settings"
+- assertVisible: "Weather"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/config_preview_image"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/current_place"
+    text: "Berlin"
 - extendedWaitUntil:
     visible: "BOUNDS_settings_en_de_settings_en_NOT_PRESENT"
     timeout: 200
@@ -61,8 +68,10 @@ appId: org.upbox.weatherwidget
     waitToSettleTimeoutMs: 1000
 - launchApp
 - extendedWaitUntil:
-    visible: "Wetterdaten, Pixel-Assets und eigenständiges Widget"
+    visible: "Pixelwetter für deinen Startbildschirm"
     timeout: 120000
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/main_preview_image"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/pin_widget_button"
 - extendedWaitUntil:
@@ -75,9 +84,16 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/open_config_button"
     waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
-    visible: "Quellmodus"
+    visible:
+      id: "org.upbox.weatherwidget:id/config_section_weather_heading"
     timeout: 120000
-- assertVisible: "Ort, Datenquelle, Anzeige und letzter Snapshot\\. Die Aktualisierung läuft alle 30 Minuten im Hintergrund\\."
+- assertVisible: "Einstellungen"
+- assertVisible: "Wetter"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/config_preview_image"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/current_place"
+    text: "Berlin"
 - extendedWaitUntil:
     visible: "BOUNDS_settings_en_de_settings_de_NOT_PRESENT"
     timeout: 200
@@ -118,8 +134,10 @@ appId: org.upbox.weatherwidget
     waitToSettleTimeoutMs: 1000
 - launchApp
 - extendedWaitUntil:
-    visible: "weather data, pixel assets and standalone widget"
+    visible: "Pixel weather for your home screen"
     timeout: 120000
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/main_preview_image"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/open_config_button"
 - extendedWaitUntil:

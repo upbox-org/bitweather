@@ -2,18 +2,121 @@
 
 package org.upbox.weatherwidget
 
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
 import android.widget.TextView
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import java.io.File
+import java.time.OffsetDateTime
+import java.util.TimeZone
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.upbox.weatherwidget.data.Condition
+import org.upbox.weatherwidget.data.Current
+import org.upbox.weatherwidget.data.Daily
+import org.upbox.weatherwidget.data.FileWeatherCache
+import org.upbox.weatherwidget.data.IconPackStore
+import org.upbox.weatherwidget.data.Place
+import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
+import org.upbox.weatherwidget.data.SourceMode
+import org.upbox.weatherwidget.data.TemperatureUnit
+import org.upbox.weatherwidget.data.WeatherSnapshot
+import org.upbox.weatherwidget.data.WeatherSource
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
 class MainActivityTest {
+
+    private lateinit var previousTimeZone: TimeZone
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+
+    private val updatedAt: Long =
+        OffsetDateTime.parse("2026-12-21T21:02:00+01:00").toInstant().toEpochMilli()
+
+    @Before
+    fun setUp() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(context, Configuration.Builder().build())
+        }
+        context.getSharedPreferences(SharedPrefsWeatherSettings.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        File(context.filesDir, "iconpacks").deleteRecursively()
+        File(context.filesDir, "weather_cache.json").delete()
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
+        SharedPrefsWeatherSettings(context).apply {
+            mode = SourceMode.AUTO
+            manualName = "Berlin"
+            manualAdminArea = "State of Berlin"
+            manualCountry = "Germany"
+            manualLat = 52.52
+            manualLon = 13.41
+            manualPlaceChosen = false
+            temperatureUnit = TemperatureUnit.CELSIUS
+        }
+        IconPackStore(context).selectBuiltin("default")
+    }
+
+    @After
+    fun tearDown() {
+        TimeZone.setDefault(previousTimeZone)
+    }
+
+    private fun snapshot(source: WeatherSource) = WeatherSnapshot(
+        place = Place("Berlin", 52.52, 13.41, "State of Berlin", "Germany"),
+        current = Current(tempC = 8.0, condition = Condition.CLOUDY, isDay = false),
+        daily = listOf(Daily("2026-12-21", 9.0, 2.0, Condition.RAIN)),
+        updatedAt = updatedAt,
+        source = source,
+    )
+
+    private fun setPinSupported(supported: Boolean) {
+        Shadows.shadowOf(AppWidgetManager.getInstance(context))
+            .setRequestPinAppWidgetSupported(supported)
+    }
+
+    private fun layoutMain(activity: MainActivity) {
+        val width = context.resources.displayMetrics.widthPixels
+        val height = context.resources.displayMetrics.heightPixels
+        val content = activity.findViewById<ViewGroup>(android.R.id.content)
+        content.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+        )
+        content.layout(0, 0, width, height)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val deadline = System.currentTimeMillis() + 10_000L
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            if (activity.previewController.completedVersion >= 1) return
+            Thread.sleep(10)
+        }
+        error("main preview did not render")
+    }
 
     @Test
     fun `main screen builds its status from BuildConfig version without the feature list`() {
@@ -36,6 +139,177 @@ class MainActivityTest {
         assertEquals("Version ${BuildConfig.VERSION_NAME}", status)
         assertFalse(status.contains("Zeilen"))
         assertFalse(status.contains("0.8.0"))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `main screen shows title subtitle preview and example when there is no weather`() {
+        setPinSupported(true)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        layoutMain(activity)
+        assertEquals("bitweather", activity.findViewById<TextView>(R.id.main_title).text.toString())
+        assertEquals(
+            "Pixel weather for your home screen",
+            activity.findViewById<TextView>(R.id.main_subtitle).text.toString(),
+        )
+        assertEquals("No weather yet", activity.findViewById<TextView>(R.id.main_weather_status).text.toString())
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.main_weather_error).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.main_refresh_button).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.main_place_hint_container).visibility)
+        val preview = activity.findViewById<WidgetPreviewView>(R.id.main_preview_image)
+        assertNotNull(preview.contentDescription)
+        assertTrue(preview.contentDescription.toString().startsWith("Weather widget."))
+        assertEquals(
+            "Example weather",
+            activity.findViewById<TextView>(R.id.main_preview_caption).text.toString(),
+        )
+        assertEquals(View.VISIBLE, activity.findViewById<TextView>(R.id.main_preview_caption).visibility)
+        assertFalse(preview.isClickable)
+        assertFalse(preview.hasOnClickListeners())
+        assertFalse(preview.performClick())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `pin button hides and instruction appears when the launcher cannot pin`() {
+        setPinSupported(false)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.pin_widget_button).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.main_pin_unsupported).visibility)
+        assertEquals(
+            "Touch and hold your home screen, then choose Widgets.",
+            activity.findViewById<TextView>(R.id.main_pin_unsupported).text.toString(),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `pin button is the primary action when the launcher supports pinning`() {
+        setPinSupported(true)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pin_widget_button).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.main_pin_unsupported).visibility)
+        assertEquals(
+            "Add widget",
+            activity.findViewById<Button>(R.id.pin_widget_button).text.toString(),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `cached Open-Meteo weather shows status line and place hint that opens place search`() {
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(
+            "Berlin, updated at 21:02, from Open-Meteo",
+            activity.findViewById<TextView>(R.id.main_weather_status).text.toString(),
+        )
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.main_refresh_button).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.main_place_hint_container).visibility)
+        assertEquals(
+            "This is the weather for Berlin. Choose your place.",
+            activity.findViewById<TextView>(R.id.main_place_hint).text.toString(),
+        )
+        activity.findViewById<Button>(R.id.main_choose_place_button).performClick()
+        val intent = Shadows.shadowOf(activity).nextStartedActivity
+        assertEquals(ConfigActivity::class.java.name, intent.component?.className)
+        assertTrue(intent.getBooleanExtra(ConfigActivity.EXTRA_FOCUS_PLACE_SEARCH, false))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `place hint stays hidden for Breezy, a chosen place, or a legacy other place`() {
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.BREEZY))
+        var controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertEquals(
+            View.GONE,
+            controller.get().findViewById<View>(R.id.main_place_hint_container).visibility,
+        )
+        controller.pause().stop().destroy()
+
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        SharedPrefsWeatherSettings(context).manualPlaceChosen = true
+        controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertEquals(
+            View.GONE,
+            controller.get().findViewById<View>(R.id.main_place_hint_container).visibility,
+        )
+        controller.pause().stop().destroy()
+
+        context.getSharedPreferences(SharedPrefsWeatherSettings.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        SharedPrefsWeatherSettings(context).apply {
+            manualName = "München"
+            manualLat = 48.1372
+            manualLon = 11.5756
+        }
+        controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertEquals(
+            View.GONE,
+            controller.get().findViewById<View>(R.id.main_place_hint_container).visibility,
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `German main screen localizes status and place hint`() {
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(
+            "Pixelwetter für deinen Startbildschirm",
+            activity.findViewById<TextView>(R.id.main_subtitle).text.toString(),
+        )
+        assertEquals(
+            "Berlin, aktualisiert um 21:02, von Open-Meteo",
+            activity.findViewById<TextView>(R.id.main_weather_status).text.toString(),
+        )
+        assertEquals(
+            "Das ist das Wetter für Berlin. Wähle deinen Ort.",
+            activity.findViewById<TextView>(R.id.main_place_hint).text.toString(),
+        )
+        assertEquals(
+            "Ort wählen",
+            activity.findViewById<Button>(R.id.main_choose_place_button).text.toString(),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `failed refresh shows one short plain sentence next to the status`() {
+        SharedPrefsWeatherSettings(context).lastError =
+            "OPEN_METEO: Open-Meteo network error: Unable to resolve host"
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals("No weather yet", activity.findViewById<TextView>(R.id.main_weather_status).text.toString())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.main_weather_error).visibility)
+        assertEquals(
+            "No internet connection.",
+            activity.findViewById<TextView>(R.id.main_weather_error).text.toString(),
+        )
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.main_refresh_button).visibility)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `repository and licences buttons open the expected destinations`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.findViewById<Button>(R.id.main_source_code_button).performClick()
+        val browserIntent = Shadows.shadowOf(activity).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, browserIntent.action)
+        assertEquals(
+            Uri.parse("https://github.com/upbox-org/bitweather"),
+            browserIntent.data,
+        )
+        activity.findViewById<Button>(R.id.main_licences_button).performClick()
+        val licencesIntent = Shadows.shadowOf(activity).nextStartedActivity
+        assertEquals(LicencesActivity::class.java.name, licencesIntent.component?.className)
         controller.pause().stop().destroy()
     }
 }

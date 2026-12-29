@@ -46,11 +46,11 @@ object WeatherStatus {
             "breezyincompatible" in lower ||
                 "not compatible" in lower ||
                 "version" in lower && "breezy" in lower -> FailureReason.BREEZY_VERSION
+            "breezy" in lower -> FailureReason.BREEZY_OTHER
             "http " in lower -> FailureReason.SOURCE_UNREACHABLE
             "parse" in lower ||
                 "invalid" in lower ||
                 "empty" in lower -> FailureReason.INVALID_DATA
-            "breezy" in lower -> FailureReason.BREEZY_OTHER
             else -> FailureReason.OTHER
         }
     }

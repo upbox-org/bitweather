@@ -155,7 +155,7 @@ class WidgetAccessibilityTest {
             assertTrue(descriptions.getValue(R.id.tap_date_d).contains("Date Thu, Dec 17"))
             assertTrue(descriptions.getValue(R.id.tap_date_d).contains("Open calendar"))
             assertEquals(
-                "Berlin, 4 degrees, rain. Open bitweather settings",
+                "Berlin, 4 degrees, rain. Open weather settings",
                 descriptions.getValue(R.id.tap_weather_place_d),
             )
             assertTrue(descriptions.getValue(R.id.tap_weather_top_d).contains("Berlin, 4 degrees, rain"))
@@ -184,7 +184,7 @@ class WidgetAccessibilityTest {
             assertTrue(descriptions.getValue(R.id.tap_date_d).contains("Datum"))
             assertTrue(descriptions.getValue(R.id.tap_date_d).contains("Kalender öffnen"))
             assertEquals(
-                "Berlin, 4 Grad, Regen. bitweather-Einstellungen öffnen",
+                "Berlin, 4 Grad, Regen. Wetter-Einstellungen öffnen",
                 descriptions.getValue(R.id.tap_weather_place_d),
             )
             assertTrue(descriptions.getValue(R.id.tap_weather_top_d).contains("Berlin, 4 Grad, Regen"))

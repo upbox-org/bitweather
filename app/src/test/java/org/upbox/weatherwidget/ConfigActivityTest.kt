@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
+import android.view.View
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import org.junit.Assert.assertEquals
@@ -49,6 +50,8 @@ class ConfigActivityTest {
         if (!WorkManager.isInitialized()) {
             WorkManager.initialize(context, Configuration.Builder().build())
         }
+        context.getSharedPreferences(SharedPrefsWeatherSettings.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
         context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
             .edit().clear().commit()
         File(context.filesDir, "iconpacks").deleteRecursively()
@@ -86,19 +89,25 @@ class ConfigActivityTest {
         assertEquals("Press Start 2P", fontOption.text.toString())
         assertTrue(fontOption.isChecked)
         assertEquals("press-start-2p", fontOption.tag)
+        assertNotNull("font sample missing", fontOption.compoundDrawablesRelative[2])
         assertNotNull(activity.findViewById<TextView>(R.id.icon_pack_status))
+        assertEquals(View.GONE, activity.findViewById<TextView>(R.id.icon_pack_status).visibility)
         assertNotNull(activity.findViewById<TextView>(R.id.icon_pack_errors))
+        assertEquals(View.GONE, activity.findViewById<TextView>(R.id.icon_pack_errors).visibility)
         assertNotNull(activity.findViewById<Button>(R.id.choose_icon_pack_button))
         val iconPackGroup = activity.findViewById<RadioGroup>(R.id.icon_pack_group)
-        assertEquals(4, iconPackGroup.childCount)
-        val installedOption = iconPackGroup.getChildAt(3) as RadioButton
-        assertEquals("Installed icon pack: none", installedOption.text.toString())
-        assertFalse(installedOption.isEnabled)
+        assertEquals(3, iconPackGroup.childCount)
         val monoOption = iconPackGroup.getChildAt(1) as RadioButton
-        assertEquals("bitweather mono (built-in)", monoOption.text.toString())
-        val iconPackStatus = activity.findViewById<TextView>(R.id.icon_pack_status).text.toString()
-        assertTrue(iconPackStatus.contains("bitweather default"))
-        assertTrue(iconPackStatus.contains("built-in pack"))
+        assertEquals("Light, one colour", monoOption.text.toString())
+        assertNotNull("icon pack sample missing", monoOption.compoundDrawablesRelative[2])
+        assertEquals("Colour", (iconPackGroup.getChildAt(0) as RadioButton).text.toString())
+        assertEquals("Dark, one colour", (iconPackGroup.getChildAt(2) as RadioButton).text.toString())
+        assertEquals("Slot 1", activity.findViewById<TextView>(R.id.widget_slot_label_1).text.toString())
+        assertEquals(
+            "Slot 5, only if there is room",
+            activity.findViewById<TextView>(R.id.widget_slot_label_5).text.toString(),
+        )
+        assertEquals("Berlin", activity.findViewById<TextView>(R.id.current_place).text.toString())
 
         assertTrue(activity.findViewById<RadioButton>(R.id.unit_fahrenheit).isChecked)
         assertEquals(SourceMode.BREEZY_ONLY, settings.mode)
@@ -179,30 +188,30 @@ class ConfigActivityTest {
 
         val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
         val activity = controller.get()
-        val status = activity.findViewById<TextView>(R.id.icon_pack_status).text.toString()
-        assertTrue(status.contains("Example Pack"))
-        assertTrue(status.contains("installed icon pack"))
+        val statusView = activity.findViewById<TextView>(R.id.icon_pack_status)
+        assertEquals(View.VISIBLE, statusView.visibility)
+        assertTrue(statusView.text.toString().contains("Installed pack: Example Pack"))
+        assertTrue(statusView.text.toString().contains("upbox-org"))
+        assertTrue(statusView.text.toString().contains("GPL-3.0-or-later"))
         val group = activity.findViewById<RadioGroup>(R.id.icon_pack_group)
         assertEquals(4, group.childCount)
         val labels = (0 until group.childCount)
             .map { (group.getChildAt(it) as RadioButton).text.toString() }
-        assertTrue(labels.any { it.contains("bitweather default") && it.contains("built-in") })
-        assertTrue(labels.any { it.contains("bitweather mono") && it.contains("built-in") })
-        assertTrue(labels.any { it.contains("bitweather dark mono") && it.contains("built-in") })
-        assertTrue(labels.any { it.contains("Example Pack") && it.contains("installed") })
+        assertEquals(
+            listOf("Colour", "Light, one colour", "Dark, one colour", "Example Pack"),
+            labels,
+        )
 
-        val mono = (0 until group.childCount)
-            .map { group.getChildAt(it) as RadioButton }
-            .first { it.tag == "mono" }
+        val mono = activity.findViewById<RadioButton>(R.id.icon_pack_mono)
         mono.performClick()
-        val monoStatus = activity.findViewById<TextView>(R.id.icon_pack_status).text.toString()
-        assertTrue(monoStatus.contains("bitweather mono"))
-        assertTrue(monoStatus.contains("built-in pack"))
         assertEquals("mono", store.activeSelection())
+        assertTrue(
+            "installed pack details stay visible",
+            activity.findViewById<TextView>(R.id.icon_pack_status).text.toString()
+                .contains("Example Pack"),
+        )
 
-        val installed = (0 until group.childCount)
-            .map { group.getChildAt(it) as RadioButton }
-            .first { it.tag == "custom" }
+        val installed = activity.findViewById<RadioButton>(R.id.icon_pack_custom)
         installed.performClick()
         assertTrue(activity.findViewById<TextView>(R.id.icon_pack_status).text.toString().contains("Example Pack"))
         assertEquals("custom", store.activeSelection())

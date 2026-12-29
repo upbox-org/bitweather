@@ -8,6 +8,7 @@ settings_en_de/settings_en_de_settings_en.png
 settings_en_de/settings_en_de_main_de.png
 settings_en_de/settings_en_de_settings_de.png
 settings_en_de/settings_en_de_main_restored.png
+widget_pin/widget_pin_main.png
 widget_pin/widget_pin_home.png
 fonts_and_packs/fonts_and_packs_font_press_start_2p.png
 fonts_and_packs/fonts_and_packs_font_micro5.png
@@ -38,3 +39,5 @@ rows_and_formats/rows_and_formats_pressure_mmhg.png
 widget_taps/widget_taps_place.png
 offline/offline_stale_home.png
 offline/offline_refresh_failed.png
+diagnostics/diagnostics_closed.png
+diagnostics/diagnostics_open.png

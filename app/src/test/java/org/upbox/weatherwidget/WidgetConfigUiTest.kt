@@ -71,7 +71,10 @@ class WidgetConfigUiTest {
         assertEquals(DetailMetric.entries.indexOf(DetailMetric.PRESSURE), slot5.selectedItemPosition)
         assertEquals(7, slot1.adapter.count)
         assertEquals("Slot 1", activity.findViewById<TextView>(R.id.widget_slot_label_1).text.toString())
-        assertEquals("Slot 5", activity.findViewById<TextView>(R.id.widget_slot_label_5).text.toString())
+        assertEquals(
+            "Slot 5, only if there is room",
+            activity.findViewById<TextView>(R.id.widget_slot_label_5).text.toString(),
+        )
 
         switch.isChecked = false
         assertFalse(settings.widgetDetailEnabled)
@@ -85,25 +88,26 @@ class WidgetConfigUiTest {
         activity.findViewById<RadioButton>(R.id.widget_text_size_large).performClick()
         assertEquals(WidgetTextSize.LARGE, settings.widgetTextSize)
 
-        // Text colour defaults and presets.
+        // Text colour defaults and presets; the hex field only shows for own colour.
         assertEquals(WidgetColor.WHITE, settings.widgetTextColor)
         val colorPreset = activity.findViewById<Spinner>(R.id.widget_text_color_preset)
         assertEquals(7, colorPreset.adapter.count)
         val presetLabels = (0 until colorPreset.adapter.count).map { colorPreset.adapter.getItem(it).toString() }
         assertEquals(
-            listOf("White", "Black", "Amber", "Green", "Cyan", "Pink", "Custom"),
+            listOf("White", "Black", "Amber", "Green", "Cyan", "Pink", "Own colour..."),
             presetLabels,
         )
         assertEquals(0, colorPreset.selectedItemPosition)
+        val customPanel = activity.findViewById<View>(R.id.widget_text_color_custom_panel)
+        assertEquals(View.GONE, customPanel.visibility)
         val hex = activity.findViewById<EditText>(R.id.widget_text_color_hex)
         assertEquals("#FFFFFF", hex.text.toString())
-        assertTrue(
-            activity.findViewById<TextView>(R.id.widget_text_color_status).text.toString()
-                .contains("#FFFFFF"),
-        )
+        val colorStatus = activity.findViewById<TextView>(R.id.widget_text_color_status)
+        assertEquals(View.GONE, colorStatus.visibility)
         colorPreset.setSelection(1)
         assertEquals(WidgetColor.BLACK, settings.widgetTextColor)
         assertEquals("#000000", hex.text.toString())
+        assertEquals(View.GONE, customPanel.visibility)
         colorPreset.setSelection(3)
         assertEquals(0xFF4ADE80.toInt(), settings.widgetTextColor)
         colorPreset.setSelection(4)
@@ -112,19 +116,35 @@ class WidgetConfigUiTest {
         assertEquals(0xFFF472B6.toInt(), settings.widgetTextColor)
         colorPreset.setSelection(2)
         assertEquals(0xFFFFD166.toInt(), settings.widgetTextColor)
+        assertEquals(View.GONE, customPanel.visibility)
 
-        // Hex entry validates and keeps the previous colour on invalid input.
+        // Choosing own colour shows the field; invalid input keeps the old colour.
+        colorPreset.setSelection(6)
+        assertEquals(View.VISIBLE, customPanel.visibility)
+        assertEquals(0xFFFFD166.toInt(), settings.widgetTextColor)
+        hex.setText("not-a-colour")
+        activity.findViewById<Button>(R.id.widget_text_color_apply).performClick()
+        assertEquals(0xFFFFD166.toInt(), settings.widgetTextColor)
+        assertEquals(View.VISIBLE, colorStatus.visibility)
+        assertTrue(colorStatus.text.toString().contains("Invalid hex colour"))
         hex.setText("#123ABC")
         activity.findViewById<Button>(R.id.widget_text_color_apply).performClick()
         assertEquals(0xFF123ABC.toInt(), settings.widgetTextColor)
         assertEquals(6, colorPreset.selectedItemPosition)
-        hex.setText("not-a-colour")
+        assertEquals("Own colour (#123ABC)", colorPreset.adapter.getItem(6).toString())
+        assertEquals(View.GONE, colorStatus.visibility)
+        assertEquals(View.VISIBLE, customPanel.visibility)
+
+        // Selecting a preset again hides the own-colour field.
+        colorPreset.setSelection(0)
+        assertEquals(WidgetColor.WHITE, settings.widgetTextColor)
+        assertEquals(View.GONE, customPanel.visibility)
+        assertEquals("Own colour...", colorPreset.adapter.getItem(6).toString())
+        // Leave a custom colour for the later control assertions.
+        colorPreset.setSelection(6)
+        hex.setText("#123ABC")
         activity.findViewById<Button>(R.id.widget_text_color_apply).performClick()
-        assertEquals(0xFF123ABC.toInt(), settings.widgetTextColor)
-        assertTrue(
-            activity.findViewById<TextView>(R.id.widget_text_color_status).text.toString()
-                .contains("Invalid hex colour"),
-        )
+        assertEquals(View.VISIBLE, customPanel.visibility)
 
         // Icon colour and outline controls persist.
         assertTrue(activity.findViewById<RadioButton>(R.id.widget_icon_color_original).isChecked)
@@ -154,7 +174,7 @@ class WidgetConfigUiTest {
             activity.findViewById<Switch>(R.id.widget_detail_switch).text.toString(),
         )
         assertEquals(
-            "Widget-Anzeige",
+            "Aussehen",
             activity.findViewById<TextView>(R.id.widget_settings_section_label).text.toString(),
         )
         val slot1 = activity.findViewById<Spinner>(R.id.widget_slot_1)
@@ -173,6 +193,10 @@ class WidgetConfigUiTest {
         )
         assertEquals("Platz 1", activity.findViewById<TextView>(R.id.widget_slot_label_1).text.toString())
         assertEquals(
+            "Platz 5, nur wenn genug Platz ist",
+            activity.findViewById<TextView>(R.id.widget_slot_label_5).text.toString(),
+        )
+        assertEquals(
             "Kompakt",
             activity.findViewById<RadioButton>(R.id.widget_text_size_compact).text.toString(),
         )
@@ -186,7 +210,7 @@ class WidgetConfigUiTest {
         )
         val colorPreset = activity.findViewById<Spinner>(R.id.widget_text_color_preset)
         assertEquals(
-            "Benutzerdefiniert",
+            "Eigene Farbe...",
             colorPreset.adapter.getItem(6).toString(),
         )
         assertEquals(
@@ -198,7 +222,7 @@ class WidgetConfigUiTest {
             activity.findViewById<RadioButton>(R.id.widget_icon_color_text).text.toString(),
         )
         assertEquals(
-            "Aus",
+            "Keiner",
             activity.findViewById<RadioButton>(R.id.widget_outline_off).text.toString(),
         )
         assertEquals(
@@ -206,16 +230,13 @@ class WidgetConfigUiTest {
             activity.findViewById<RadioButton>(R.id.widget_outline_shadow).text.toString(),
         )
         assertEquals(
-            "Kontur",
+            "Umriss",
             activity.findViewById<RadioButton>(R.id.widget_outline_outline).text.toString(),
         )
         val packGroup = activity.findViewById<RadioGroup>(R.id.icon_pack_group)
         val packLabels = (0 until packGroup.childCount)
             .map { (packGroup.getChildAt(it) as RadioButton).text.toString() }
-        assertTrue(packLabels.any { it == "bitweather default (eingebaut)" })
-        assertTrue(packLabels.any { it == "bitweather mono (eingebaut)" })
-        assertTrue(packLabels.any { it == "bitweather dark mono (eingebaut)" })
-        assertTrue(packLabels.any { it == "Installiertes Icon-Paket: keines" })
+        assertEquals(listOf("Farbig", "Hell, einfarbig", "Dunkel, einfarbig"), packLabels)
         controller.pause().stop().destroy()
     }
 }

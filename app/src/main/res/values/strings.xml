@@ -179,8 +179,8 @@
     <string name="config_widget_section_label">Look</string>
     <string name="config_widget_detail_label">Detail row</string>
     <string name="config_widget_detail_hint">Values in the detail row</string>
-    <string name="config_widget_slot">Place %1$d</string>
-    <string name="config_widget_slot_fifth">Place 5, only if there is room</string>
+    <string name="config_widget_slot">Slot %1$d</string>
+    <string name="config_widget_slot_fifth">Slot 5, only if there is room</string>
     <string name="config_widget_metric_feels">Feels like</string>
     <string name="config_widget_metric_humidity">Humidity</string>
     <string name="config_widget_metric_wind">Wind</string>

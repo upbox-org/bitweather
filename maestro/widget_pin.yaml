@@ -1,5 +1,18 @@
 appId: org.upbox.weatherwidget
 ---
+- launchApp
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/main_preview_image"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/main_weather_status"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/pin_widget_button"
+- extendedWaitUntil:
+    visible: "BOUNDS_widget_pin_main_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- runScript: settle_screen.js
+- takeScreenshot: widget_pin_main
 - runFlow: _pin_widget.yaml
 - assertVisible:
     id: "org.upbox.weatherwidget:id/tap_clock_d"

@@ -647,7 +647,13 @@ class ConfigActivity : Activity() {
         iconPackGroup.removeAllViews()
         fun addOption(tag: String, label: String, checked: Boolean) {
             val radio = RadioButton(this).apply {
-                id = View.generateViewId()
+                id = when (tag) {
+                    "default" -> R.id.icon_pack_default
+                    "mono" -> R.id.icon_pack_mono
+                    "dark" -> R.id.icon_pack_dark
+                    "custom" -> R.id.icon_pack_custom
+                    else -> View.generateViewId()
+                }
                 this.tag = tag
                 text = label
                 setTextColor(getColor(R.color.app_text))
@@ -1268,7 +1274,12 @@ class ConfigActivity : Activity() {
         fontGroup.removeAllViews()
         catalog.fonts.forEach { font ->
             val radio = RadioButton(this).apply {
-                id = View.generateViewId()
+                id = when (font.id) {
+                    "press-start-2p" -> R.id.font_press_start_2p
+                    "micro5" -> R.id.font_micro5
+                    "jersey15" -> R.id.font_jersey15
+                    else -> View.generateViewId()
+                }
                 tag = font.id
                 text = font.name
                 setTextColor(getColor(R.color.app_text))

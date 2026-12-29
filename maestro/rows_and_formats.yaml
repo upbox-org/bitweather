@@ -13,6 +13,9 @@ appId: org.upbox.weatherwidget
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
     waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
+    enabled: false
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
     visible: "BOUNDS_rows_and_formats_rows_forecast_off_NOT_PRESENT"
@@ -41,6 +44,21 @@ appId: org.upbox.weatherwidget
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
     checked: false
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
+    enabled: false
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
+    enabled: false
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
+    enabled: false
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_slot_1"
+    enabled: false
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_slot_5"
+    enabled: false
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
     visible: "BOUNDS_rows_and_formats_rows_all_off_NOT_PRESENT"
@@ -77,6 +95,18 @@ appId: org.upbox.weatherwidget
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
     waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
+    enabled: true
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
+    enabled: true
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
+    enabled: true
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_slot_1"
+    enabled: true
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
     visible: "BOUNDS_rows_and_formats_rows_all_on_NOT_PRESENT"
@@ -148,7 +178,7 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
     waitToSettleTimeoutMs: 100
 - tapOn:
-    text: "Numeric"
+    text: "12/21"
     waitToSettleTimeoutMs: 100
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
@@ -162,7 +192,7 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
     waitToSettleTimeoutMs: 100
 - tapOn:
-    text: "Day-month only"
+    text: "Dec 21"
     waitToSettleTimeoutMs: 100
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
@@ -176,7 +206,7 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
     waitToSettleTimeoutMs: 100
 - tapOn:
-    text: "Weekday and day-month"
+    text: "Mon, Dec 21"
     waitToSettleTimeoutMs: 100
 - scrollUntilVisible:
     element:
@@ -190,7 +220,7 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
     waitToSettleTimeoutMs: 100
 - tapOn:
-    text: "12-hour"
+    text: ".*12 hours.*"
     waitToSettleTimeoutMs: 100
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
@@ -204,7 +234,7 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
     waitToSettleTimeoutMs: 100
 - tapOn:
-    text: "24-hour"
+    text: ".*24 hours.*"
     waitToSettleTimeoutMs: 100
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
@@ -218,7 +248,7 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
     waitToSettleTimeoutMs: 100
 - tapOn:
-    text: "System default"
+    text: ".*Like the system.*"
     waitToSettleTimeoutMs: 100
 - scrollUntilVisible:
     element:

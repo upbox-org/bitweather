@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Looper
+import android.provider.Settings
 import android.widget.RadioButton
 import android.widget.Spinner
 import android.widget.Switch
@@ -51,6 +52,7 @@ class WidgetConfigUi080Test {
         }
         context.getSharedPreferences(SharedPrefsWeatherSettings.PREFS_NAME, Context.MODE_PRIVATE)
             .edit().clear().commit()
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
     }
 
     private fun spinnerLabels(spinner: Spinner): List<String> =
@@ -90,7 +92,7 @@ class WidgetConfigUi080Test {
         assertEquals("Forecast row", forecastRow.text.toString())
         assertEquals("Rows", activity.findViewById<TextView>(R.id.widget_rows_label).text.toString())
         assertEquals(
-            "Widget display",
+            "Look",
             activity.findViewById<TextView>(R.id.widget_settings_section_label).text.toString(),
         )
         assertEquals(
@@ -106,19 +108,19 @@ class WidgetConfigUi080Test {
             activity.findViewById<TextView>(R.id.widget_time_format_label).text.toString(),
         )
         assertEquals(
-            "Pressure unit",
+            "Air pressure",
             activity.findViewById<TextView>(R.id.widget_pressure_unit_label).text.toString(),
         )
         assertEquals(
-            "Tap targets",
+            "Tapping the widget",
             activity.findViewById<TextView>(R.id.widget_tap_targets_label).text.toString(),
         )
         assertEquals(
-            "Clock tap target",
+            "Clock",
             activity.findViewById<TextView>(R.id.widget_clock_tap_target_label).text.toString(),
         )
         assertEquals(
-            "Date tap target",
+            "Date",
             activity.findViewById<TextView>(R.id.widget_date_tap_target_label).text.toString(),
         )
 
@@ -128,13 +130,16 @@ class WidgetConfigUi080Test {
 
         val dateFormat = activity.findViewById<Spinner>(R.id.widget_date_format_spinner)
         assertEquals(
-            listOf("Weekday and day-month", "Day-month only", "Numeric"),
+            listOf("Mon, Dec 21", "Dec 21", "12/21"),
             spinnerLabels(dateFormat),
         )
         assertEquals(0, dateFormat.selectedItemPosition)
 
         val timeFormat = activity.findViewById<Spinner>(R.id.widget_time_format_spinner)
-        assertEquals(listOf("System default", "12-hour", "24-hour"), spinnerLabels(timeFormat))
+        assertEquals(
+            listOf("Like the system (9:02 PM)", "12 hours (9:02 PM)", "24 hours (21:02)"),
+            spinnerLabels(timeFormat),
+        )
         assertEquals(0, timeFormat.selectedItemPosition)
 
         assertTrue(activity.findViewById<RadioButton>(R.id.widget_pressure_hpa).isChecked)
@@ -144,8 +149,8 @@ class WidgetConfigUi080Test {
 
         val clockTap = activity.findViewById<Spinner>(R.id.widget_clock_tap_target_spinner)
         val dateTap = activity.findViewById<Spinner>(R.id.widget_date_tap_target_spinner)
-        assertEquals("System default", spinnerLabels(clockTap).first())
-        assertEquals("System default", spinnerLabels(dateTap).first())
+        assertEquals("Clock app of the system", spinnerLabels(clockTap).first())
+        assertEquals("Calendar of the system", spinnerLabels(dateTap).first())
         assertEquals(0, clockTap.selectedItemPosition)
         assertEquals(0, dateTap.selectedItemPosition)
         val clockLabels = spinnerLabels(clockTap)
@@ -219,6 +224,7 @@ class WidgetConfigUi080Test {
     @Config(qualifiers = "de")
     fun `german labels exist for rows forecast days formats pressure and tap targets`() {
         installFakeApp("com.example.uiclockde", "UiClockDe")
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
         val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
         val activity = controller.get()
         assertEquals("Uhrzeile", activity.findViewById<Switch>(R.id.widget_clock_row_switch).text.toString())
@@ -235,11 +241,11 @@ class WidgetConfigUi080Test {
             spinnerLabels(activity.findViewById(R.id.widget_forecast_days_spinner)),
         )
         assertEquals(
-            listOf("Wochentag und Tag-Monat", "Nur Tag-Monat", "Numerisch"),
+            listOf("Mo., 21. Dez.", "21. Dez.", "21.12."),
             spinnerLabels(activity.findViewById(R.id.widget_date_format_spinner)),
         )
         assertEquals(
-            listOf("Systemstandard", "12 Stunden", "24 Stunden"),
+            listOf("Wie im System (21:02)", "12 Stunden (9:02 PM)", "24 Stunden (21:02)"),
             spinnerLabels(activity.findViewById(R.id.widget_time_format_spinner)),
         )
         assertEquals("Zeilen", activity.findViewById<TextView>(R.id.widget_rows_label).text.toString())
@@ -256,19 +262,19 @@ class WidgetConfigUi080Test {
             activity.findViewById<TextView>(R.id.widget_time_format_label).text.toString(),
         )
         assertEquals(
-            "Druckeinheit",
+            "Luftdruck",
             activity.findViewById<TextView>(R.id.widget_pressure_unit_label).text.toString(),
         )
         assertEquals(
-            "Tippziele",
+            "Tippen auf das Widget",
             activity.findViewById<TextView>(R.id.widget_tap_targets_label).text.toString(),
         )
         assertEquals(
-            "Tippziel Uhr",
+            "Uhr",
             activity.findViewById<TextView>(R.id.widget_clock_tap_target_label).text.toString(),
         )
         assertEquals(
-            "Tippziel Datum",
+            "Datum",
             activity.findViewById<TextView>(R.id.widget_date_tap_target_label).text.toString(),
         )
         assertEquals("mmHg", activity.findViewById<RadioButton>(R.id.widget_pressure_mmhg).text.toString())
@@ -277,8 +283,12 @@ class WidgetConfigUi080Test {
             activity.findViewById<android.widget.Button>(R.id.reset_widget_display_button).text.toString(),
         )
         assertEquals(
-            "Systemstandard",
+            "Uhr-App des Systems",
             spinnerLabels(activity.findViewById(R.id.widget_clock_tap_target_spinner)).first(),
+        )
+        assertEquals(
+            "Kalender des Systems",
+            spinnerLabels(activity.findViewById(R.id.widget_date_tap_target_spinner)).first(),
         )
         controller.pause().stop().destroy()
     }

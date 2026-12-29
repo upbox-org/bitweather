@@ -25,6 +25,7 @@ FLOWS=(
     widget_taps
     widget_tap_cold
     offline
+    diagnostics
 )
 
 say() { printf '%s\n' "$*"; }
@@ -46,7 +47,7 @@ to out/maestro/ and prints PASS or FAIL per flow. It keeps going after a flow
 failure and stops the emulator on exit.
 
 Flows: settings_en_de, fonts_and_packs, style_settings, rows_and_formats,
-       widget_pin, widget_taps, widget_tap_cold, offline
+       widget_pin, widget_taps, widget_tap_cold, offline, diagnostics
        (any number of flow names may be passed, with or without .yaml;
        no argument runs all flows in the listed order)
 
