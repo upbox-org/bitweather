@@ -330,6 +330,61 @@ class IconPackValidatorTest {
     }
 
     @Test
+    fun `computer files are ignored`() {
+        val ignored = listOf(
+            ".DS_Store",
+            ".nomedia",
+            "weather/._CLEAR_day.png",
+            "Thumbs.db",
+            "desktop.ini",
+            "__MACOSX/__MACOSX/._CLEAR_day.png",
+        )
+        for (path in ignored) {
+            val files = defaultPack()
+            files[path] = "x".toByteArray()
+            val result = IconPackValidator.validate(files)
+            assertTrue("$path should be ignored: ${result.issues}", result.valid)
+        }
+    }
+
+    @Test
+    fun `invalid json gives a plain message and usual causes as fix`() {
+        val broken = listOf(
+            """{"format":"bitweather-iconpack","version":1,"name":"N","author":"A","license":"MIT",}""",
+            """{"format":"bitweather-iconpack","version":1,"name":"N","author":"A","license":"MIT}""",
+            "{// comment\n\"format\":\"bitweather-iconpack\"}",
+        )
+        for (text in broken) {
+            val files = defaultPack()
+            files["pack.json"] = text.toByteArray()
+            val result = IconPackValidator.validate(files)
+            assertFalse(result.valid)
+            val issue = result.issues.singleOrNull { it.rule == "pack.json" }
+            assertNotNull(issue)
+            assertEquals("pack.json is not valid JSON.", issue!!.message)
+            assertTrue(issue.fix.contains("comma"))
+            assertTrue(issue.fix.contains("quotation mark"))
+            assertTrue(issue.fix.contains("comment"))
+            assertFalse(issue.message.contains("allowTrailingComma"))
+            assertFalse(issue.message.contains("Json"))
+        }
+    }
+
+    @Test
+    fun `long values in messages are shortened with an ellipsis`() {
+        val files = defaultPack()
+        files["pack.json"] = packJsonWith("format", "\"${"A".repeat(200)}\"")
+        val result = IconPackValidator.validate(files)
+        assertFalse(result.valid)
+        val issue = result.issues.singleOrNull { it.message.startsWith("format is ") }
+        assertNotNull(issue)
+        assertTrue(issue!!.message.contains("A".repeat(80) + "…"))
+        assertFalse(issue.message.contains("A".repeat(81)))
+        assertEquals("x".repeat(80), IconPackFormat.shortenForMessage("x".repeat(80)))
+        assertEquals("x".repeat(80) + "…", IconPackFormat.shortenForMessage("x".repeat(200)))
+    }
+
+    @Test
     fun `missing license and unexpected files are reported`() {
         val files = defaultPack()
         files["pack.json"] = """{"format":"bitweather-iconpack","version":1,"name":"x","author":"y"}"""

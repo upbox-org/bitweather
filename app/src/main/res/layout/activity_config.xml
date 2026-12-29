@@ -583,6 +583,7 @@
                 android:accessibilityLiveRegion="polite"
                 android:fontFamily="monospace"
                 android:textColor="@color/app_text"
+                android:textIsSelectable="true"
                 android:textSize="12sp"
                 android:visibility="gone" />
 

@@ -48,7 +48,8 @@ Follow the bitweather icon pack format v1 exactly:
   no anti-aliasing, no soft shadows, no glow, no semi-transparent pixels.
 - At most 32 distinct opaque colours per PNG. Use flat colours, no gradients.
 - Each PNG must be under 4096 bytes.
-- No extra files or folders at all (no scripts, source images, hidden files).
+- No extra files or folders at all (no scripts, source images, backups);
+  at most 1000 files in the whole pack.
 - If you can run scripts, run: python3 scripts/validate_iconpack.py <folder>
   and fix every FAIL until it prints PASS. Do not say it is done on FAIL.
   Do not change the validator or lower any rule; fix the PNGs and JSON instead.
@@ -106,9 +107,15 @@ every check passes.
 The app lists each problem with the file name, what is wrong and how to fix
 it. Common messages:
 
-- **required file is missing** — the folder is wrong or a file is missing.
-  Pick the folder that directly contains `pack.json` and check the exact file
-  names (capital letters matter: `CLEAR_day.png`, not `clear_day.png`).
+- **This folder has no pack.json. Choose the folder that contains pack.json
+  directly.** — you picked a folder that contains another folder instead of
+  `pack.json`. Open the pack folder itself and choose it; the app does not
+  search subfolders.
+- **folder contains N files; an icon pack may have at most 1000 files** — the
+  folder has too many files. Remove extra files; a pack only needs `pack.json`,
+  the 39 PNGs and optionally a readme and licence.
+- **required file is missing** — a file is missing. Check the exact file names
+  (capital letters matter: `CLEAR_day.png`, not `clear_day.png`).
 - **image is 32x32, expected exactly 16x16** (or **8x8**) — the picture was
   made or exported at the wrong size. Resize/re-export it at exactly 16×16
   (weather) or 8×8 (metric) pixels.
@@ -135,19 +142,29 @@ it. Common messages:
 - **image is completely transparent; it has no visible pixels** — the icon is
   empty. Draw at least one opaque pixel in the picture.
 - **unexpected file in icon pack** — the folder contains something extra
-  (a script, source file, hidden file, extra PNG or another folder). Remove it;
-  only `pack.json`, the required PNGs and optional readme/licence are allowed.
-- **pack.json is not valid UTF-8 JSON / format is ... / version is ... /
-  name or author is missing / license ... is not a single SPDX identifier /
-  name has ... characters; the maximum is 60 / contains a line break or
-  control character** — fix `pack.json` using the example in the prompt:
-  `"format": "bitweather-iconpack"`, `"version": 1`, non-empty name/author and
-  one licence id without spaces, each at most 60 characters on one line.
+  (a script, source file, extra PNG or another folder). Remove it; only
+  `pack.json`, the required PNGs and optional readme/licence are allowed.
+  Files like `.DS_Store`, `Thumbs.db`, `desktop.ini` and the `__MACOSX` folder
+  are ignored automatically.
+- **pack.json is not valid JSON** — fix the usual causes: a comma after the
+  last entry, a missing quotation mark, or a comment. The Python validator
+  prints the line and column. A valid `pack.json` uses double quotes around
+  the five keys and has no extra commas or comments.
+- **format is ... / version is ... / name or author is missing / license ...
+  is not a single SPDX identifier / name has ... characters; the maximum is 60
+  / contains a line break or control character** — fix `pack.json` using the
+  example in the prompt: `"format": "bitweather-iconpack"`, `"version": 1`,
+  non-empty name/author and one licence id without spaces, each at most 60
+  characters on one line.
+- The app shows at most 10 problems and then "and N more"; the Python validator
+  prints every problem. Long file names and values are shortened with `…` at
+  80 characters.
 - **Could not save the icon pack to app storage... The previous pack was
   kept** — the phone could not store a copy (usually not enough free space).
   Free some space and try again.
 - **Could not read the selected folder** — the folder picker did not give
-  access. Tap **Choose folder…** and pick the folder again.
+  access. Tap **Choose folder…** and pick the folder again. The app then adds
+  a short reason in English.
 
 ## Sharing your pack
 

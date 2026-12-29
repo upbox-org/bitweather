@@ -13,6 +13,7 @@ check passes. Requires Python 3 and Pillow.
 from __future__ import annotations
 
 import json
+import os
 import re
 import struct
 import sys
@@ -75,11 +76,32 @@ MAX_FILE_BYTES = 4096  # "under 4 KB" means strictly less than 4096 bytes
 MAX_TEXT_BYTES = 65536  # inclusive
 MAX_JSON_DEPTH = 16
 MAX_TEXT_CHARS = 60
+MAX_FILES = 1000
+MAX_MESSAGE_CHARS = 80
 UTF8_BOM = b"\xef\xbb\xbf"
 OPTIONAL_ROOT_FILE_RE = re.compile(
     r"^(readme|licen[cs]e)(\.(md|txt))?$", re.IGNORECASE
 )
 SPDX_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
+IGNORED_NAMES = frozenset({"thumbs.db", "desktop.ini", "__macosx"})
+
+
+def shorten_for_message(value: str) -> str:
+    if len(value) <= MAX_MESSAGE_CHARS:
+        return value
+    return value[:MAX_MESSAGE_CHARS] + "…"
+
+
+def is_ignored_name(name: str) -> bool:
+    if not name or name in (".", ".."):
+        return False
+    if name.startswith("."):
+        return True
+    return name.lower() in IGNORED_NAMES
+
+
+def is_ignored_path(path: str) -> bool:
+    return bool(path) and any(is_ignored_name(part) for part in path.split("/"))
 
 
 def is_optional_root_file(path: str) -> bool:
@@ -194,11 +216,11 @@ class Reporter:
     ) -> None:
         self.checks += 1
         if ok:
-            print(f"PASS [{rule}] {path}: {message}")
+            print(f"PASS [{rule}] {shorten_for_message(path)}: {message}")
             return
         self.failures += 1
         suffix = f" Fix: {fix}" if fix else ""
-        print(f"FAIL [{rule}] {path}: {message}{suffix}")
+        print(f"FAIL [{rule}] {shorten_for_message(path)}: {message}{suffix}")
 
 
 def rel(path: Path, root: Path) -> str:
@@ -206,11 +228,14 @@ def rel(path: Path, root: Path) -> str:
 
 
 def list_files(root: Path) -> List[str]:
-    return sorted(
-        rel(p, root)
-        for p in root.rglob("*")
-        if p.is_file()
-    )
+    files: List[str] = []
+    for current, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not is_ignored_name(d))
+        for name in sorted(names):
+            if is_ignored_name(name):
+                continue
+            files.append((Path(current) / name).relative_to(root).as_posix())
+    return sorted(files)
 
 
 def damaged_png_chunk(data: bytes) -> str | None:
@@ -287,14 +312,24 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
         return
     try:
         parsed = json.loads(text)
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
+    except json.JSONDecodeError as error:
         reporter.check(
             False,
             "pack.json",
             path,
-            f"pack.json is not valid UTF-8 JSON ({error}).",
-            "write pack.json as a UTF-8 JSON object with the keys format, "
-            "version, name, author and license.",
+            f"pack.json is not valid JSON (line {error.lineno}, column {error.colno}).",
+            "check the usual causes: a comma after the last entry, a missing "
+            "quotation mark, or a comment. A valid pack.json needs the five "
+            "keys in double quotes.",
+        )
+        return
+    except RecursionError as error:
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            f"pack.json is nested too deeply (more than {MAX_JSON_DEPTH} levels).",
+            "keep pack.json flat with only the keys format, version, name, author and license.",
         )
         return
     if not isinstance(parsed, dict):
@@ -308,12 +343,14 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
         )
         return
 
+    format_value = parsed.get("format")
     reporter.check(
-        parsed.get("format") == PACK_FORMAT,
+        format_value == PACK_FORMAT,
         "pack.json",
         path,
-        f"format is {parsed.get('format')!r} (expected {PACK_FORMAT!r})."
-        if parsed.get("format") != PACK_FORMAT
+        "format is " + repr(shorten_for_message(str(format_value))) +
+        f" (expected {PACK_FORMAT!r})."
+        if format_value != PACK_FORMAT
         else f"format is {PACK_FORMAT!r}.",
         'set "format" to "bitweather-iconpack".',
     )
@@ -324,7 +361,8 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
         version_ok,
         "pack.json",
         path,
-        f"version is {version!r} (expected integer {PACK_VERSION})."
+        "version is " + repr(shorten_for_message(str(version))) +
+        f" (expected integer {PACK_VERSION})."
         if not version_ok
         else f"version is {PACK_VERSION}.",
         'set "version" to the integer 1 (not a string).',
@@ -343,13 +381,19 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
     if license_clean is not None:
         license_ok = SPDX_ID_RE.match(license_clean) is not None
         if license_ok:
-            reporter.check(True, "pack.json", path, f"license is {license_clean!r}.")
+            reporter.check(
+                True,
+                "pack.json",
+                path,
+                f"license is {repr(shorten_for_message(license_clean))}.",
+            )
         else:
             reporter.check(
                 False,
                 "pack.json",
                 path,
-                f"license {license_clean!r} is not a single SPDX identifier.",
+                "license " + repr(shorten_for_message(license_clean)) +
+                " is not a single SPDX identifier.",
                 'use one SPDX id without spaces, for example "GPL-3.0-or-later", '
                 '"MIT" or "CC-BY-4.0".',
             )
@@ -571,6 +615,17 @@ def validate_folder(folder: Path) -> int:
         "folder exists and is readable as a directory.",
     )
 
+    if not (folder / PACK_JSON).is_file():
+        reporter.check(
+            False,
+            "folder",
+            ".",
+            "This folder has no pack.json. Choose the folder that contains "
+            "pack.json directly.",
+        )
+        print("FAIL")
+        return 1
+
     try:
         actual_files = list_files(folder)
     except OSError as error:
@@ -580,6 +635,19 @@ def validate_folder(folder: Path) -> int:
             ".",
             f"cannot list folder contents ({error}).",
             "check the folder permissions and run the validator again.",
+        )
+        print("FAIL")
+        return 1
+
+    if len(actual_files) > MAX_FILES:
+        reporter.check(
+            False,
+            "files",
+            ".",
+            f"folder contains {len(actual_files)} files; an icon pack may have "
+            f"at most {MAX_FILES} files.",
+            "remove extra files; an icon pack needs pack.json and 39 PNGs, plus "
+            "optional readme and licence files.",
         )
         print("FAIL")
         return 1
