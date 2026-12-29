@@ -37,6 +37,10 @@ class BreezyTooFewDaysException(
     needed: Int,
 ) : EmptyDataException("Breezy weather has $days daily entries (need at least $needed)")
 
+/** Breezy lists its first place, but has not found the phone yet. */
+class BreezyNotLocatedException :
+    EmptyDataException("Breezy Weather has not located this place yet")
+
 class BreezyIncompatibleException(
     val major: Int,
     val minor: Int?,

@@ -23,7 +23,9 @@ internal object BreezyProviderAccess {
         val isCurrentPosition: Boolean,
         val timeZone: String,
         val names: BreezyPlaceNames,
-    )
+    ) {
+        val isLocated: Boolean get() = PlaceResolver.isLocated(lat, lon)
+    }
 
     fun isInstalled(context: Context, packageName: String): Boolean {
         return try {
@@ -71,17 +73,27 @@ internal object BreezyProviderAccess {
         }
     }
 
-    /** Queries locations?limit=5 and prefers the current-position row, else the first. */
+    /**
+     * Queries locations?limit=5 and prefers the current-position row, else the first.
+     * If Breezy has not located that one yet, this fails: the next place in the list
+     * can be another town.
+     */
     fun queryPrimaryLocation(context: Context, variant: BreezyVariant): LocationRow {
-        val rows = queryLocations(context, variant, BreezyContract.LOCATIONS_LIMIT)
-        return rows.firstOrNull { it.isCurrentPosition } ?: rows.first()
+        val rows = queryRows(context, variant, BreezyContract.LOCATIONS_LIMIT)
+        val primary = rows.firstOrNull { it.isCurrentPosition } ?: rows.first()
+        if (!primary.isLocated) throw BreezyNotLocatedException()
+        return primary
     }
 
-    /** Breezy's places in its own order, all of them without a [limit]; never empty. */
-    fun queryLocations(
+    /** All places that Breezy has located, in its own order. */
+    fun queryLocations(context: Context, variant: BreezyVariant): List<LocationRow> =
+        queryRows(context, variant, limit = null).filter { it.isLocated }
+
+    /** Breezy's list as it is, also with places that are not located yet; never empty. */
+    private fun queryRows(
         context: Context,
         variant: BreezyVariant,
-        limit: Int? = null,
+        limit: Int?,
     ): List<LocationRow> {
         val uri = Uri.parse(variant.contentUri(BreezyContract.PATH_LOCATIONS))
             .buildUpon()
@@ -104,8 +116,8 @@ internal object BreezyProviderAccess {
             while (c.moveToNext()) {
                 result += LocationRow(
                     id = c.getStringOrNull(idIdx) ?: continue,
-                    lat = c.getDouble(latIdx),
-                    lon = c.getDouble(lonIdx),
+                    lat = c.getDoubleOrNaN(latIdx),
+                    lon = c.getDoubleOrNaN(lonIdx),
                     isCurrentPosition = c.getInt(currentIdx) > 0,
                     timeZone = c.getStringOrNull(tzIdx).orEmpty(),
                     names = BreezyPlaceNames(
@@ -181,6 +193,10 @@ internal object BreezyProviderAccess {
         val idx = getColumnIndexOrThrow(column)
         return if (isNull(idx)) 0 else getInt(idx)
     }
+
+    /** getDouble would turn a missing coordinate into 0, a place on the equator. */
+    private fun Cursor.getDoubleOrNaN(index: Int): Double =
+        if (isNull(index)) Double.NaN else getDouble(index)
 
     fun Cursor.getStringOrNull(index: Int): String? {
         return if (isNull(index)) null else getString(index)

@@ -224,6 +224,16 @@ nearest one within 30 km. If none is that near, or Breezy does not answer or may
 be read, it opens Breezy's start page (its launcher activity) without extras, because the page of a
 day does not name its place.
 
+### Places that Breezy has not located yet
+
+Breezy lists a new current position at exactly 0/0 with the time zone `GMT`, no names
+and the weather `null` until it has found the phone. Its own `Location.isUsable` calls
+such a place unusable, but the provider does not leave it out. bitweather treats 0/0 and
+missing or impossible coordinates as "not located" (`PlaceResolver.isLocated`). It never
+remembers such a place and never opens a day in it. If the place that bitweather would
+use is not located, bitweather does not take the next one, which can be another town: automatic
+mode uses Open-Meteo, "Breezy Weather only" asks the user to open Breezy once.
+
 ### Place name resolution
 
 bitweather resolves `place.name` deterministically and never emits
