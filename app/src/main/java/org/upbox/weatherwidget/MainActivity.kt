@@ -180,7 +180,11 @@ class MainActivity : Activity() {
 
     private fun render() {
         val snapshot = repository.cachedSnapshot()
-        weatherStatus.text = WeatherStatus.statusLine(this, snapshot)
+        weatherStatus.text = WeatherStatus.statusLine(
+            this,
+            snapshot,
+            previewController.nowMillisProvider(),
+        )
         val failure = WeatherStatus.failureSentence(
             this,
             WeatherStatus.effectiveError(
