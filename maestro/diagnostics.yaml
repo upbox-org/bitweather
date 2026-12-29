@@ -1,0 +1,68 @@
+appId: org.upbox.weatherwidget
+---
+- launchApp
+- tapOn:
+    id: "org.upbox.weatherwidget:id/open_config_button"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible:
+      id: "org.upbox.weatherwidget:id/config_section_weather_heading"
+    timeout: 120000
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/diagnostics_toggle"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertNotVisible:
+    id: "org.upbox.weatherwidget:id/diagnostics_panel"
+- assertNotVisible:
+    id: "org.upbox.weatherwidget:id/diagnostics_privacy_note"
+- extendedWaitUntil:
+    visible: "BOUNDS_diagnostics_closed_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- runScript: settle_screen.js
+- takeScreenshot: diagnostics_closed
+- tapOn:
+    id: "org.upbox.weatherwidget:id/diagnostics_toggle"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/diagnostics_panel"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/diagnostics_privacy_note"
+- extendedWaitUntil:
+    visible: "BOUNDS_diagnostics_open_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- runScript: settle_screen.js
+- takeScreenshot: diagnostics_open
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/raw_values"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible: ".*\"lat\": 52\\.5.*"
+- assertVisible: ".*\"lon\": 13\\.4.*"
+- assertNotVisible: ".*\"lat\": 52\\.52.*"
+- assertNotVisible: ".*\"lon\": 13\\.41.*"
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/diagnostics_toggle"
+    direction: UP
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/diagnostics_toggle"
+    waitToSettleTimeoutMs: 100
+- assertNotVisible:
+    id: "org.upbox.weatherwidget:id/diagnostics_panel"
+- assertNotVisible:
+    id: "org.upbox.weatherwidget:id/diagnostics_privacy_note"

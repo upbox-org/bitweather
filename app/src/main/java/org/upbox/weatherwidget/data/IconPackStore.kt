@@ -99,6 +99,24 @@ class IconPackStore(context: Context) {
         }
     }
 
+    /** Reads an allowed file from a specific selection without changing the active pack. */
+    fun readFileForSelection(selection: String, relativePath: String): ByteArray? {
+        if (!IconPackFormat.isAllowedPath(relativePath)) return null
+        if (selection == ACTIVE_CUSTOM) {
+            val file = File(customDir, relativePath)
+            if (file.isFile) {
+                return runCatching { file.readBytes() }.getOrNull()
+            }
+            return null
+        }
+        val assetDir = BuiltinIconPacks.byId(selection)?.assetDir ?: return null
+        return try {
+            appContext.assets.open("$assetDir/$relativePath").use { it.readBytes() }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     /** Activates one of the built-in packs while keeping any installed user pack. */
     fun selectBuiltin(id: String): Boolean {
         val builtin = BuiltinIconPacks.byId(id) ?: return false

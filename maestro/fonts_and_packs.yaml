@@ -2,16 +2,29 @@ appId: org.upbox.weatherwidget
 ---
 - runFlow: _pin_widget.yaml
 - runFlow: _open_settings.yaml
-- runScript:
-    file: scroll_config.js
-    env:
-      SWIPES: "5"
-- assertVisible: "Press Start 2P"
-- assertVisible: "Micro 5"
-- assertVisible: "Jersey 15"
-- tapOn:
-    text: "Press Start 2P"
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/font_jersey15"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/font_press_start_2p"
+    text: "Press Start 2P"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/font_micro5"
+    text: "Micro 5"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/font_jersey15"
+    text: "Jersey 15"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/font_press_start_2p"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/font_press_start_2p"
+    checked: true
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
     visible: "BOUNDS_fonts_and_packs_font_press_start_2p_NOT_PRESENT"
@@ -21,10 +34,10 @@ appId: org.upbox.weatherwidget
 - takeScreenshot: fonts_and_packs_font_press_start_2p
 - runFlow: _resume_settings.yaml
 - tapOn:
-    text: "Micro 5"
+    id: "org.upbox.weatherwidget:id/font_micro5"
     waitToSettleTimeoutMs: 100
 - assertVisible:
-    text: "Micro 5"
+    id: "org.upbox.weatherwidget:id/font_micro5"
     checked: true
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
@@ -35,10 +48,10 @@ appId: org.upbox.weatherwidget
 - takeScreenshot: fonts_and_packs_font_micro5
 - runFlow: _resume_settings.yaml
 - tapOn:
-    text: "Jersey 15"
+    id: "org.upbox.weatherwidget:id/font_jersey15"
     waitToSettleTimeoutMs: 100
 - assertVisible:
-    text: "Jersey 15"
+    id: "org.upbox.weatherwidget:id/font_jersey15"
     checked: true
 - extendedWaitUntil:
     visible: "BOUNDS_fonts_and_packs_settings_font_NOT_PRESENT"
@@ -54,18 +67,29 @@ appId: org.upbox.weatherwidget
 - runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_font_jersey15
 - runFlow: _resume_settings.yaml
-- runScript:
-    file: scroll_config.js
-    env:
-      SWIPES: "5"
-- assertVisible: ".*Active: bitweather default.*built-in pack.*"
-- assertVisible: ".*bitweather default.*built-in.*"
-- assertVisible: ".*bitweather mono.*built-in.*"
-- assertVisible: ".*bitweather dark mono.*built-in.*"
-- tapOn:
-    text: ".*bitweather default.*built-in.*"
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/icon_pack_dark"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
     waitToSettleTimeoutMs: 100
-- assertVisible: ".*Active: bitweather default.*built-in pack.*"
+    centerElement: true
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/icon_pack_default"
+    text: "Colour"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/icon_pack_mono"
+    text: "Light, one colour"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/icon_pack_dark"
+    text: "Dark, one colour"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/icon_pack_default"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/icon_pack_default"
+    checked: true
 - extendedWaitUntil:
     visible: "BOUNDS_fonts_and_packs_settings_packs_NOT_PRESENT"
     timeout: 200
@@ -81,9 +105,11 @@ appId: org.upbox.weatherwidget
 - takeScreenshot: fonts_and_packs_pack_default
 - runFlow: _resume_settings.yaml
 - tapOn:
-    text: ".*bitweather mono.*built-in.*"
+    id: "org.upbox.weatherwidget:id/icon_pack_mono"
     waitToSettleTimeoutMs: 100
-- assertVisible: ".*Active: bitweather mono.*built-in pack.*"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/icon_pack_mono"
+    checked: true
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
     visible: "BOUNDS_fonts_and_packs_pack_mono_NOT_PRESENT"
@@ -93,9 +119,11 @@ appId: org.upbox.weatherwidget
 - takeScreenshot: fonts_and_packs_pack_mono
 - runFlow: _resume_settings.yaml
 - tapOn:
-    text: ".*bitweather dark mono.*built-in.*"
+    id: "org.upbox.weatherwidget:id/icon_pack_dark"
     waitToSettleTimeoutMs: 100
-- assertVisible: ".*Active: bitweather dark mono.*built-in pack.*"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/icon_pack_dark"
+    checked: true
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
     visible: "BOUNDS_fonts_and_packs_pack_dark_NOT_PRESENT"

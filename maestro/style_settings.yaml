@@ -69,6 +69,41 @@ appId: org.upbox.weatherwidget
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
     element:
+      id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+# The own-colour field appears only while "Own colour..." is selected.
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Own colour..."
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_text_color_custom_panel"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_text_color_hex"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Amber"
+    waitToSettleTimeoutMs: 100
+- assertNotVisible:
+    id: "org.upbox.weatherwidget:id/widget_text_color_custom_panel"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    waitToSettleTimeoutMs: 100
+- tapOn:
+    text: "Own colour..."
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_text_color_custom_panel"
+- scrollUntilVisible:
+    element:
       id: "org.upbox.weatherwidget:id/widget_text_color_hex"
     direction: DOWN
     timeout: 120000
@@ -120,13 +155,15 @@ appId: org.upbox.weatherwidget
     waitToSettleTimeoutMs: 100
 - scrollUntilVisible:
     element:
-      text: "Current text colour: #123ABC"
-    direction: DOWN
+      text: "Own colour \\(#123ABC\\)"
+    direction: UP
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
     centerElement: true
-- assertVisible: "Current text colour: #123ABC"
+- assertVisible: "Own colour \\(#123ABC\\)"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_text_color_custom_panel"
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
     visible: "BOUNDS_style_settings_hex_123abc_NOT_PRESENT"
@@ -198,13 +235,17 @@ appId: org.upbox.weatherwidget
     waitToSettleTimeoutMs: 100
 - scrollUntilVisible:
     element:
-      text: "Current text colour: #FFFFFF"
+      id: "org.upbox.weatherwidget:id/widget_text_color_preset"
     direction: UP
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
     centerElement: true
-- assertVisible: "White"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/widget_text_color_preset"
+    text: "White"
+- assertNotVisible:
+    id: "org.upbox.weatherwidget:id/widget_text_color_custom_panel"
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
     visible: "BOUNDS_style_settings_reset_NOT_PRESENT"

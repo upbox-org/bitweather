@@ -2,6 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/app_background"
     android:fillViewport="true"
     android:fitsSystemWindows="true">
 
@@ -12,59 +13,173 @@
         android:padding="24dp">
 
         <TextView
+            android:id="@+id/main_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:letterSpacing="0.04"
-            android:text="@string/main_title"
+            android:text="@string/app_name"
             android:textColor="@color/app_accent"
             android:textSize="34sp"
             android:textStyle="bold" />
 
         <TextView
-            android:layout_width="wrap_content"
+            android:id="@+id/main_subtitle"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="@string/main_subtitle"
             android:textColor="@color/app_text"
             android:textSize="16sp" />
 
-        <TextView
-            android:id="@+id/main_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:text="@string/main_status"
-            android:textColor="@color/app_muted"
-            android:textSize="12sp" />
-
-        <TextView
+        <LinearLayout
+            android:id="@+id/main_preview_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:lineSpacingExtra="4dp"
-            android:text="@string/main_explanation"
-            android:textColor="@color/app_text"
-            android:textSize="15sp" />
+            android:layout_marginTop="20dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
-        <Button
-            android:id="@+id/open_config_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:backgroundTint="@color/app_accent"
-            android:minHeight="48dp"
-            android:text="@string/main_open_config_button"
-            android:textColor="@color/app_background" />
+            <org.upbox.weatherwidget.WidgetPreviewView
+                android:id="@+id/main_preview_image"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/widget_content_description_placeholder" />
+
+            <TextView
+                android:id="@+id/main_preview_caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/app_muted"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <Button
             android:id="@+id/pin_widget_button"
+            style="@style/AppButton.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="@string/main_pin_widget_button" />
+
+        <TextView
+            android:id="@+id/main_pin_unsupported"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:lineSpacingExtra="3dp"
+            android:text="@string/main_pin_unsupported"
+            android:textColor="@color/app_text"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/main_pin_missing"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:lineSpacingExtra="3dp"
+            android:text="@string/main_pin_missing"
+            android:textColor="@color/app_text"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/open_config_button"
+            style="@style/AppButton.Dark"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/main_settings_button" />
+
+        <TextView
+            android:id="@+id/main_weather_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:textColor="@color/app_text"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/main_weather_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/app_muted"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/main_refresh_button"
+            style="@style/AppButton.Dark"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:backgroundTint="@color/app_accent"
-            android:minHeight="48dp"
-            android:text="@string/main_pin_widget_button"
-            android:textColor="@color/app_background" />
+            android:layout_marginTop="8dp"
+            android:text="@string/main_refresh_button"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/main_place_hint_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/main_place_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/app_text"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/main_choose_place_button"
+                style="@style/AppButton.Primary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/main_choose_place" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/main_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/app_muted"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/main_source_code_button"
+                    style="@style/AppButton.Dark"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/main_source_code"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/main_licences_button"
+                    style="@style/AppButton.Dark"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/main_licences"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
 
     </LinearLayout>
 </ScrollView>

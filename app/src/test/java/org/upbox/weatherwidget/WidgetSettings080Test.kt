@@ -50,7 +50,6 @@ class WidgetSettings080Test {
         settings.manualLat = 48.1372
         settings.manualLon = 11.5756
         settings.temperatureUnit = TemperatureUnit.FAHRENHEIT
-        settings.opacityPercent = 40
 
         settings.widgetDetailEnabled = false
         settings.setWidgetSlot(0, DetailMetric.UV)
@@ -90,7 +89,6 @@ class WidgetSettings080Test {
         assertEquals(48.1372, settings.manualLat, 0.0001)
         assertEquals(11.5756, settings.manualLon, 0.0001)
         assertEquals(TemperatureUnit.FAHRENHEIT, settings.temperatureUnit)
-        assertEquals(40, settings.opacityPercent)
     }
 
     @Test
@@ -105,7 +103,6 @@ class WidgetSettings080Test {
             .putString("manual_country", "Germany")
             .putBoolean("manual_place_migrated_v1", true)
             .putString("temperature_unit", "FAHRENHEIT")
-            .putInt("opacity_percent", 65)
             .putString("font_id", "micro5")
             .putBoolean("widget_detail_enabled", false)
             .putString("widget_slot_1", "uv")
@@ -130,7 +127,6 @@ class WidgetSettings080Test {
         assertEquals("Bavaria", settings.manualAdminArea)
         assertEquals("Germany", settings.manualCountry)
         assertEquals(TemperatureUnit.FAHRENHEIT, settings.temperatureUnit)
-        assertEquals(65, settings.opacityPercent)
         assertEquals("micro5", settings.fontId)
 
         assertEquals(false, display.detailEnabled)
@@ -160,6 +156,86 @@ class WidgetSettings080Test {
         assertEquals(PressureUnit.HPA, display.pressureUnit)
         assertNull(display.clockTapTarget)
         assertNull(display.dateTapTarget)
+    }
+
+
+    @Test
+    fun `settings from 0_8_2 survive the screen update`() {
+        val customColor = 0xFF123ABC.toInt()
+        prefs().edit()
+            .putString("mode", "BREEZY_ONLY")
+            .putString("manual_lat", "48.1372")
+            .putString("manual_lon", "11.5756")
+            .putString("manual_name", "München")
+            .putString("manual_admin_area", "Bavaria")
+            .putString("manual_country", "Germany")
+            .putBoolean("manual_place_migrated_v1", true)
+            .putString("last_error", "OPEN_METEO: Open-Meteo network error: offline")
+            .putString("temperature_unit", "FAHRENHEIT")
+            .putInt("opacity_percent", 65)
+            .putString("font_id", "jersey15")
+            .putBoolean("widget_detail_enabled", false)
+            .putString("widget_slot_1", "uv")
+            .putString("widget_slot_2", "none")
+            .putString("widget_slot_3", "wind")
+            .putString("widget_slot_4", "precip")
+            .putString("widget_slot_5", "pressure")
+            .putString("widget_wind_unit", "beaufort")
+            .putString("widget_text_size", "large")
+            .putInt("widget_text_color", customColor)
+            .putString("widget_icon_color", "text")
+            .putString("widget_outline", "shadow")
+            .putBoolean("widget_clock_row_enabled", false)
+            .putBoolean("widget_date_row_enabled", false)
+            .putBoolean("widget_forecast_row_enabled", false)
+            .putInt("widget_forecast_days", 4)
+            .putString("widget_date_format", "numeric")
+            .putString("widget_time_format", "12h")
+            .putString("widget_pressure_unit", "mmhg")
+            .putString("widget_clock_tap_target", "com.example.clock/.ClockActivity")
+            .putString("widget_date_tap_target", "com.example.calendar/.CalendarActivity")
+            .commit()
+
+        val settings = SharedPrefsWeatherSettings(context)
+        val display = settings.widgetDisplaySettings()
+
+        assertEquals(SourceMode.BREEZY_ONLY, settings.mode)
+        assertEquals("München", settings.manualName)
+        assertEquals(48.1372, settings.manualLat, 0.0001)
+        assertEquals(11.5756, settings.manualLon, 0.0001)
+        assertEquals("Bavaria", settings.manualAdminArea)
+        assertEquals("Germany", settings.manualCountry)
+        assertEquals(TemperatureUnit.FAHRENHEIT, settings.temperatureUnit)
+        assertEquals("OPEN_METEO: Open-Meteo network error: offline", settings.lastError)
+        assertEquals("jersey15", settings.fontId)
+        assertTrue("legacy other place counts as chosen", settings.manualPlaceChosen)
+        assertEquals(65, prefs().getInt("opacity_percent", -1))
+
+        assertEquals(false, display.detailEnabled)
+        assertEquals(
+            listOf(
+                DetailMetric.UV,
+                DetailMetric.NONE,
+                DetailMetric.WIND,
+                DetailMetric.PRECIPITATION,
+                DetailMetric.PRESSURE,
+            ),
+            display.slots,
+        )
+        assertEquals(WindUnit.BEAUFORT, display.windUnit)
+        assertEquals(WidgetTextSize.LARGE, display.textSize)
+        assertEquals(customColor, display.textColor)
+        assertEquals(IconColorMode.TEXT, display.iconColorMode)
+        assertEquals(OutlineMode.SHADOW, display.outlineMode)
+        assertEquals(false, display.clockRowEnabled)
+        assertEquals(false, display.dateRowEnabled)
+        assertEquals(false, display.forecastRowEnabled)
+        assertEquals(4, display.forecastDays)
+        assertEquals(WidgetDateFormat.NUMERIC, display.dateFormat)
+        assertEquals(WidgetTimeFormat.HOUR_12, display.timeFormat)
+        assertEquals(PressureUnit.MMHG, display.pressureUnit)
+        assertEquals("com.example.clock/.ClockActivity", display.clockTapTarget)
+        assertEquals("com.example.calendar/.CalendarActivity", display.dateTapTarget)
     }
 
     @Test

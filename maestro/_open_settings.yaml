@@ -6,5 +6,6 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/open_config_button"
     waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
-    visible: "Source mode|Quellmodus"
+    visible:
+      id: "org.upbox.weatherwidget:id/config_section_weather_heading"
     timeout: 120000

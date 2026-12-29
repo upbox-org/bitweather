@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="font_press_start_2p" type="id" />
+    <item name="font_micro5" type="id" />
+    <item name="font_jersey15" type="id" />
+    <item name="icon_pack_default" type="id" />
+    <item name="icon_pack_mono" type="id" />
+    <item name="icon_pack_dark" type="id" />
+    <item name="icon_pack_custom" type="id" />
+</resources>

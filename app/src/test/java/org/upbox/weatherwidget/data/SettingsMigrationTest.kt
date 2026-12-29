@@ -4,6 +4,8 @@ package org.upbox.weatherwidget.data
 
 import android.content.Context
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,4 +85,32 @@ class SettingsMigrationTest {
         legacyPrefs().edit().clear().commit()
     }
 
+
+    @Test
+    fun `place hint flag tells default Berlin from a chosen place`() {
+        legacyPrefs().edit().clear().commit()
+        val fresh = SharedPrefsWeatherSettings(context)
+        assertFalse("fresh default Berlin is not user chosen", fresh.manualPlaceChosen)
+
+        fresh.manualPlaceChosen = true
+        assertTrue(fresh.manualPlaceChosen)
+        assertTrue(SharedPrefsWeatherSettings(context).manualPlaceChosen)
+
+        legacyPrefs().edit().clear().commit()
+        val legacyOther = SharedPrefsWeatherSettings(context)
+        legacyOther.manualName = "München"
+        legacyOther.manualLat = 48.1372
+        legacyOther.manualLon = 11.5756
+        assertTrue("stored non-default place counts as chosen", legacyOther.manualPlaceChosen)
+        assertTrue(SharedPrefsWeatherSettings(context).manualPlaceChosen)
+
+        legacyPrefs().edit().clear()
+            .putString("manual_lat", "52.52")
+            .putString("manual_lon", "13.41")
+            .putString("manual_name", "Berlin")
+            .putBoolean("manual_place_migrated_v1", true)
+            .commit()
+        val legacyBerlin = SharedPrefsWeatherSettings(context)
+        assertFalse("old default Berlin stays ambiguous", legacyBerlin.manualPlaceChosen)
+    }
 }

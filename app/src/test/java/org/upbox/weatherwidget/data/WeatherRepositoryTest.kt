@@ -44,7 +44,7 @@ class WeatherRepositoryTest {
         override var lastBreezyPlace: Place? = null,
         override var lastError: String? = null,
         override var temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
-        override var opacityPercent: Int = 100,
+        override var manualPlaceChosen: Boolean = false,
     ) : WeatherSettings
 
     private fun snapshot(

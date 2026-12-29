@@ -5,6 +5,7 @@ package org.upbox.weatherwidget.screenshot
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.provider.Settings
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -25,6 +26,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.upbox.weatherwidget.ConfigActivity
+import org.upbox.weatherwidget.WidgetPreviewView
 import org.upbox.weatherwidget.R
 import org.upbox.weatherwidget.data.FileWeatherCache
 import org.upbox.weatherwidget.data.IconPackStore
@@ -76,39 +78,65 @@ class ConfigActivityScreenshotTest {
         settings.manualLat = 52.52
         settings.manualLon = 13.41
         settings.temperatureUnit = TemperatureUnit.CELSIUS
-        settings.opacityPercent = 100
         IconPackStore(app).selectBuiltin("default")
         FileWeatherCache.forContext(app).write(ScreenshotSupport.configSnapshot())
+        Settings.System.putString(
+            app.contentResolver,
+            Settings.System.TIME_12_24,
+            if (languageTag == "de") "24" else "12",
+        )
 
-        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java)
+            .create().start()
         val activity = controller.get()
+        activity.previewController.nowMillisProvider = { ScreenshotSupport.FIXED_NOW_MILLIS }
+        controller.resume().visible()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         val width = app.resources.displayMetrics.widthPixels
+        val height = app.resources.displayMetrics.heightPixels
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
-        val scroll = content.getChildAt(0) as ScrollView
-        val inner = scroll.getChildAt(0) as View
-        inner.measure(
+        content.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
         )
-        val height = inner.measuredHeight.coerceAtLeast(1)
-        inner.layout(0, 0, width, height)
+        content.layout(0, 0, width, height)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val preview = activity.findViewById<WidgetPreviewView>(R.id.config_preview_image)
+        val deadline = System.currentTimeMillis() + 15_000L
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            if (activity.previewController.completedVersion >= 1 && preview.previewBitmapForTest() != null) break
+            Thread.sleep(10)
+        }
         Shadows.shadowOf(Looper.getMainLooper()).idle()
 
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        var bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(app.getColor(R.color.app_background))
-        inner.draw(canvas)
+        val background = app.getColor(R.color.app_background)
+        canvas.drawColor(background)
+        content.draw(canvas)
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        var last = height - 1
+        outer@ while (last > 0) {
+            val offset = last * width
+            for (x in 0 until width) {
+                if (pixels[offset + x] != background) break@outer
+            }
+            last--
+        }
+        val cropHeight = minOf(height, last + 1 + (24 * app.resources.displayMetrics.density).toInt())
+        bitmap = Bitmap.createBitmap(bitmap, 0, 0, width, cropHeight)
         ScreenshotSupport.captureBitmap(name, bitmap)
         controller.pause().stop().destroy()
     }
 
     @Test
-    @Config(qualifiers = "en-rUS-w411dp-mdpi")
+    @Config(qualifiers = "en-rUS-w411dp-h6000dp-mdpi")
     fun settingsEnglish() = captureSettings("settings_en", "en")
 
     @Test
-    @Config(qualifiers = "de-rDE-w411dp-mdpi")
+    @Config(qualifiers = "de-rDE-w411dp-h6000dp-mdpi")
     fun settingsGerman() = captureSettings("settings_de", "de")
 }

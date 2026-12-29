@@ -22,7 +22,9 @@ interface WeatherSettings {
     var lastBreezyPlace: Place?
     var lastError: String?
     var temperatureUnit: TemperatureUnit
-    var opacityPercent: Int
+
+    /** True once the user picked a place; legacy non-default places count as chosen. */
+    var manualPlaceChosen: Boolean
 }
 
 fun WeatherSettings.manualPlace(): Place = Place(
@@ -139,11 +141,14 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         }
 
     override var lastError: String?
-        get() = prefs.getString(KEY_LAST_ERROR, null)
+        get() = ErrorPrivacy.cutUrlQueries(prefs.getString(KEY_LAST_ERROR, null))
         set(value) {
             val editor = prefs.edit()
-            if (value == null) editor.remove(KEY_LAST_ERROR)
-            else editor.putString(KEY_LAST_ERROR, value)
+            if (value == null) {
+                editor.remove(KEY_LAST_ERROR)
+            } else {
+                editor.putString(KEY_LAST_ERROR, ErrorPrivacy.cutUrlQueries(value) ?: "")
+            }
             editor.apply()
             notifyChanged()
         }
@@ -157,15 +162,31 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             notifyChanged()
         }
 
-    override var opacityPercent: Int
-        get() = prefs.getInt(KEY_OPACITY_PERCENT, DEFAULT_OPACITY_PERCENT)
-            .coerceIn(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT)
+    override var manualPlaceChosen: Boolean
+        get() = prefs.getBoolean(KEY_MANUAL_PLACE_CHOSEN, false) || storedPlaceIsNotDefault()
         set(value) {
-            prefs.edit()
-                .putInt(KEY_OPACITY_PERCENT, value.coerceIn(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT))
-                .apply()
+            prefs.edit().putBoolean(KEY_MANUAL_PLACE_CHOSEN, value).apply()
             notifyChanged()
         }
+
+    /**
+     * Existing installs before the explicit flag have no way to distinguish a
+     * deliberate Berlin choice from the untouched default. Any other stored
+     * place is clearly user-chosen, so only default Berlin stays ambiguous.
+     */
+    private fun storedPlaceIsNotDefault(): Boolean {
+        val name = prefs.getString(KEY_MANUAL_NAME, null)
+        val admin = prefs.getString(KEY_MANUAL_ADMIN_AREA, null)
+        val country = prefs.getString(KEY_MANUAL_COUNTRY, null)
+        val lat = prefs.getString(KEY_MANUAL_LAT, null)?.toDoubleOrNull() ?: DEFAULT_LAT
+        val lon = prefs.getString(KEY_MANUAL_LON, null)?.toDoubleOrNull() ?: DEFAULT_LON
+        if (kotlin.math.abs(lat - DEFAULT_LAT) >= 1e-6) return true
+        if (kotlin.math.abs(lon - DEFAULT_LON) >= 1e-6) return true
+        if (name != null && name != DEFAULT_NAME) return true
+        if (admin != null && admin != DEFAULT_ADMIN_AREA) return true
+        if (country != null && country != DEFAULT_COUNTRY) return true
+        return false
+    }
 
     /** Selected id from the fixed font list (resolved with a default fallback). */
     var fontId: String
@@ -369,9 +390,6 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         const val DEFAULT_NAME = "Berlin"
         const val DEFAULT_ADMIN_AREA = "State of Berlin"
         const val DEFAULT_COUNTRY = "Germany"
-        const val MIN_OPACITY_PERCENT = 0
-        const val MAX_OPACITY_PERCENT = 100
-        const val DEFAULT_OPACITY_PERCENT = 100
         private const val KEY_MODE = "mode"
         private const val KEY_MANUAL_LAT = "manual_lat"
         private const val KEY_MANUAL_LON = "manual_lon"
@@ -382,7 +400,7 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         private const val KEY_LAST_BREEZY_PLACE = "last_breezy_place"
         private const val KEY_LAST_ERROR = "last_error"
         private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
-        private const val KEY_OPACITY_PERCENT = "opacity_percent"
+        private const val KEY_MANUAL_PLACE_CHOSEN = "manual_place_chosen"
         private const val KEY_FONT_ID = "font_id"
         private const val KEY_WIDGET_DETAIL_ENABLED = "widget_detail_enabled"
         private const val KEY_WIDGET_SLOT_PREFIX = "widget_slot_"

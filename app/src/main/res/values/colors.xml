@@ -4,4 +4,5 @@
     <color name="app_text">#FFFFFF</color>
     <color name="app_accent">#FFD166</color>
     <color name="app_muted">#8FA8C0</color>
+    <color name="app_surface">#16283A</color>
 </resources>

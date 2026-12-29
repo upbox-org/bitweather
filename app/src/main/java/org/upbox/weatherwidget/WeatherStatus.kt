@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.upbox.weatherwidget
+
+import android.content.Context
+import android.text.format.DateFormat
+import org.upbox.weatherwidget.data.PlaceDisplay
+import org.upbox.weatherwidget.data.WeatherSnapshot
+import org.upbox.weatherwidget.data.WeatherSource
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/** Plain-language weather status shared by the main and settings screens. */
+object WeatherStatus {
+
+    enum class FailureReason {
+        NETWORK,
+        SOURCE_UNREACHABLE,
+        INVALID_DATA,
+        BREEZY_NOT_INSTALLED,
+        BREEZY_PERMISSION,
+        BREEZY_SHARING_OFF,
+        BREEZY_VERSION,
+        BREEZY_OTHER,
+        OTHER,
+    }
+
+    fun failureReason(lastError: String?): FailureReason? {
+        val text = lastError?.takeIf { it.isNotBlank() } ?: return null
+        val lower = text.lowercase(Locale.US)
+        return when {
+            "network error" in lower ||
+                "unable to resolve host" in lower ||
+                "failed to connect" in lower ||
+                "timeout" in lower ||
+                "timed out" in lower -> FailureReason.NETWORK
+            "no breezy weather installation" in lower ||
+                "breezy weather provider is not installed" in lower ||
+                "providerabsent" in lower -> FailureReason.BREEZY_NOT_INSTALLED
+            "permissionmissing" in lower ||
+                "permission" in lower ||
+                "read_provider" in lower -> FailureReason.BREEZY_PERMISSION
+            "data sharing" in lower -> FailureReason.BREEZY_SHARING_OFF
+            "breezyincompatible" in lower ||
+                "not compatible" in lower ||
+                "version" in lower && "breezy" in lower -> FailureReason.BREEZY_VERSION
+            "breezy" in lower -> FailureReason.BREEZY_OTHER
+            "http " in lower -> FailureReason.SOURCE_UNREACHABLE
+            "parse" in lower ||
+                "invalid" in lower ||
+                "empty" in lower -> FailureReason.INVALID_DATA
+            else -> FailureReason.OTHER
+        }
+    }
+
+    fun failureSentence(context: Context, lastError: String?): String? {
+        val reason = failureReason(lastError) ?: return null
+        val resId = when (reason) {
+            FailureReason.NETWORK -> R.string.failure_network
+            FailureReason.SOURCE_UNREACHABLE -> R.string.failure_source_unreachable
+            FailureReason.INVALID_DATA -> R.string.failure_invalid_data
+            FailureReason.BREEZY_NOT_INSTALLED -> R.string.failure_breezy_not_installed
+            FailureReason.BREEZY_PERMISSION -> R.string.failure_breezy_permission
+            FailureReason.BREEZY_SHARING_OFF -> R.string.failure_breezy_sharing
+            FailureReason.BREEZY_VERSION -> R.string.failure_breezy_version
+            FailureReason.BREEZY_OTHER -> R.string.failure_breezy_other
+            FailureReason.OTHER -> R.string.failure_other
+        }
+        return context.getString(resId)
+    }
+
+    fun sourceLabel(context: Context, source: WeatherSource): String = when (source) {
+        WeatherSource.BREEZY -> context.getString(R.string.main_source_breezy)
+        WeatherSource.OPEN_METEO -> context.getString(R.string.main_source_open_meteo)
+    }
+
+    fun statusLine(context: Context, snapshot: WeatherSnapshot?): String {
+        if (snapshot == null) return context.getString(R.string.main_no_weather)
+        val place = PlaceDisplay.displayName(snapshot.place)
+        val time = formatTime(context, snapshot.updatedAt)
+        val source = sourceLabel(context, snapshot.source)
+        return context.getString(R.string.main_weather_status, place, time, source)
+    }
+
+    fun formatTime(context: Context, millis: Long): String {
+        val is24Hour = DateFormat.is24HourFormat(context)
+        val pattern = if (is24Hour) "HH:mm" else "h:mm a"
+        val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+        val format = SimpleDateFormat(pattern, locale)
+        format.timeZone = TimeZone.getDefault()
+        return format.format(Date(millis))
+    }
+}

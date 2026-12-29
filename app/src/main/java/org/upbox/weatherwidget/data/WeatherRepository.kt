@@ -61,7 +61,7 @@ class WeatherRepository(
                 }
                 cache.write(snapshot)
                 val errorText = errors.joinToString(ERROR_SEPARATOR).takeIf { it.isNotEmpty() }
-                settings.lastError = errorText
+                settings.lastError = ErrorPrivacy.cutUrlQueries(errorText)
                 return RefreshResult.Success(
                     snapshot = snapshot,
                     usedFallback = errors.isNotEmpty(),
@@ -75,7 +75,7 @@ class WeatherRepository(
         }
 
         val errorText = errors.joinToString(ERROR_SEPARATOR)
-        settings.lastError = errorText
+        settings.lastError = ErrorPrivacy.cutUrlQueries(errorText)
         return RefreshResult.Failure(
             errors = errors.toList(),
             cached = cache.read(),

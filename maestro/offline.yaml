@@ -27,6 +27,19 @@ appId: org.upbox.weatherwidget
     timeout: 120000
 - scrollUntilVisible:
     element:
+      id: "org.upbox.weatherwidget:id/diagnostics_toggle"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
+- tapOn:
+    id: "org.upbox.weatherwidget:id/diagnostics_toggle"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/diagnostics_privacy_note"
+- scrollUntilVisible:
+    element:
       id: "org.upbox.weatherwidget:id/updated_at"
     direction: DOWN
     timeout: 120000
@@ -60,7 +73,7 @@ appId: org.upbox.weatherwidget
 # does not depend on how many scroll steps the assertions above needed.
 - scrollUntilVisible:
     element:
-      text: "Weather settings & debug"
+      id: "org.upbox.weatherwidget:id/config_section_weather_heading"
     direction: UP
     timeout: 120000
     speed: 40

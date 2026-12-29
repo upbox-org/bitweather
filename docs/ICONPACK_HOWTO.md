@@ -84,17 +84,17 @@ It must print `PASS`.
 ## Install through Settings > Icon pack
 
 1. Open the bitweather app.
-2. Tap **Weather settings & debug**.
+2. Tap **Settings**.
 3. Scroll to **Icon pack**.
 4. Tap **Choose folder…**.
 5. In the phone's folder picker, open the pack folder (the one that directly
    contains `pack.json`) and confirm with **Use this folder**.
 6. bitweather checks every file. On success it says **Icon pack installed:**
-   followed by your pack's name and shows **Active: ... — installed icon
-   pack**.
-7. To switch back, choose any built-in pack (for example **bitweather
-   default**) in the Icon pack list; your installed pack stays in the list so
-   you can select it again.
+   followed by the pack name, and the installed pack shows its name, author
+   and licence in the **Icon pack** list.
+7. To switch back, choose any built-in pack (for example **Colour**) in the
+   Icon pack list; your installed pack stays in the list so you can select it
+   again.
 
 The old pack stays active if anything is wrong. Nothing is installed until
 every check passes.

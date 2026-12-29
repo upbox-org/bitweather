@@ -29,7 +29,7 @@ class GeocodingParserTest {
         assertEquals("Germany", berlin.country)
         assertEquals(52.52437, berlin.lat, 0.00001)
         assertEquals(13.41053, berlin.lon, 0.00001)
-        assertEquals("Berlin — State of Berlin, Germany", berlin.label())
+        assertEquals("Berlin, State of Berlin, Germany", berlin.label())
 
         val place = berlin.toPlace()
         assertEquals("Berlin", place.name)

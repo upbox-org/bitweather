@@ -127,14 +127,15 @@ positive control and must contain roborazzi/robolectric entries):
 
 | Flow | What it exercises |
 | --- | --- |
-| `settings_en_de` | Main screen and weather settings in English, app language switched to German through the system App languages picker, main screen and settings verified in German, then restored to English. Also captures app-area goldens of the main and settings screens without the status bar. |
-| `fonts_and_packs` | Selects each checked font (Press Start 2P, Micro 5, Jersey 15) and each built-in icon pack (default, mono, dark mono), verifies its name/status is shown and captures home screenshots that must differ (plus scrolled settings screenshots). |
-| `style_settings` | Selects every text colour preset, rejects an invalid hex value while keeping the previous colour, applies a valid custom hex value, switches text outline Off/Shadow/Outline and resets all display settings through the confirmation dialog (including Cancel). |
-| `rows_and_formats` | Turns forecast, clock, date/place and detail rows off and back on, selects 3/4/5 forecast days, all date formats, 12-hour and 24-hour clocks, restores the system time format, and selects hPa/inHg/mmHg pressure units, with home screenshots and home changes verified. |
-| `widget_pin` | Taps "Pin bitweather widget", accepts the launcher sheet and the system confirm dialog, verifies the fixture widget on the home screen and captures its screenshot. |
+| `settings_en_de` | Main screen and settings in English, app language switched to German through the system App languages picker, main screen and settings verified in German, then restored to English. Asserts the widget preview, captures app-area goldens of the main and settings screens without the status bar. |
+| `fonts_and_packs` | Selects each checked font (Press Start 2P, Micro 5, Jersey 15) and each built-in icon pack (Colour, Light one colour, Dark one colour) by control id, verifies its name and checked state and captures home screenshots that must differ (plus scrolled settings screenshots). |
+| `style_settings` | Selects every text colour preset; checks that the own-colour field appears for Own colour and disappears for a preset; rejects an invalid hex value while keeping the previous colour; applies a valid custom hex value; switches text outline None/Shadow/Outline and resets all display settings through the confirmation dialog (including Cancel). |
+| `rows_and_formats` | Turns forecast, clock, date/place and detail rows off and back on; checks the greyed-out forecast days, date format, time format and detail slot controls while their row is off; selects 3/4/5 forecast days, all date formats, 12-hour and 24-hour clocks, restores the system time format, and selects hPa/inHg/mmHg pressure units, with home screenshots and home changes verified. |
+| `widget_pin` | Verifies the main screen preview and status, captures the main screen, then taps "Add widget", accepts the launcher sheet and the system confirm dialog, verifies the fixture widget on the home screen and captures its screenshot. |
 | `widget_taps` | Before the flow, restores the recorded Breezy Weather 6.2.3 database `maestro/fixtures/breezyweather.db` (raw daily list starting 2026-12-20) because an emulator boot can refresh Breezy with the host date; the flow then prints the first dates of Breezy's raw daily list (must start with yesterday 2026-12-20 under the fixed clock, otherwise reports the case as NOT proven), grants Breezy read permission, taps the widget clock, date, place and forecast columns 0 (2026-12-21) and 2 (2026-12-23), asserting the **selected** date in Breezy's DetailsActivity hierarchy (Maestro `selected: true` + `containsChild`, plus saved screen-hierarchy evidence) and the top-resumed activity; revokes Breezy permission, taps column 2, asserts Breezy shows today (day 21) and scans logcat for crashes/ANRs. Saves dumpsys evidence under `out/maestro/logs/widget_taps_*.dumpsys.txt`. |
 | `widget_tap_cold` | Restores the same Breezy database, force-stops Breezy and holds its next start for 3 s: a loop on the device waits for the new process and stops it with `SIGSTOP`, then continues it, so any app version meets the same slow start without a hook in the app. The first tap goes to forecast column 2 and must open 2026-12-23. `breezy_cold_check.js` reads the event log and fails unless this tap started Breezy through its provider and the start was really held. Then the same with 6 s and Home while waiting: the launcher must stay in front for 6 s after Breezy is running. Proof lines are in `out/maestro/logs/widget_tap_cold_proof.log`; the flow fails without them. |
-| `offline` | Uses the `OPEN_METEO_ONLY` writable fixture. Enables airplane mode, pins the widget and verifies the stale marker; opens settings, taps Refresh now and verifies last error starts with `OPEN_METEO` and names a network failure, cached values stay, `updatedAt` stays the stale fixture value and the stale marker stays visible; disables airplane mode, taps Refresh now again and verifies a new `updatedAt` (fresh), `lastError` is `none` and the stale marker is gone on the widget. |
+| `offline` | Uses the `OPEN_METEO_ONLY` writable fixture. Enables airplane mode, pins the widget and verifies the stale marker; opens settings, taps Refresh now, opens Diagnostics and verifies last error starts with `OPEN_METEO` and names a network failure, cached values stay, `updatedAt` stays the stale fixture value and the stale marker stays visible; disables airplane mode, taps Refresh now again and verifies a new `updatedAt` (fresh), `lastError` is `none` and the stale marker is gone on the widget. |
+| `diagnostics` | Opens and closes the Diagnostics panel, verifies the privacy note, checks that the raw values show rounded coordinates (52.5, 13.4) and not the exact fixture values, and captures closed and open goldens. |
 
 ### Full-resolution Maestro screenshot goldens
 
@@ -187,12 +188,10 @@ no clock masks):
   with a written reason instead).
 - `fonts_and_packs`, `style_settings` and `rows_and_formats` also use the same
   cropped rule in the `different` check to prove the expected widget states
-  actually change. The two scrolled ConfigActivity captures in
-  `fonts_and_packs` use the helper's `/scroll-config` endpoint: it reopens
-  ConfigActivity at the top and applies five slow `motionevent` drags with a
-  pause before `UP`, which was verified pixel-identical across repeated runs
-  (no fling drift). The `offline_refresh_failed` capture is likewise scrolled
-  back to the clamped top title before the screenshot.
+  actually change. Flows reach each control with `scrollUntilVisible` on a
+  stable control id, so screenshots do not depend on a fixed number of swipes.
+  The `offline_refresh_failed` capture is scrolled back to the weather section
+  heading before the screenshot.
 - `maestro/_home_widget.yaml` calls the helper only to set the clock, send the
   redraw broadcast and press `KEYCODE_HOME`. Maestro itself then finds the
   widget: a short optional `extendedWaitUntil` on

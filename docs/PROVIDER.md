@@ -222,7 +222,7 @@ The metric URI is additive in 0.5.0; the weather/font URIs above are unchanged.
 
 After every refresh attempt (the `RefreshWorker`, including manual **Refresh
 now** in the app), after every settings change (source mode, manual place
-coordinates/display name, temperature unit, opacity, font and the internal
+coordinates/display name, temperature unit, font and the internal
 last-place/last-error updates), and after an icon pack change (installing a
 validated pack or returning to the default), bitweather calls:
 
