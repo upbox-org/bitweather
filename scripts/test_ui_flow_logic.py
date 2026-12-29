@@ -30,6 +30,11 @@ class UiFlowLogicTests(unittest.TestCase):
         (sdk / "emulator/emulator").chmod(0o755)
         state = tmp / "state"
         state.write_text("android\n")
+        prefs = tmp / "weather_settings.xml"
+        prefs.write_text(
+            '<map><string name="mode">OPEN_METEO_ONLY</string></map>\n',
+            encoding="utf-8",
+        )
         fake_adb = sdk / "platform-tools/adb"
         fake_adb.write_text(textwrap.dedent(f"""\
             #!/usr/bin/env bash
@@ -60,6 +65,12 @@ class UiFlowLogicTests(unittest.TestCase):
                   echo "ignored"; fi ;;
               *"getprop persist.sys.timezone"*) echo Europe/Berlin ;;
               *"shell date "*) echo "Mon Dec 21 21:02:00 CET 2026" ;;
+              *"shell am broadcast "*) echo "Broadcast completed: result=0" ;;
+              *"shell cmd connectivity airplane-mode enable"*) echo "Airplane mode enabled" ;;
+              *"shell cmd connectivity airplane-mode disable"*) echo "Airplane mode disabled" ;;
+              *"shell settings put global airplane_mode_on "*) echo ok ;;
+              *"shell run-as org.upbox.weatherwidget cat shared_prefs/weather_settings.xml"*)
+                cat "{prefs}" ;;
               *"exec-out screencap -p"*) printf '\\211PNG\\r\\n\\032\\nFAKE' ;;
               *"cat /proc/meminfo"*) echo "MemTotal: 1 kB" ;;
               *"dumpsys"*|*"root"*|*"wait-for-device"*) echo "ok" ;;
@@ -82,7 +93,7 @@ done
 if [ -n "$out" ]; then
   printf '<testsuites><testsuite><testcase><failure>fake flow failure on purpose</failure></testcase></testsuite></testsuites>' > "$out"
 fi
-exit 1
+exit "${{FAKE_MAESTRO_EXIT:-1}}"
 '''
         fake_maestro.write_text(junit_dir_script, encoding="utf-8")
         fake_maestro.chmod(0o755)
@@ -219,6 +230,133 @@ cat "$MAESTRO_OUT/flow-results.txt"
             self.assertNotIn("REPEAT", out)
             self.assertIn("FAIL widget_pin", out)
             self.assertTrue(list((tmp / "out" / "evidence").glob("widget_pin-*")))
+            calls = (tmp / "adb-calls.log").read_text()
+            self.assertIn("shell cmd connectivity airplane-mode disable", calls)
+            self.assertIn("shell settings put global airplane_mode_on 0", calls)
+
+    def test_prepare_flow_sets_airplane_and_fixture_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            env = self._setup_env(tmp, "")
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+prepare_flow widget_pin
+echo "RC=$?"
+"""
+            proc = self._run_bash(env, script)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn("RC=0", proc.stdout)
+            calls = (tmp / "adb-calls.log").read_text()
+            enable = calls.index("shell cmd connectivity airplane-mode enable")
+            broadcast = calls.index("shell am broadcast ")
+            self.assertLess(enable, broadcast)
+            self.assertIn("settings put global airplane_mode_on 1", calls)
+            broadcast_line = next(
+                line for line in calls.splitlines() if line.startswith("shell am broadcast ")
+            )
+            self.assertNotIn("--ez breezy true", broadcast_line)
+
+            (tmp / "adb-calls.log").write_text("")
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+prepare_flow widget_taps
+echo "RC=$?"
+"""
+            proc = self._run_bash(env, script)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn("RC=0", proc.stdout)
+            calls = (tmp / "adb-calls.log").read_text()
+            self.assertNotIn("airplane-mode enable", calls)
+            self.assertNotIn("airplane_mode_on 1", calls)
+            broadcast_line = next(
+                line for line in calls.splitlines() if line.startswith("shell am broadcast ")
+            )
+            self.assertIn("--ez breezy true", broadcast_line)
+
+    def test_planted_last_error_fails_prepare_and_flow_check(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            env = self._setup_env(tmp, "")
+            (tmp / "weather_settings.xml").write_text(
+                '<map><string name="last_error">planted BREEZY failure</string></map>\n',
+                encoding="utf-8",
+            )
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+prepare_flow widget_pin
+echo "PREPARE_RC=$?"
+"""
+            proc = self._run_bash(env, script)
+            self.assertNotEqual(proc.returncode, 0)
+            out = proc.stdout + proc.stderr
+            self.assertIn("stored last_error is not empty after preparing widget_pin", out)
+            self.assertIn("planted BREEZY failure", out)
+
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+if check_stored_last_error widget_pin "after widget_pin"; then
+  echo "CHECK=pass"
+else
+  echo "CHECK=fail: $LAST_ERROR_DETAIL"
+fi
+if check_stored_last_error offline "after offline"; then
+  echo "OFFLINE=pass"
+else
+  echo "OFFLINE=fail"
+fi
+"""
+            proc = self._run_bash(env, script)
+            out = proc.stdout + proc.stderr
+            self.assertIn("CHECK=fail: stored last_error is not empty after widget_pin", out)
+            self.assertIn("planted BREEZY failure", out)
+            self.assertIn("OFFLINE=pass", out)
+
+    def test_last_error_after_flow_fails_and_clean_flow_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            env = self._setup_env(tmp, "I LoaderTask: loading workspace complete\\n")
+            env["FAKE_MAESTRO_EXIT"] = "0"
+            (tmp / "weather_settings.xml").write_text(
+                '<map><string name="last_error">planted OPEN_METEO error</string></map>\n',
+                encoding="utf-8",
+            )
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+python3() {
+  if [[ $1 == *scripts/extract_maestro_bounds.py ]]; then return 0; fi
+  /usr/bin/python3 "$@"
+}
+is_booted() { return 0; }
+prepare_flow() { return 0; }
+post_check() { return 0; }
+stop_emulator() { return 0; }
+emu_pids() { echo 123; }
+mkdir -p "$MAESTRO_OUT/logs" "$MAESTRO_OUT/screens" "$MAESTRO_OUT/artifacts" "$OUT_DIR/screenshots"
+: > "$MAESTRO_OUT/flow-results.txt"
+FAILURES=()
+run_flow widget_pin
+cat "$MAESTRO_OUT/flow-results.txt"
+printf 'FAILURES=%s\\n' "${FAILURES[*]:-}"
+"""
+            proc = self._run_bash(env, script)
+            out = proc.stdout + proc.stderr
+            self.assertIn("FAIL widget_pin stored last_error is not empty after widget_pin", out)
+            self.assertIn("planted OPEN_METEO error", out)
+            self.assertIn("FAILURES=widget_pin:", out)
+
+            (tmp / "weather_settings.xml").write_text(
+                '<map><string name="mode">OPEN_METEO_ONLY</string></map>\n',
+                encoding="utf-8",
+            )
+            proc = self._run_bash(env, script)
+            out = proc.stdout + proc.stderr
+            self.assertIn("PASS widget_pin", out)
+            self.assertIn("FAILURES=\n", out + "\n")
 
 
 if __name__ == "__main__":

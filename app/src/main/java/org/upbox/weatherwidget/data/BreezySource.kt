@@ -58,6 +58,7 @@ class BreezySource(
                 timeZoneId = location.timeZone,
                 nowMillis = clock(),
                 json = json,
+                locationId = location.id,
             )
         } catch (e: WeatherSourceException) {
             throw failed(e)

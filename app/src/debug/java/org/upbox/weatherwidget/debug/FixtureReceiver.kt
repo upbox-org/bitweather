@@ -24,16 +24,19 @@ import java.time.OffsetDateTime
  * Debug-only fixture hook for deterministic Maestro UI tests.
  *
  * Triggered by the broadcast action [ACTION_FIXTURE] with optional boolean
- * extras [EXTRA_STALE], [EXTRA_OFFLINE] and [EXTRA_REDRAW]. It writes a fixed
+ * extras [EXTRA_STALE], [EXTRA_BREEZY] and [EXTRA_REDRAW]. It writes a fixed
  * snapshot and fixed place into the normal cache/settings and immediately
  * redraws placed widgets. The fixture clock is fixed at Mon 2026-12-21 21:02
  * Europe/Berlin and the forecast/precipitation dates match that day, so the
- * UI tests do not depend on the calendar date. [EXTRA_OFFLINE] selects
- * OPEN_METEO_ONLY and leaves the files directory writable so the offline flow
- * can prove a network failure keeps the cache and a later refresh replaces
- * it. [EXTRA_REDRAW] only re-renders placed widgets from the existing cache.
- * The receiver and fixed data exist only in the debug source set and debug
- * manifest.
+ * UI tests do not depend on the calendar date. By default it selects
+ * OPEN_METEO_ONLY with source OPEN_METEO and leaves the files directory
+ * writable; the UI test script switches airplane mode on for those flows so
+ * WorkManager waits for a network and no refresh replaces the fixture.
+ * [EXTRA_BREEZY] selects BREEZY_ONLY with source BREEZY and makes the files
+ * directory read-only after writing the cache so the Breezy tap flows keep
+ * the fixture despite their read-only storage. [EXTRA_REDRAW] only re-renders
+ * placed widgets from the existing cache. The receiver and fixed data exist
+ * only in the debug source set and debug manifest.
  */
 class FixtureReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -43,7 +46,7 @@ class FixtureReceiver : BroadcastReceiver() {
             BitweatherWidgetProvider.updateAllWidgets(app)
             return
         }
-        val offline = intent.getBooleanExtra(EXTRA_OFFLINE, false)
+        val breezy = intent.getBooleanExtra(EXTRA_BREEZY, false)
         val stale = intent.getBooleanExtra(EXTRA_STALE, false)
         val updatedAt = if (stale) FIXED_NOW_MILLIS - STALE_AGE_MILLIS else FIXED_NOW_MILLIS
         val today = LocalDate.parse(FIXED_DATE)
@@ -78,38 +81,40 @@ class FixtureReceiver : BroadcastReceiver() {
             ),
             daily = daily,
             updatedAt = updatedAt,
-            source = WeatherSource.OPEN_METEO,
+            source = if (breezy) WeatherSource.BREEZY else WeatherSource.OPEN_METEO,
             precip = PrecipWindow(
                 probMax = 40,
                 startsAt = "2026-12-21T20:00:00+01:00",
                 endsAt = "2026-12-21T22:00:00+01:00",
                 ongoing = false,
+                runProbMax = 40,
             ),
         )
         val settings = SharedPrefsWeatherSettings(app)
-        settings.mode = if (offline) SourceMode.OPEN_METEO_ONLY else SourceMode.BREEZY_ONLY
+        settings.mode = if (breezy) SourceMode.BREEZY_ONLY else SourceMode.OPEN_METEO_ONLY
         settings.manualName = "Berlin"
         settings.manualLat = 52.52
         settings.manualLon = 13.41
         settings.manualAdminArea = "State of Berlin"
         settings.manualCountry = "Germany"
         // Maestro grants declared runtime permissions on launch, so a Breezy
-        // refresh can succeed even in BREEZY_ONLY mode. Make the files
-        // directory read-only after writing the fixture so WeatherRepository
-        // cannot replace the cached snapshot (cache.write then fails inside
-        // its try block and the fixture is kept). The offline flow uses
-        // OPEN_METEO_ONLY with network enabled only after its first refresh
-        // attempt, so it keeps the directory writable for the later success.
+        // refresh can succeed even in BREEZY_ONLY mode. For the Breezy tap
+        // flows make the files directory read-only after writing the fixture
+        // so WeatherRepository cannot replace the cached snapshot (cache.write
+        // then fails inside its try block and the fixture is kept). The
+        // Open-Meteo-only flows rely on airplane mode plus the WorkManager
+        // network constraint instead, so they keep the directory writable
+        // (the offline flow needs that for its later successful refresh).
         val filesDir = app.filesDir
         filesDir.setWritable(true, false)
-        if (offline) {
-            FileWeatherCache.forContext(app).write(snapshot)
-        } else {
+        if (breezy) {
             try {
                 FileWeatherCache.forContext(app).write(snapshot)
             } finally {
                 filesDir.setWritable(false, false)
             }
+        } else {
+            FileWeatherCache.forContext(app).write(snapshot)
         }
         settings.lastError = null
         WeatherDataProvider.notifyChanged(app)
@@ -119,7 +124,7 @@ class FixtureReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_FIXTURE = "org.upbox.weatherwidget.debug.FIXTURE"
         const val EXTRA_STALE = "stale"
-        const val EXTRA_OFFLINE = "offline"
+        const val EXTRA_BREEZY = "breezy"
         const val EXTRA_REDRAW = "redraw"
         const val FIXED_DATE = "2026-12-21"
         val FIXED_NOW_MILLIS: Long =

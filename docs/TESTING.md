@@ -79,18 +79,26 @@ build contains a fixture hook that does not exist in release builds. A
 debug-only `BroadcastReceiver`
 (`org.upbox.weatherwidget.debug.FixtureReceiver`, action
 `org.upbox.weatherwidget.debug.FIXTURE`, optional boolean extras `stale`,
-`offline` and `redraw`) writes a fixed weather snapshot for Berlin with fixed
+`breezy` and `redraw`) writes a fixed weather snapshot for Berlin with fixed
 date/time **Mon 2026-12-21 21:02 Europe/Berlin** (forecast dates
 2026-12-21..2026-12-28, precipitation window 2026-12-21 20:00-22:00
 +01:00, `updatedAt` fixed at 21:02 or 16:02 when `stale=true`). By default it
-switches to `BREEZY_ONLY` and makes the app files directory read-only after
-writing the cache so a background refresh cannot replace the fixture.
-`offline=true` switches to `OPEN_METEO_ONLY` and leaves the directory writable
-so the offline flow can fail a refresh without replacing the cache and later
-write a fresh snapshot. `redraw=true` only re-renders placed widgets from the
-existing cache. The debug manifest additionally exports `ConfigActivity` for
-the resume helper used between home-screen screenshots. Both exist only in
-`app/src/debug/` and the debug manifest.
+switches to `OPEN_METEO_ONLY` with source `OPEN_METEO` and leaves the app files
+directory writable. `ui-test.sh` switches airplane mode on in `prepare_flow`
+before this broadcast for every flow except `widget_taps` and `widget_tap_cold`;
+WorkManager then waits for a network (`RefreshPolicy`), so no refresh runs and
+no error is stored. `breezy=true` selects `BREEZY_ONLY` with source `BREEZY`
+and makes the files directory read-only after writing the cache so the Breezy
+tap flows keep the fixture despite a network-enabled refresh. The offline flow
+uses the default Open-Meteo fixture with its own airplane-mode sequence. The
+script switches airplane mode off after every flow, including failures, and on
+abort. After preparing a flow and again after a successful flow it checks that
+the stored `last_error` in `shared_prefs/weather_settings.xml` is empty (except
+in `offline`, which intentionally stores a network error). `redraw=true` only
+re-renders placed widgets from the existing cache. The debug manifest
+additionally exports `ConfigActivity` for the resume helper used between
+home-screen screenshots. Both exist only in `app/src/debug/` and the debug
+manifest.
 
 No app clock override exists in either source set: the helper sets the AVD wall
 clock (`settings put global auto_time 0` and `date 122121022026.00`, timezone
@@ -106,7 +114,7 @@ positive control and must find the fixture and fixed clock):
 ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:processReleaseManifest :app:compileReleaseKotlin
 grep -R "FixtureReceiver\|debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02" \
   app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
-grep -R -a "FixtureReceiver\|org.upbox.weatherwidget.debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02\|EXTRA_OFFLINE" \
+grep -R -a "FixtureReceiver\|org.upbox.weatherwidget.debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02\|EXTRA_BREEZY" \
   app/build/intermediates/built_in_kotlinc/release/compileReleaseKotlin/classes
 grep -R "FixtureReceiver\|debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02" \
   app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml \
@@ -132,9 +140,9 @@ positive control and must contain roborazzi/robolectric entries):
 | `style_settings` | Selects every text colour preset; checks that the own-colour field appears for Own colour and disappears for a preset; rejects an invalid hex value while keeping the previous colour; applies a valid custom hex value; switches text outline None/Shadow/Outline and resets all display settings through the confirmation dialog (including Cancel). |
 | `rows_and_formats` | Turns forecast, clock, date/place and detail rows off and back on; checks the greyed-out forecast days, date format, time format and detail slot controls while their row is off; selects 3/4/5 forecast days, all date formats, 12-hour and 24-hour clocks, restores the system time format, and selects hPa/inHg/mmHg pressure units, with home screenshots and home changes verified. |
 | `widget_pin` | Verifies the main screen preview and status, captures the main screen, then taps "Add widget", accepts the launcher sheet and the system confirm dialog, verifies the fixture widget on the home screen and captures its screenshot. |
-| `widget_taps` | Before the flow, restores the recorded Breezy Weather 6.2.3 database `maestro/fixtures/breezyweather.db` (raw daily list starting 2026-12-20) because an emulator boot can refresh Breezy with the host date; the flow then prints the first dates of Breezy's raw daily list (must start with yesterday 2026-12-20 under the fixed clock, otherwise reports the case as NOT proven), grants Breezy read permission, taps the widget clock, date, place and forecast columns 0 (2026-12-21) and 2 (2026-12-23), asserting the **selected** date in Breezy's DetailsActivity hierarchy (Maestro `selected: true` + `containsChild`, plus saved screen-hierarchy evidence) and the top-resumed activity; revokes Breezy permission, taps column 2, asserts Breezy shows today (day 21) and scans logcat for crashes/ANRs. Saves dumpsys evidence under `out/maestro/logs/widget_taps_*.dumpsys.txt`. |
-| `widget_tap_cold` | Restores the same Breezy database, force-stops Breezy and holds its next start for 3 s: a loop on the device waits for the new process and stops it with `SIGSTOP`, then continues it, so any app version meets the same slow start without a hook in the app. The first tap goes to forecast column 2 and must open 2026-12-23. `breezy_cold_check.js` reads the event log and fails unless this tap started Breezy through its provider and the start was really held. Then the same with 6 s and Home while waiting: the launcher must stay in front for 6 s after Breezy is running. Proof lines are in `out/maestro/logs/widget_tap_cold_proof.log`; the flow fails without them. |
-| `offline` | Uses the `OPEN_METEO_ONLY` writable fixture. Enables airplane mode, pins the widget and verifies the stale marker; opens settings, taps Refresh now, opens Diagnostics and verifies last error starts with `OPEN_METEO` and names a network failure, cached values stay, `updatedAt` stays the stale fixture value and the stale marker stays visible; disables airplane mode, taps Refresh now again and verifies a new `updatedAt` (fresh), `lastError` is `none` and the stale marker is gone on the widget. |
+| `widget_taps` | Uses the `BREEZY_ONLY`/source `BREEZY` read-only fixture with network enabled. Before the flow, restores the recorded Breezy Weather 6.2.3 database `maestro/fixtures/breezyweather.db` (raw daily list starting 2026-12-20) because an emulator boot can refresh Breezy with the host date; the flow then prints the first dates of Breezy's raw daily list (must start with yesterday 2026-12-20 under the fixed clock, otherwise reports the case as NOT proven), grants Breezy read permission, taps the widget clock, date, place and forecast columns 0 (2026-12-21) and 2 (2026-12-23), asserting the **selected** date in Breezy's DetailsActivity hierarchy (Maestro `selected: true` + `containsChild`, plus saved screen-hierarchy evidence) and the top-resumed activity; revokes Breezy permission, taps column 2, asserts Breezy shows today (day 21) and scans logcat for crashes/ANRs. Saves dumpsys evidence under `out/maestro/logs/widget_taps_*.dumpsys.txt`. |
+| `widget_tap_cold` | Uses the same `BREEZY_ONLY`/source `BREEZY` read-only fixture with network enabled. Restores the same Breezy database, force-stops Breezy and holds its next start for 3 s: a loop on the device waits for the new process and stops it with `SIGSTOP`, then continues it, so any app version meets the same slow start without a hook in the app. The first tap goes to forecast column 2 and must open 2026-12-23. `breezy_cold_check.js` reads the event log and fails unless this tap started Breezy through its provider and the start was really held. Then the same with 6 s and Home while waiting: the launcher must stay in front for 6 s after Breezy is running. Proof lines are in `out/maestro/logs/widget_tap_cold_proof.log`; the flow fails without them. |
+| `offline` | Uses the default `OPEN_METEO_ONLY`/source `OPEN_METEO` writable fixture with its own airplane-mode sequence. Enables airplane mode, pins the widget and verifies the stale marker; opens settings, taps Refresh now, opens Diagnostics and verifies last error starts with `OPEN_METEO` and names a network failure, cached values stay, `updatedAt` stays the stale fixture value and the stale marker stays visible; disables airplane mode, taps Refresh now again and verifies a new `updatedAt` (fresh), `lastError` is `none` and the stale marker is gone on the widget. |
 | `diagnostics` | Opens and closes the Diagnostics panel, verifies the privacy note, checks that the raw values show rounded coordinates (52.5, 13.4) and not the exact fixture values, and captures closed and open goldens. |
 
 ### Full-resolution Maestro screenshot goldens

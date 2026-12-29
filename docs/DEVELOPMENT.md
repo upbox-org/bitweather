@@ -64,6 +64,10 @@ directly and does not depend on the provider.
 - **Unknown widget size:** some launchers do not report the size of a widget
   pinned from the app until they restart. On Android 12 and later bitweather
   then sends several sizes and the launcher picks the one that fits.
+- **Several sizes at once:** launchers report the size for the upright and the
+  landscape home screen. Every update contains a drawing for each, because the
+  widget also redraws behind an app in landscape. No drawing is larger than the
+  display, and a widget that cannot be drawn keeps its old picture.
 - **Colours and outline:** text colour presets (white, black, amber, green,
   cyan, pink) plus validated `#RRGGBB`; icon colour original or same as text;
   text outline Off, Shadow or Outline. The default is Outline. Shadow and
@@ -137,7 +141,8 @@ directly and does not depend on the provider.
   never becomes empty when cached data exists.
 - **Refresh:** WorkManager periodic work every 30 minutes (network constraint
   only for Open-Meteo-only mode), plus boot, widget add/update and Breezy
-  update-notifier triggers and a manual **Refresh now**. Every refresh and
+  update-notifier triggers (at most one refresh in 5 minutes, later ones are
+  postponed) and a manual **Refresh now**. Every refresh and
   settings change notifies `content://org.upbox.weatherwidget.data/v1`
   descendants.
 - **Optional provider:** the same cache backs the contract v1 provider

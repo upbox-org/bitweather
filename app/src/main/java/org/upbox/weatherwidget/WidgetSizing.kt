@@ -18,7 +18,7 @@ data class WidgetPixelSize(
 )
 
 /**
- * Converts launcher size options into an exact bitmap pixel size.
+ * Reads the launcher size options and converts dp into exact bitmap pixels.
  *
  * Launcher3 unions all supported device profile sizes into one rect:
  * portrait is the narrower/taller combination (minWidth, maxHeight) and
@@ -46,15 +46,18 @@ object WidgetSizing {
         return (if (landscape) landscapeHeight else portrait) ?: DEFAULT_HEIGHT_DP
     }
 
-    fun pixelSize(
-        options: WidgetOptions,
-        density: Float,
-        landscape: Boolean = false,
-    ): WidgetPixelSize {
+    /** The size to draw on old versions while [options] are incomplete. */
+    fun default(options: WidgetOptions) = WidgetSizeDp(
+        widthDp(options, landscape = false).toFloat(),
+        heightDp(options, landscape = false).toFloat(),
+    )
+
+    fun pixelSize(size: WidgetSizeDp, density: Float): WidgetPixelSize {
         val safeDensity = if (density > 0f) density else 1f
-        val width = (widthDp(options, landscape) * safeDensity).roundToInt().coerceAtLeast(1)
-        val height = (heightDp(options, landscape) * safeDensity).roundToInt().coerceAtLeast(1)
-        return WidgetPixelSize(width, height)
+        return WidgetPixelSize(
+            (size.width * safeDensity).roundToInt().coerceAtLeast(1),
+            (size.height * safeDensity).roundToInt().coerceAtLeast(1),
+        )
     }
 
     private fun firstPositive(vararg values: Int): Int? = values.firstOrNull { it > 0 }

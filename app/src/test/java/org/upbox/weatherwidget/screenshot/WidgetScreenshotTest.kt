@@ -324,8 +324,8 @@ class WidgetScreenshotTest {
 
     @Test
     fun precipitationTimes() {
-        val now = PrecipWindow(40, null, "2026-12-20T22:00:00+01:00", true)
-        val later = PrecipWindow(60, "2026-12-20T23:00:00+01:00", "2026-12-21T02:00:00+01:00", false)
+        val now = PrecipWindow(40, null, "2026-12-20T22:00:00+01:00", true, runProbMax = 40)
+        val later = PrecipWindow(60, "2026-12-20T23:00:00+01:00", "2026-12-21T02:00:00+01:00", false, runProbMax = 60)
         for (locale in locales) for ((key, window) in listOf("now" to now, "later" to later)) {
             captureWidget(
                 name = "widget_press-start-2p_4x2_${locale}_precip-$key",

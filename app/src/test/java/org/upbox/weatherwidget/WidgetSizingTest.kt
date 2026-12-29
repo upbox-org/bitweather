@@ -17,7 +17,7 @@ class WidgetSizingTest {
         )
         assertEquals(350, WidgetSizing.widthDp(options, landscape = false))
         assertEquals(150, WidgetSizing.heightDp(options, landscape = false))
-        val size = WidgetSizing.pixelSize(options, density = 2.75f, landscape = false)
+        val size = WidgetSizing.pixelSize(WidgetSizeDp(350f, 150f), density = 2.75f)
         assertEquals(963, size.widthPx) // 350 * 2.75 = 962.5 rounded
         assertEquals(413, size.heightPx) // 150 * 2.75 = 412.5 rounded
     }
@@ -32,7 +32,7 @@ class WidgetSizingTest {
         )
         assertEquals(500, WidgetSizing.widthDp(options, landscape = true))
         assertEquals(130, WidgetSizing.heightDp(options, landscape = true))
-        val size = WidgetSizing.pixelSize(options, density = 2.75f, landscape = true)
+        val size = WidgetSizing.pixelSize(WidgetSizeDp(500f, 130f), density = 2.75f)
         assertEquals(1375, size.widthPx)
         assertEquals(358, size.heightPx) // 357.5 rounded up
     }
@@ -42,7 +42,7 @@ class WidgetSizingTest {
         val empty = WidgetOptions(0, 0, 0, 0)
         assertEquals(WidgetSizing.DEFAULT_WIDTH_DP, WidgetSizing.widthDp(empty, landscape = false))
         assertEquals(WidgetSizing.DEFAULT_HEIGHT_DP, WidgetSizing.heightDp(empty, landscape = false))
-        val size = WidgetSizing.pixelSize(empty, density = 2.75f)
+        val size = WidgetSizing.pixelSize(WidgetSizing.default(empty), density = 2.75f)
         assertEquals(688, size.widthPx)
         assertEquals(303, size.heightPx)
     }

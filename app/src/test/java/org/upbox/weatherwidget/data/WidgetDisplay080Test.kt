@@ -13,6 +13,7 @@ import org.upbox.weatherwidget.WidgetDetail
 import org.upbox.weatherwidget.WidgetForecast
 import java.time.LocalDate
 import java.util.Locale
+import java.time.ZoneId
 
 class WidgetDisplay080Test {
 
@@ -155,6 +156,7 @@ class WidgetDisplay080Test {
             directionLabels = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW"),
             is24Hour = true,
             nowMillis = 1_800_000_000_000L,
+            zoneId = ZoneId.of("Europe/Berlin"),
             precipitationStrings = TestPrecipitationStrings.EN,
             locale = Locale.US,
         ).map { it.text }

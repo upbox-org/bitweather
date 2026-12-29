@@ -159,6 +159,7 @@ object WidgetDetail {
         directionLabels: List<String>,
         is24Hour: Boolean,
         nowMillis: Long,
+        zoneId: ZoneId,
         precipitationStrings: PrecipitationStrings,
         locale: Locale = Locale.US,
         pressureUnit: PressureUnit = settings.pressureUnit,
@@ -172,6 +173,7 @@ object WidgetDetail {
                 temperatureUnit,
                 directionLabels,
                 nowMillis,
+                zoneId,
                 precipitation,
                 locale,
                 pressureUnit,
@@ -196,6 +198,7 @@ object WidgetDetail {
         temperatureUnit: TemperatureUnit,
         directionLabels: List<String>,
         nowMillis: Long,
+        zoneId: ZoneId,
         precipitation: PrecipitationWording,
         locale: Locale,
         pressureUnit: PressureUnit,
@@ -229,7 +232,7 @@ object WidgetDetail {
                 )
             }
             DetailMetric.PRECIPITATION -> {
-                val state = PrecipitationState.of(snapshot.precip, nowMillis)
+                val state = PrecipitationState.of(snapshot.precip, nowMillis, zoneId)
                 val value = precipitation.describe(state)
                 WidgetDetailContent(
                     metric = metric,

@@ -8,10 +8,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.Parcelable
 import android.text.format.DateFormat
+import android.util.Log
+import android.util.SizeF
 import android.widget.RemoteViews
 import org.upbox.weatherwidget.data.FileWeatherCache
 import org.upbox.weatherwidget.data.FontCatalog
@@ -20,7 +22,6 @@ import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.Staleness
 import java.time.ZoneId
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
  * Standalone bitweather home-screen widget.
@@ -96,12 +97,29 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    /**
+     * Draws one widget. If that is impossible it keeps its old picture: an
+     * exception here would end the process, at every start again, and leave the
+     * other widgets without an update.
+     */
     private fun updateWidget(
         context: Context,
         manager: AppWidgetManager,
         appWidgetId: Int,
         optionsOverride: Bundle? = null,
         now: Long = System.currentTimeMillis(),
+    ) {
+        runCatching { drawWidget(context, manager, appWidgetId, optionsOverride, now) }
+            // Only the type: a message could contain a place or a file name.
+            .onFailure { Log.w(TAG, "Widget $appWidgetId not drawn: ${it.javaClass.name}") }
+    }
+
+    private fun drawWidget(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+        optionsOverride: Bundle?,
+        now: Long,
     ) {
         val app = context.applicationContext
         val options = optionsOverride ?: manager.getAppWidgetOptions(appWidgetId)
@@ -111,20 +129,18 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
             minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0),
             maxHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0),
         )
-        val landscape = app.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val density = app.resources.displayMetrics.density
-        val pixelSize = WidgetSizing.pixelSize(sizeOptions, density, landscape)
         val settings = SharedPrefsWeatherSettings(app)
         val snapshot = FileWeatherCache.forContext(app).read()
         val font = FontCatalog.load(app).resolve(settings.fontId)
-        val display = settings.widgetDisplaySettings()
+        val displaySettings = settings.widgetDisplaySettings()
         val locale = app.resources.configuration.locales[0] ?: Locale.getDefault()
         val zoneId = ZoneId.systemDefault()
         val state = WidgetRenderState(
             snapshot = snapshot,
             nowMillis = now,
             temperatureUnit = settings.temperatureUnit,
-            display = display,
+            display = displaySettings,
             font = font,
             strings = WidgetStringsFactory.fromContext(app),
             locale = locale,
@@ -132,29 +148,42 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
             is24Hour = DateFormat.is24HourFormat(app),
             stale = snapshot != null && Staleness.isStale(snapshot, now),
         )
-        fun render(size: WidgetPixelSize) = WidgetBitmapRenderer.render(
-            context = app,
-            state = state,
-            widthPx = size.widthPx,
-            heightPx = size.heightPx,
-            density = density,
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && WidgetSizing.isUnknown(sizeOptions)) {
-            val display = WidgetUnknownSize.displaySize(app)
-            WidgetUnknownSize.send(
-                sizes = WidgetUnknownSize.candidates(
-                    display.widthPx / density,
-                    display.heightPx / density,
-                ),
-                render = {
-                    render(WidgetPixelSize((it.width * density).roundToInt(), (it.height * density).roundToInt()))
-                },
-                build = { buildRemoteViews(app, state, it, now) },
-                update = { manager.updateAppWidget(appWidgetId, it) },
-            )
-        } else {
-            manager.updateAppWidget(appWidgetId, buildRemoteViews(app, state, render(pixelSize), now))
+        val display = WidgetUnknownSize.displaySize(app)
+        val displayWidthDp = display.widthPx / density
+        val displayHeightDp = display.heightPx / density
+        val reported = WidgetVariants.reported(sizeOptions, listedSizes(options))
+        val variants = when {
+            reported.isNotEmpty() -> WidgetVariants.fit(reported, displayWidthDp, displayHeightDp)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                WidgetUnknownSize.candidates(displayWidthDp, displayHeightDp).map { WidgetVariant(it) }
+            else -> WidgetVariants.fit(listOf(WidgetSizing.default(sizeOptions)), displayWidthDp, displayHeightDp)
         }
+        WidgetVariants.send(
+            variants = variants,
+            exact = reported.isNotEmpty(),
+            render = {
+                val size = WidgetSizing.pixelSize(it, density)
+                WidgetBitmapRenderer.render(
+                    context = app,
+                    state = state,
+                    widthPx = size.widthPx,
+                    heightPx = size.heightPx,
+                    density = density,
+                )
+            },
+            build = { buildRemoteViews(app, state, it, now) },
+            update = { manager.updateAppWidget(appWidgetId, it) },
+        )
+    }
+
+    /** Every size the launcher uses for this widget, from Android 12 on. */
+    @Suppress("DEPRECATION") // The replacement needs Android 13.
+    private fun listedSizes(options: Bundle): List<WidgetSizeDp> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return emptyList()
+        return options.getParcelableArrayList<Parcelable>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+            .orEmpty()
+            .filterIsInstance<SizeF>()
+            .map { WidgetSizeDp(it.width, it.height) }
     }
 
     internal fun buildRemoteViews(
@@ -288,6 +317,7 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private const val TAG = "bitweather"
         private val drawLock = Any()
 
         fun widgetIds(context: Context): IntArray {

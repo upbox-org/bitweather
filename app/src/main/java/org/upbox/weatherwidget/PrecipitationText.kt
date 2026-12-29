@@ -4,12 +4,16 @@ package org.upbox.weatherwidget
 
 import org.upbox.weatherwidget.data.PrecipWindow
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** What the cached precipitation window says at render time. */
+/** What the cached precipitation window says at render time, in the time zone of the widget's clock. */
 sealed interface PrecipitationState {
-    /** Highest probability of the 12-hour window in percent, or null when the source gave none. */
+    /**
+     * In percent, or null when the source gave none: next to a time the highest
+     * probability of that rain, otherwise that of the 12-hour window.
+     */
     val chance: Int?
 
     /** Neither a probability nor a time is known. */
@@ -20,7 +24,7 @@ sealed interface PrecipitationState {
     /** No precipitation expected, or the cached one is already over. */
     data class Dry(override val chance: Int) : PrecipitationState
 
-    /** Precipitation right now; [end] is null when it lasts beyond the 12-hour window. */
+    /** Precipitation right now; [end] is null when it lasts beyond the 12-hour window, and true until that is over. */
     data class Now(override val chance: Int?, val end: OffsetDateTime?) : PrecipitationState
 
     data class Later(override val chance: Int?, val start: OffsetDateTime) : PrecipitationState
@@ -29,22 +33,28 @@ sealed interface PrecipitationState {
     val isTimed: Boolean get() = this is Now || this is Later
 
     companion object {
-        fun of(window: PrecipWindow?, nowMillis: Long): PrecipitationState {
+        fun of(window: PrecipWindow?, nowMillis: Long, zone: ZoneId): PrecipitationState {
             if (window == null) return Unknown
-            val start = parse(window.startsAt)
-            val end = parse(window.endsAt)
+            val start = parse(window.startsAt, zone)
+            val end = parse(window.endsAt, zone)
+            val validUntil = parse(window.validUntil, zone)
+            val endIsUnknown = end == null &&
+                (validUntil == null || nowMillis >= validUntil.toInstant().toEpochMilli())
             val dry = window.probMax?.let(::Dry) ?: Unknown
             return when {
                 end != null && nowMillis >= end.toInstant().toEpochMilli() -> dry
-                window.ongoing -> Now(window.probMax, end)
-                start != null && nowMillis < start.toInstant().toEpochMilli() -> Later(window.probMax, start)
-                start != null || end != null -> Now(window.probMax, end)
+                start != null && nowMillis < start.toInstant().toEpochMilli() -> Later(window.runProbMax, start)
+                // Nothing is known about the hours after the window.
+                endIsUnknown -> dry
+                window.ongoing -> Now(window.runProbMax, end)
+                start != null || end != null -> Now(window.runProbMax, end)
                 else -> dry
             }
         }
 
-        private fun parse(value: String?): OffsetDateTime? =
-            value?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
+        private fun parse(value: String?, zone: ZoneId): OffsetDateTime? = value?.let {
+            runCatching { OffsetDateTime.parse(it).atZoneSameInstant(zone).toOffsetDateTime() }.getOrNull()
+        }
     }
 }
 
