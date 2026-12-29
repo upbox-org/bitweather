@@ -3,6 +3,11 @@
 package org.upbox.weatherwidget.data
 
 import java.io.IOException
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -26,9 +31,12 @@ class WeatherRepositoryTest {
         }
     }
 
-    private class InMemoryCache(var snapshot: WeatherSnapshot? = null) : WeatherCache {
+    private class InMemoryCache(@Volatile var snapshot: WeatherSnapshot? = null) : WeatherCache {
+        @Volatile
         var writes = 0
+        @Synchronized
         override fun read(): WeatherSnapshot? = snapshot
+        @Synchronized
         override fun write(snapshot: WeatherSnapshot) {
             writes++
             this.snapshot = snapshot
@@ -45,16 +53,16 @@ class WeatherRepositoryTest {
     }
 
     private class FakeSettings(
-        override var mode: SourceMode = SourceMode.AUTO,
-        override var manualLat: Double = 52.52,
-        override var manualLon: Double = 13.41,
-        override var manualName: String = "Berlin",
-        override var manualAdminArea: String? = "State of Berlin",
-        override var manualCountry: String? = "Germany",
-        override var lastBreezyPlace: Place? = null,
-        override var lastError: String? = null,
-        override var temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
-        override var manualPlaceChosen: Boolean = false,
+        @Volatile override var mode: SourceMode = SourceMode.AUTO,
+        @Volatile override var manualLat: Double = 52.52,
+        @Volatile override var manualLon: Double = 13.41,
+        @Volatile override var manualName: String = "Berlin",
+        @Volatile override var manualAdminArea: String? = "State of Berlin",
+        @Volatile override var manualCountry: String? = "Germany",
+        @Volatile override var lastBreezyPlace: Place? = null,
+        @Volatile override var lastError: String? = null,
+        @Volatile override var temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+        @Volatile override var manualPlaceChosen: Boolean = false,
     ) : WeatherSettings
 
     private fun snapshot(
@@ -83,6 +91,11 @@ class WeatherRepositoryTest {
         settings: FakeSettings,
         clock: () -> Long = { 1_700_000_000_000L },
     ) = WeatherRepository(breezy, openMeteo, cache, settings, clock)
+
+    private fun <T> async(block: () -> T): Future<T> {
+        val executor = Executors.newSingleThreadExecutor()
+        return executor.submit(Callable { block() }).also { executor.shutdown() }
+    }
 
     @Test
     fun `cache write failure stops the source chain after Breezy`() {
@@ -388,4 +401,267 @@ class WeatherRepositoryTest {
         assertFalse(RefreshPolicy.requiresNetworkConstraint(SourceMode.BREEZY_ONLY))
         assertTrue(RefreshPolicy.requiresNetworkConstraint(SourceMode.OPEN_METEO_ONLY))
     }
+    @Test
+    fun `a old request does not replace Munich picked and stored meanwhile`() {
+        val berlin = Place("Berlin", 52.52, 13.41)
+        val munich = Place("Munich", 48.14, 11.58)
+        val settings = FakeSettings(
+            mode = SourceMode.OPEN_METEO_ONLY,
+            manualName = "Berlin",
+            manualLat = 52.52,
+            manualLon = 13.41,
+            manualPlaceChosen = false,
+        )
+        val cache = InMemoryCache()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val oldOpenMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        oldOpenMeteo.result = {
+            val place = oldOpenMeteo.requestedPlaces.last()
+            if (place?.name == "Berlin") {
+                started.countDown()
+                assertTrue("old request was not released", release.await(5, TimeUnit.SECONDS))
+                snapshot(WeatherSource.OPEN_METEO, berlin)
+            } else {
+                snapshot(WeatherSource.OPEN_METEO, place!!)
+            }
+        }
+        val oldRepository = WeatherRepository(
+            FakeSource(WeatherSource.BREEZY),
+            oldOpenMeteo,
+            cache,
+            settings,
+        )
+        val oldFuture = async { oldRepository.refresh() }
+        assertTrue("old request did not start", started.await(5, TimeUnit.SECONDS))
+
+        settings.manualName = "Munich"
+        settings.manualAdminArea = null
+        settings.manualCountry = null
+        settings.manualLat = 48.14
+        settings.manualLon = 11.58
+        settings.manualPlaceChosen = true
+        val newOpenMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        newOpenMeteo.result = { snapshot(WeatherSource.OPEN_METEO, munich) }
+        val newResult = WeatherRepository(
+            FakeSource(WeatherSource.BREEZY),
+            newOpenMeteo,
+            cache,
+            settings,
+        ).refresh()
+        assertTrue(newResult is RefreshResult.Success)
+        assertEquals(munich, cache.snapshot?.place)
+
+        release.countDown()
+        val oldResult = oldFuture.get(5, TimeUnit.SECONDS)
+        assertTrue(oldResult is RefreshResult.Success)
+        assertEquals(munich, (oldResult as RefreshResult.Success).snapshot.place)
+        assertEquals(munich, cache.snapshot?.place)
+        assertNull(settings.lastError)
+    }
+
+    @Test
+    fun `b source change to Open-Meteo only wins over slow Breezy answer`() {
+        val settings = FakeSettings(mode = SourceMode.AUTO)
+        val cache = InMemoryCache()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        breezy.result = {
+            started.countDown()
+            assertTrue(release.await(5, TimeUnit.SECONDS))
+            snapshot(WeatherSource.BREEZY)
+        }
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO) }
+        val repository = WeatherRepository(breezy, openMeteo, cache, settings)
+        val future = async { repository.refresh() }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        release.countDown()
+        val result = future.get(5, TimeUnit.SECONDS)
+        assertTrue(result is RefreshResult.Success)
+        assertEquals(WeatherSource.OPEN_METEO, cache.snapshot?.source)
+        assertEquals(WeatherSource.OPEN_METEO, (result as RefreshResult.Success).snapshot.source)
+    }
+
+    @Test
+    fun `c old failure after change leaves new state error untouched`() {
+        val munich = Place("Munich", 48.14, 11.58)
+        val settings = FakeSettings(mode = SourceMode.AUTO)
+        val cache = InMemoryCache()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        breezy.result = {
+            started.countDown()
+            assertTrue(release.await(5, TimeUnit.SECONDS))
+            throw NetworkException("old Breezy failure")
+        }
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO, munich) }
+        val oldRepository = WeatherRepository(breezy, openMeteo, cache, settings)
+        val future = async { oldRepository.refresh() }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        settings.manualName = "Munich"
+        settings.manualLat = 48.14
+        settings.manualLon = 11.58
+        settings.manualPlaceChosen = true
+        val newResult = WeatherRepository(
+            FakeSource(WeatherSource.BREEZY),
+            openMeteo,
+            cache,
+            settings,
+        ).refresh()
+        assertTrue(newResult is RefreshResult.Success)
+        assertNull(settings.lastError)
+
+        release.countDown()
+        val oldResult = future.get(5, TimeUnit.SECONDS)
+        assertTrue(oldResult is RefreshResult.Success)
+        assertNull("old failure wrote the new state error", settings.lastError)
+        assertEquals(munich, cache.snapshot?.place)
+    }
+
+    @Test
+    fun `d fail after another refresh stored weather reports success without error`() {
+        val settings = FakeSettings(mode = SourceMode.OPEN_METEO_ONLY)
+        val cache = InMemoryCache()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val failing = FakeSource(WeatherSource.OPEN_METEO)
+        failing.result = {
+            started.countDown()
+            assertTrue(release.await(5, TimeUnit.SECONDS))
+            throw NetworkException("slow timeout")
+        }
+        val first = WeatherRepository(failing, failing, cache, settings)
+        val future = async { first.refresh() }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        val fresh = snapshot(WeatherSource.OPEN_METEO, tempC = 9.0)
+        val second = WeatherRepository(
+            FakeSource(WeatherSource.BREEZY),
+            FakeSource(WeatherSource.OPEN_METEO).apply { result = { fresh } },
+            cache,
+            settings,
+        )
+        assertTrue(second.refresh() is RefreshResult.Success)
+        release.countDown()
+        val result = future.get(5, TimeUnit.SECONDS)
+        assertTrue(result is RefreshResult.Success)
+        result as RefreshResult.Success
+        assertEquals(fresh, result.snapshot)
+        assertFalse(result.usedFallback)
+        assertTrue(result.errors.isEmpty())
+        assertNull("stale request wrote an error next to fresh weather", settings.lastError)
+    }
+
+    @Test
+    fun `e same question failure then later success leaves fresh weather and no error`() {
+        val settings = FakeSettings(mode = SourceMode.OPEN_METEO_ONLY)
+        val cache = InMemoryCache()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val failing = FakeSource(WeatherSource.OPEN_METEO)
+        failing.result = {
+            started.countDown()
+            assertTrue(release.await(5, TimeUnit.SECONDS))
+            throw NetworkException("first fails")
+        }
+        val first = WeatherRepository(failing, failing, cache, settings)
+        val future = async { first.refresh() }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        release.countDown()
+        val failed = future.get(5, TimeUnit.SECONDS)
+        assertTrue(failed is RefreshResult.Failure)
+        assertNotNull(settings.lastError)
+        val fresh = snapshot(WeatherSource.OPEN_METEO, tempC = 7.0)
+        val second = WeatherRepository(
+            FakeSource(WeatherSource.BREEZY),
+            FakeSource(WeatherSource.OPEN_METEO).apply { result = { fresh } },
+            cache,
+            settings,
+        )
+        assertTrue(second.refresh() is RefreshResult.Success)
+        assertEquals(fresh, cache.snapshot)
+        assertNull(settings.lastError)
+    }
+
+    @Test
+    fun `f automatic mode picking the same own place wins over old Breezy place request`() {
+        val breezyPlace = Place("Hamburg", 53.55, 9.99)
+        val ownPlace = Place("Munich", 48.14, 11.58, "Bavaria", "Germany")
+        val settings = FakeSettings(
+            mode = SourceMode.AUTO,
+            manualName = "Munich",
+            manualAdminArea = "Bavaria",
+            manualCountry = "Germany",
+            manualLat = 48.14,
+            manualLon = 11.58,
+            manualPlaceChosen = true,
+            lastBreezyPlace = breezyPlace,
+        )
+        val cache = InMemoryCache()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        breezy.result = { throw ProviderAbsentException() }
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        openMeteo.result = {
+            val place = openMeteo.requestedPlaces.last()
+            if (place?.name == breezyPlace.name) {
+                started.countDown()
+                assertTrue(release.await(5, TimeUnit.SECONDS))
+                snapshot(WeatherSource.OPEN_METEO, breezyPlace)
+            } else {
+                snapshot(WeatherSource.OPEN_METEO, place ?: ownPlace)
+            }
+        }
+        val oldRepository = WeatherRepository(breezy, openMeteo, cache, settings)
+        val future = async { oldRepository.refresh() }
+        assertTrue("old Breezy-place request did not start", started.await(5, TimeUnit.SECONDS))
+
+        // Picking the same own place again clears only lastBreezyPlace.
+        settings.lastBreezyPlace = null
+        release.countDown()
+        val result = future.get(5, TimeUnit.SECONDS)
+        assertTrue(result is RefreshResult.Success)
+        assertEquals(ownPlace, cache.snapshot?.place)
+        assertEquals(ownPlace, (result as RefreshResult.Success).snapshot.place)
+    }
+
+    @Test
+    fun `g changing settings in every round stops after three rounds without storing`() {
+        val cached = snapshot(WeatherSource.OPEN_METEO, tempC = 1.0)
+        val settings = FakeSettings(
+            mode = SourceMode.OPEN_METEO_ONLY,
+            lastError = "keep this error",
+        )
+        val cache = InMemoryCache(cached)
+        var calls = 0
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        openMeteo.result = {
+            calls++
+            settings.manualLat = 10.0 + calls
+            settings.manualName = "Place $calls"
+            snapshot(WeatherSource.OPEN_METEO)
+        }
+        val result = WeatherRepository(
+            FakeSource(WeatherSource.BREEZY),
+            openMeteo,
+            cache,
+            settings,
+        ).refresh()
+        assertTrue(result is RefreshResult.Failure)
+        result as RefreshResult.Failure
+        assertTrue(result.errors.isEmpty())
+        assertEquals(cached, result.cached)
+        assertEquals(3, calls)
+        assertEquals(0, cache.writes)
+        assertEquals("keep this error", settings.lastError)
+    }
+
 }
