@@ -17,6 +17,7 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -40,9 +41,13 @@ import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
 import org.upbox.weatherwidget.data.FileWeatherCache
 import org.upbox.weatherwidget.data.GeocodingResult
+import org.upbox.weatherwidget.data.HttpException
 import org.upbox.weatherwidget.data.IconPackInstallResult
+import org.upbox.weatherwidget.data.NetworkException
+import org.upbox.weatherwidget.data.RefreshScheduler
 import org.upbox.weatherwidget.data.IconPackStore
 import org.upbox.weatherwidget.data.PackTestSupport
+import org.upbox.weatherwidget.data.ParseException
 import org.upbox.weatherwidget.data.Place
 import org.upbox.weatherwidget.data.PrecipWindow
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
@@ -72,6 +77,7 @@ class ConfigActivityTest {
         context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
             .edit().clear().commit()
         File(context.filesDir, "iconpacks").deleteRecursively()
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
         SharedPrefsWeatherSettings(context).apply {
             mode = SourceMode.BREEZY_ONLY
             manualName = "Berlin"
@@ -235,6 +241,34 @@ class ConfigActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test
+    fun `stored pack with overlong name opens settings without the long text`() {
+        val files = PackTestSupport.loadAssetPack(context)
+        files["pack.json"] = PackTestSupport.packJson("W".repeat(2000))
+        val custom = File(context.filesDir, "iconpacks/custom")
+        for ((path, bytes) in files) {
+            val target = File(custom, path)
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+        context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("active", "custom").commit()
+        val start = System.nanoTime()
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val elapsedMs = (System.nanoTime() - start) / 1_000_000
+        val activity = controller.get()
+        assertTrue("settings took $elapsedMs ms", elapsedMs < 30_000)
+        val status = activity.findViewById<TextView>(R.id.icon_pack_status)
+        assertEquals("The icon pack could not be read.", status.text.toString())
+        val customOption = activity.findViewById<RadioButton>(R.id.icon_pack_custom)
+        assertNotNull(customOption)
+        assertTrue(
+            "radio label kept the long name: ${customOption.text.length} chars",
+            customOption.text.length <= 30,
+        )
+        controller.pause().stop().destroy()
+    }
+
     private class FakeSource(
         override val source: WeatherSource,
     ) : WeatherDataSource {
@@ -279,6 +313,16 @@ class ConfigActivityTest {
         assertEquals("48.14, 11.58", activity.findViewById<TextView>(R.id.current_place).text.toString())
         controller.pause().stop().destroy()
     }
+    private fun awaitStatus(activity: ConfigActivity, text: String) {
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            activity.findViewById<TextView>(R.id.config_weather_status).text.toString() != text
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+    }
+
     @Test
     fun `open meteo only pick replaces remembered Breezy place and requests it`() {
         val settings = SharedPrefsWeatherSettings(context)
@@ -286,26 +330,34 @@ class ConfigActivityTest {
         settings.lastBreezyPlace = Place("Hamburg", 53.55, 9.99, "Hamburg", "Germany")
         val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
         val activity = controller.get()
-        val breezy = FakeSource(WeatherSource.BREEZY)
-        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        val source = BlockingSource(WeatherSource.OPEN_METEO)
         val picked = Place("München", 48.1372, 11.5756, null, "Germany")
-        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO, picked) }
-        val repository = WeatherRepository(
-            breezy,
-            openMeteo,
+        source.result = snapshot(WeatherSource.OPEN_METEO, picked)
+        activity.repository = WeatherRepository(
+            source,
+            source,
             FileWeatherCache.forContext(context),
             settings,
         )
-        activity.repository = repository
+        val previewBefore = activity.previewController.completedVersion
 
         activity.selectGeocodingResult(
             GeocodingResult("München", null, "Germany", 48.1372, 11.5756),
         )
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-
+        assertEquals(
+            "Refreshing…",
+            activity.findViewById<TextView>(R.id.config_weather_status).text.toString(),
+        )
+        assertTrue("foreground refresh did not start", source.started.await(5, TimeUnit.SECONDS))
         assertNull(settings.lastBreezyPlace)
-        assertTrue(repository.refresh() is org.upbox.weatherwidget.data.RefreshResult.Success)
-        val requested = openMeteo.requestedPlaces.single()!!
+        source.release.countDown()
+        assertTrue("refresh did not finish", source.finished.await(5, TimeUnit.SECONDS))
+        awaitStatus(activity, "München, updated on Dec 21 at 21:02, from Open-Meteo")
+        assertEquals(
+            "München, updated on Dec 21 at 21:02, from Open-Meteo",
+            activity.findViewById<TextView>(R.id.config_weather_status).text.toString(),
+        )
+        val requested = source.requestedPlaces.single()!!
         assertEquals("München", requested.name)
         assertEquals(48.1372, requested.lat, 0.0001)
         assertEquals(11.5756, requested.lon, 0.0001)
@@ -313,6 +365,14 @@ class ConfigActivityTest {
             activity.findViewById<TextView>(R.id.current_place).text.toString()
                 .startsWith("München"),
         )
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            activity.previewController.completedVersion <= previewBefore
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertTrue(activity.previewController.completedVersion > previewBefore)
         controller.pause().stop().destroy()
     }
 
@@ -355,8 +415,7 @@ class ConfigActivityTest {
         val breezy = FakeSource(WeatherSource.BREEZY)
         val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
         val berlin = Place("Berlin", 52.52, 13.41)
-        val breezySnapshot = snapshot(WeatherSource.BREEZY, berlin)
-        breezy.result = { breezySnapshot }
+        breezy.result = { throw org.upbox.weatherwidget.data.ProviderAbsentException() }
         openMeteo.result = { snapshot(WeatherSource.OPEN_METEO, berlin) }
         activity.repository = WeatherRepository(
             breezy,
@@ -373,11 +432,44 @@ class ConfigActivityTest {
             intArrayOf(PackageManager.PERMISSION_GRANTED),
         )
         Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("connected but no Breezy place yet", View.GONE, note.visibility)
+
+        settings.lastBreezyPlace = Place("Hamburg", 53.55, 9.99, "Hamburg", "Germany")
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertEquals(View.VISIBLE, note.visibility)
 
         activity.findViewById<RadioButton>(R.id.mode_open_meteo).performClick()
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertEquals(View.GONE, note.visibility)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `automatic Breezy note appears with a known place or Breezy weather`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.AUTO
+        installBreezy("org.breezyweather")
+        Shadows.shadowOf(context as Application)
+            .grantPermissions("org.breezyweather.READ_PROVIDER")
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val note = activity.findViewById<TextView>(R.id.config_place_breezy_note)
+        assertEquals(View.GONE, note.visibility)
+
+        settings.lastBreezyPlace = Place("Hamburg", 53.55, 9.99, "Hamburg", "Germany")
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, note.visibility)
+
+        settings.lastBreezyPlace = null
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, note.visibility)
+
+        FileWeatherCache.forContext(context).write(
+            snapshot(WeatherSource.BREEZY, Place("Hamburg", 53.55, 9.99)),
+        )
+        org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(context)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, note.visibility)
         controller.pause().stop().destroy()
     }
 
@@ -445,9 +537,11 @@ class ConfigActivityTest {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val finished = CountDownLatch(1)
+        val requestedPlaces = mutableListOf<Place?>()
         lateinit var result: WeatherSnapshot
 
         override fun fetch(place: Place?): WeatherSnapshot {
+            requestedPlaces += place
             started.countDown()
             try {
                 release.await()
@@ -504,6 +598,342 @@ class ConfigActivityTest {
         val description = shadowManager.getViewFor(43)
             ?.findViewById<ImageView>(R.id.widget_bitmap)?.contentDescription?.toString()
         assertTrue(description.orEmpty().contains("München"))
+    }
+
+    @Test
+    fun `saving coordinates refreshes immediately in foreground and keeps periodic work`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val source = BlockingSource(WeatherSource.OPEN_METEO)
+        source.result = snapshot(
+            WeatherSource.OPEN_METEO,
+            Place("München", 48.1372, 11.5756, null, "Germany"),
+        )
+        activity.repository = WeatherRepository(
+            source,
+            source,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        val previewBefore = activity.previewController.completedVersion
+        activity.findViewById<EditText>(R.id.manual_name).setText("München")
+        activity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        activity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        activity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        assertEquals(
+            "Refreshing…",
+            activity.findViewById<TextView>(R.id.config_weather_status).text.toString(),
+        )
+        assertTrue("foreground refresh did not start", source.started.await(5, TimeUnit.SECONDS))
+        assertTrue(
+            WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(RefreshScheduler.PERIODIC_WORK_NAME).get().isNotEmpty(),
+        )
+        val immediate = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+        assertTrue(
+            "no background refresh for the same change: $immediate",
+            immediate.none {
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                    it.state == androidx.work.WorkInfo.State.RUNNING
+            },
+        )
+        source.release.countDown()
+        assertTrue("refresh did not finish", source.finished.await(5, TimeUnit.SECONDS))
+        awaitStatus(activity, "München, updated on Dec 21 at 21:02, from Open-Meteo")
+        assertEquals(
+            "München, updated on Dec 21 at 21:02, from Open-Meteo",
+            activity.findViewById<TextView>(R.id.config_weather_status).text.toString(),
+        )
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            activity.previewController.completedVersion <= previewBefore
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertTrue(activity.previewController.completedVersion > previewBefore)
+        assertNull(settings.lastError)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `weather notification updates visible settings only between onStart and onStop`() {
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).create()
+        val activity = controller.get()
+        val status = activity.findViewById<TextView>(R.id.config_weather_status)
+        FileWeatherCache.forContext(context).write(
+            snapshot(WeatherSource.OPEN_METEO, Place("Berlin", 52.52, 13.41)),
+        )
+        org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(context)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("No weather yet", status.text.toString())
+        controller.start().resume().visible()
+        awaitStatus(activity, "Berlin, updated on Dec 21 at 21:02, from Open-Meteo")
+        val previewBefore = activity.previewController.completedVersion
+        FileWeatherCache.forContext(context).write(
+            snapshot(WeatherSource.OPEN_METEO, Place("München", 48.1372, 11.5756)),
+        )
+        org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(context)
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            (status.text.toString() != "München, updated on Dec 21 at 21:02, from Open-Meteo" ||
+                activity.previewController.completedVersion <= previewBefore)
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(
+            "München, updated on Dec 21 at 21:02, from Open-Meteo",
+            status.text.toString(),
+        )
+        assertTrue(activity.previewController.completedVersion > previewBefore)
+        controller.pause().stop()
+        val versionStopped = activity.previewController.completedVersion
+        FileWeatherCache.forContext(context).write(
+            snapshot(WeatherSource.OPEN_METEO, Place("Hamburg", 53.55, 9.99)),
+        )
+        org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(context)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(
+            "München, updated on Dec 21 at 21:02, from Open-Meteo",
+            status.text.toString(),
+        )
+        assertEquals(versionStopped, activity.previewController.completedVersion)
+        controller.start().resume()
+        assertEquals(
+            "Hamburg, updated on Dec 21 at 21:02, from Open-Meteo",
+            status.text.toString(),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `offline foreground refresh keeps saved place and next refresh uses it`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val source = FakeSource(WeatherSource.OPEN_METEO)
+        val picked = Place("München", 48.1372, 11.5756, null, "Germany")
+        var offline = true
+        source.result = {
+            if (offline) {
+                throw NetworkException("Open-Meteo network error: Unable to resolve host")
+            }
+            snapshot(WeatherSource.OPEN_METEO, picked)
+        }
+        activity.repository = WeatherRepository(
+            source,
+            source,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        activity.findViewById<EditText>(R.id.manual_name).setText("München")
+        activity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        activity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        activity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            activity.findViewById<View>(R.id.config_weather_error).visibility != View.VISIBLE
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        val error = activity.findViewById<TextView>(R.id.config_weather_error)
+        assertEquals(View.VISIBLE, error.visibility)
+        assertEquals("No internet connection.", error.text.toString())
+        assertTrue(settings.manualPlaceChosen)
+        assertEquals("München", settings.manualName)
+        assertEquals(48.1372, settings.manualLat, 0.0001)
+        assertEquals(11.5756, settings.manualLon, 0.0001)
+
+        offline = false
+        activity.findViewById<Button>(R.id.refresh_now_button).performClick()
+        awaitStatus(activity, "München, updated on Dec 21 at 21:02, from Open-Meteo")
+        assertEquals(
+            "München, updated on Dec 21 at 21:02, from Open-Meteo",
+            activity.findViewById<TextView>(R.id.config_weather_status).text.toString(),
+        )
+        val requested = source.requestedPlaces.last()!!
+        assertEquals("München", requested.name)
+        assertEquals(48.1372, requested.lat, 0.0001)
+        assertEquals(11.5756, requested.lon, 0.0001)
+        controller.pause().stop().destroy()
+    }
+
+    private fun waitForText(
+        activity: ConfigActivity,
+        id: Int,
+        expected: String,
+    ): String {
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val shown = activity.findViewById<TextView>(id).text.toString()
+            if (shown == expected) return shown
+            Thread.sleep(10)
+        }
+        val shown = activity.findViewById<TextView>(id).text.toString()
+        assertEquals(expected, shown)
+        return shown
+    }
+
+    private fun textOf(view: View): String = buildString {
+        fun visit(node: View) {
+            if (node is TextView) append(node.text?.toString().orEmpty()).append('\n')
+            if (node is android.view.ViewGroup) {
+                for (index in 0 until node.childCount) visit(node.getChildAt(index))
+            }
+        }
+        visit(view)
+    }
+
+    private fun searchFailureCases() = listOf(
+        NetworkException("Open-Meteo geocoding network error: Unable to resolve host") to
+            "No internet connection.",
+        HttpException(503, "Open-Meteo geocoding returned HTTP 503") to
+            "The weather service did not answer.",
+        ParseException("Could not parse the Open-Meteo geocoding answer") to
+            "The weather service sent invalid data.",
+    )
+
+    @Test
+    fun `city search failures show plain sentences and keep technical text in diagnostics`() {
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val input = activity.findViewById<EditText>(R.id.place_search_input)
+        val button = activity.findViewById<Button>(R.id.place_search_button)
+        activity.findViewById<Button>(R.id.diagnostics_toggle).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        for ((error, expected) in searchFailureCases()) {
+            activity.placeSearch = { throw error }
+            input.setText("Berlin")
+            button.performClick()
+            val shown = waitForText(activity, R.id.place_search_status, expected)
+            assertFalse(
+                "technical text in search status: $shown",
+                shown.contains(error.message.orEmpty()),
+            )
+            val diagnostics = textOf(activity.findViewById(R.id.diagnostics_panel))
+            assertTrue(
+                "search error missing from diagnostics: $diagnostics",
+                diagnostics.contains(error.message.orEmpty()),
+            )
+        }
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `German city search failures show German plain sentences and keep technical text in diagnostics`() {
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val input = activity.findViewById<EditText>(R.id.place_search_input)
+        val button = activity.findViewById<Button>(R.id.place_search_button)
+        activity.findViewById<Button>(R.id.diagnostics_toggle).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val cases = listOf(
+            NetworkException("Open-Meteo geocoding network error: Unable to resolve host") to
+                "Keine Internetverbindung.",
+            HttpException(503, "Open-Meteo geocoding returned HTTP 503") to
+                "Der Wetterdienst hat nicht geantwortet.",
+            ParseException("Could not parse the Open-Meteo geocoding answer") to
+                "Der Wetterdienst hat ungültige Daten geliefert.",
+        )
+        for ((error, expected) in cases) {
+            activity.placeSearch = { throw error }
+            input.setText("Berlin")
+            button.performClick()
+            val shown = waitForText(activity, R.id.place_search_status, expected)
+            assertFalse(
+                "technical text in search status: $shown",
+                shown.contains(error.message.orEmpty()),
+            )
+            val diagnostics = textOf(activity.findViewById(R.id.diagnostics_panel))
+            assertTrue(
+                "search error missing from diagnostics: $diagnostics",
+                diagnostics.contains(error.message.orEmpty()),
+            )
+        }
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `place change failure enqueues immediate work and success does not`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val failing = FakeSource(WeatherSource.OPEN_METEO)
+        failing.result = {
+            throw NetworkException("Open-Meteo network error: Unable to resolve host")
+        }
+        activity.repository = WeatherRepository(
+            failing,
+            failing,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        activity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        activity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        activity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            activity.findViewById<View>(R.id.config_weather_error).visibility != View.VISIBLE
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(
+            View.VISIBLE,
+            activity.findViewById<View>(R.id.config_weather_error).visibility,
+        )
+        val failed = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+        assertTrue(
+            "failure must leave immediate work queued: $failed",
+            failed.any {
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                    it.state == androidx.work.WorkInfo.State.RUNNING
+            },
+        )
+        controller.pause().stop().destroy()
+
+        // A successful place change must not queue background work.
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        val successSettings = SharedPrefsWeatherSettings(context)
+        successSettings.mode = SourceMode.OPEN_METEO_ONLY
+        val successController = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val successActivity = successController.get()
+        val success = FakeSource(WeatherSource.OPEN_METEO)
+        success.result = {
+            snapshot(WeatherSource.OPEN_METEO, Place("München", 48.1372, 11.5756))
+        }
+        successActivity.repository = WeatherRepository(
+            success,
+            success,
+            FileWeatherCache.forContext(context),
+            successSettings,
+        )
+        successActivity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        successActivity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        successActivity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        awaitStatus(successActivity, "München, updated on Dec 21 at 21:02, from Open-Meteo")
+        val immediate = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+        assertTrue(
+            "success must not queue immediate work: $immediate",
+            immediate.none {
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                    it.state == androidx.work.WorkInfo.State.RUNNING
+            },
+        )
+        successController.pause().stop().destroy()
     }
 
 }

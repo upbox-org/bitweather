@@ -32,6 +32,8 @@ Follow the bitweather icon pack format v1 exactly:
 - pack.json is UTF-8 JSON with exactly these required keys:
   "format": "bitweather-iconpack", "version": 1 (integer),
   "name": "...", "author": "...", "license": "CC-BY-4.0".
+  name, author and license must each be one line of at most 60 characters
+  (no line breaks, tabs or other control characters).
 - weather/ contains exactly these 26 files (13 names, each _day.png and _night.png):
   CLEAR, PARTLY_CLOUDY, CLOUDY, FOG, DRIZZLE, RAIN, HEAVY_RAIN, SNOW, SLEET, HAIL,
   THUNDER, WIND, UNKNOWN.
@@ -125,10 +127,11 @@ it. Common messages:
   (a script, source file, hidden file, extra PNG or another folder). Remove it;
   only `pack.json`, the required PNGs and optional readme/licence are allowed.
 - **pack.json is not valid UTF-8 JSON / format is ... / version is ... /
-  name or author is missing / license ... is not a single SPDX identifier** —
-  fix `pack.json` using the example in the prompt: `"format":
-  "bitweather-iconpack"`, `"version": 1`, non-empty name/author and one licence
-  id without spaces.
+  name or author is missing / license ... is not a single SPDX identifier /
+  name has ... characters; the maximum is 60 / contains a line break or
+  control character** — fix `pack.json` using the example in the prompt:
+  `"format": "bitweather-iconpack"`, `"version": 1`, non-empty name/author and
+  one licence id without spaces, each at most 60 characters on one line.
 - **Could not save the icon pack to app storage... The previous pack was
   kept** — the phone could not store a copy (usually not enough free space).
   Free some space and try again.

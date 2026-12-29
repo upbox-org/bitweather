@@ -9,6 +9,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Bundle
@@ -36,8 +41,11 @@ import org.robolectric.shadows.ShadowAppWidgetManager
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.util.ReflectionHelpers
 import org.upbox.weatherwidget.data.FileWeatherCache
+import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.screenshot.ScreenshotSupport
+import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -159,9 +167,9 @@ class WidgetHomeSizeTest {
         val image = host.findViewById<ImageView>(R.id.widget_bitmap)
         val bitmap = (image.drawable as BitmapDrawable).bitmap
         val message = "$text: drawing ${bitmap.width}x${bitmap.height} px " +
-            "in a cell of ${image.width}x${image.height} px"
-        assertTrue(message, abs(bitmap.width - image.width) <= density)
-        assertTrue(message, abs(bitmap.height - image.height) <= density)
+            "in a cell of ${host.width}x${host.height} px"
+        assertTrue(message, abs(bitmap.width - host.width) <= density)
+        assertTrue(message, abs(bitmap.height - host.height) <= density)
     }
 
     private fun describe(view: View): List<String> = buildList {
@@ -205,6 +213,138 @@ class WidgetHomeSizeTest {
 
     private fun drawingWidthDp(host: View) =
         (host.findViewById<ImageView>(R.id.widget_bitmap).drawable as BitmapDrawable).bitmap.width / density
+
+    @Test
+    fun `third listed size of a foldable gets its own drawing`() {
+        val sizes = arrayOf(SizeF(303f, 287f), SizeF(512f, 171f), SizeF(420f, 230f))
+        manager.updateAppWidgetOptions(id, options(303, 512, 171, 287, *sizes))
+        val views = tick("land")
+        for (size in sizes) assertFills(show(views, size.width, size.height), "$size")
+    }
+
+    private fun paint(view: View): Bitmap =
+        Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+
+    private fun pixels(bitmap: Bitmap, left: Int, top: Int, width: Int, height: Int) =
+        IntArray(width * height).also { bitmap.getPixels(it, 0, width, left, top, width, height) }
+
+    /** The part of the drawing that is not transparent, in pixels of the cell. */
+    private fun inkInCell(host: View): RectF {
+        val image = host.findViewById<ImageView>(R.id.widget_bitmap)
+        val bitmap = (image.drawable as BitmapDrawable).bitmap
+        val all = pixels(bitmap, 0, 0, bitmap.width, bitmap.height)
+        val ink = all.indices.filter { Color.alpha(all[it]) != 0 }
+        val rect = RectF(
+            ink.minOf { it % bitmap.width }.toFloat(),
+            ink.minOf { it / bitmap.width }.toFloat(),
+            ink.maxOf { it % bitmap.width } + 1f,
+            ink.maxOf { it / bitmap.width } + 1f,
+        )
+        image.imageMatrix.mapRect(rect)
+        rect.offset(image.left.toFloat(), image.top.toFloat())
+        return rect
+    }
+
+    private val fonts = listOf("press-start-2p", "micro5", "jersey15")
+
+    /** Each font on Android 11 and 16, upright and in landscape: views, size and launcher orientation. */
+    private fun forEveryDrawing(check: (String, RemoteViews, SizeF, Int) -> Unit) {
+        manager.updateAppWidgetOptions(id, withoutList)
+        for (sdk in listOf(30, 36)) for (font in fonts) {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", sdk)
+            SharedPrefsWeatherSettings(context).fontId = font
+            assertEquals(font, FontCatalog.load(context).resolve(font).id)
+            val views = tick("land")
+            check("$sdk $font", views, SizeF(382f, 187f), Configuration.ORIENTATION_PORTRAIT)
+            check("$sdk $font", views, SizeF(640f, 110f), Configuration.ORIENTATION_LANDSCAPE)
+        }
+    }
+
+    @Test
+    fun `cell clearly smaller than reported shows the whole drawing`() {
+        forEveryDrawing { name, views, size, orientation ->
+            for ((x, y) in listOf(0.95f to 0.95f, 0.9f to 0.9f, 0.86f to 0.86f, 0.9f to 1f, 1f to 0.9f)) {
+                val host = show(views, size.width * x, size.height * y, orientation)
+                val ink = inkInCell(host)
+                val text = "$name $size at $x, $y: ink $ink in ${host.width}x${host.height}"
+                assertTrue(text, ink.left >= 0 && ink.top >= 0 && ink.right <= host.width && ink.bottom <= host.height)
+            }
+        }
+    }
+
+    @Test
+    fun `cell that differs only by rounding shows every pixel unscaled`() {
+        forEveryDrawing { name, views, size, orientation ->
+            for (less in 0..2) {
+                val host = show(views, size.width - less / density, size.height - less / density, orientation)
+                val bitmap = (host.findViewById<ImageView>(R.id.widget_bitmap).drawable as BitmapDrawable).bitmap
+                val text = "$name, $less px less: ${bitmap.width}x${bitmap.height} in ${host.width}x${host.height}"
+                assertEquals(text, less, bitmap.width - host.width)
+                assertEquals(text, less, bitmap.height - host.height)
+                val shown = pixels(paint(host), 0, 0, host.width, host.height)
+                assertTrue(text, shown.any { it != 0 })
+                val same = (0..less).any { x ->
+                    (0..less).any { y -> shown.contentEquals(pixels(bitmap, x, y, host.width, host.height)) }
+                }
+                assertTrue(text, same)
+            }
+        }
+    }
+
+    @Test
+    fun `tap areas fit the drawing in a smaller cell`() {
+        manager.updateAppWidgetOptions(id, withoutList)
+        val views = tick("port")
+        val now = WidgetClockTicker.wallClock()
+        val settings = SharedPrefsWeatherSettings(context)
+        val state = WidgetRenderState(
+            snapshot = FileWeatherCache.forContext(context).read(),
+            nowMillis = now,
+            temperatureUnit = settings.temperatureUnit,
+            display = settings.widgetDisplaySettings(),
+            font = FontCatalog.load(context).resolve(settings.fontId),
+            strings = WidgetStringsFactory.fromContext(context),
+            locale = Locale.US,
+            zoneId = ZoneId.systemDefault(),
+            is24Hour = false,
+        )
+        val days = listOf(
+            R.id.tap_forecast_d0, R.id.tap_forecast_d1, R.id.tap_forecast_d2,
+            R.id.tap_forecast_d3, R.id.tap_forecast_d4,
+        )
+        for (size in listOf(SizeF(382f, 187f), SizeF(640f, 110f))) {
+            val pixel = WidgetSizing.pixelSize(WidgetSizeDp(size.width, size.height), density)
+            val plan = WidgetBitmapRenderer.plan(context, state, pixel.widthPx, pixel.heightPx, density)
+            val texts = buildList {
+                add(R.id.tap_clock_d to plan.clock)
+                add(R.id.tap_date_d to plan.date)
+                add(R.id.tap_weather_place_d to plan.placeTemp)
+                plan.detailSlots.mapNotNull { it.text }.forEach { add(R.id.tap_detail_d to it) }
+                plan.forecastColumns.forEachIndexed { i, day ->
+                    add(days[i] to day.label)
+                    add(days[i] to day.temperature)
+                }
+            }
+            assertTrue("${texts.size}", texts.size > 12)
+            for ((x, y) in listOf(1f to 1f, 0.95f to 0.95f, 0.9f to 0.9f, 0.9f to 1f, 1f to 0.9f)) {
+                val host = show(views, size.width * x, size.height * y)
+                val image = host.findViewById<ImageView>(R.id.widget_bitmap)
+                for ((tapId, text) in texts) {
+                    val b = text.bounds
+                    val centre = floatArrayOf((b.left + b.right) / 2f, (b.top + b.bottom) / 2f)
+                    image.imageMatrix.mapPoints(centre)
+                    val area = Rect()
+                    val tap = host.findViewById<View>(tapId)
+                    tap.getDrawingRect(area)
+                    (host as ViewGroup).offsetDescendantRectToMyCoords(tap, area)
+                    assertTrue(
+                        "$size at $x, $y: ${text.text} at ${centre.toList()} outside $area",
+                        area.contains((centre[0] + image.left).roundToInt(), (centre[1] + image.top).roundToInt()),
+                    )
+                }
+            }
+        }
+    }
 
     @Test
     fun `Android 11 shows the drawing for the orientation of the launcher`() {
@@ -310,8 +450,11 @@ class WidgetHomeSizeTest {
     fun `process starts with a widget of impossible size`() {
         manager.updateAppWidgetOptions(id, options(1000, 1000, 1000, 1000))
         LimitedAppWidgetManager.shownById.clear()
+        LimitedAppWidgetManager.attempts.clear()
         startProcess()
         assertNotNull(LimitedAppWidgetManager.shownById[id])
+        // Not only rescued by a second, smaller attempt.
+        assertTrue(LimitedAppWidgetManager.attempts.all { it <= LimitedAppWidgetManager.limitBytes })
     }
 
     @Test

@@ -5,15 +5,22 @@
     android:layout_height="match_parent"
     android:background="@android:color/transparent">
 
+    <!-- 1dp larger than the cell on every side: a drawing that is a few pixels too
+         large through rounding is not scaled and only loses empty pixels at its edge.
+         Android ignores a negative layout_margin, so every side is set. -->
     <ImageView
         android:id="@+id/widget_bitmap"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_marginStart="-1dp"
+        android:layout_marginTop="-1dp"
+        android:layout_marginEnd="-1dp"
+        android:layout_marginBottom="-1dp"
         android:adjustViewBounds="false"
         android:background="@android:color/transparent"
         android:contentDescription="@string/widget_content_description_placeholder"
         android:cropToPadding="false"
-        android:scaleType="center" />
+        android:scaleType="centerInside" />
 
     <LinearLayout
         android:id="@+id/tap_layer_detail"

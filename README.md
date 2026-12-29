@@ -32,7 +32,7 @@ Android 8.0 or newer is required. There is no Google Play listing.
 ## First steps
 
 1. Open the app and tap **Add widget**. When there is no such button or no widget appears: touch and hold the home screen, choose Widgets, then bitweather.
-2. Tap **Choose place**, type your city and pick a result. Until then the app shows Berlin. If **Choose place** is not there yet, tap **Refresh** first.
+2. Tap **Choose place**, type your city and pick a result. Until then the app shows Berlin.
 3. Only for people with Breezy Weather: **Settings**, then **Allow access**. From then on the weather and the place come from Breezy, and a tap on a forecast day opens that day there.
 
 On the widget, a tap on the clock opens the alarm, the date the calendar, and the weather area or details opens **Settings**.

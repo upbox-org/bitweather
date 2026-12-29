@@ -2,6 +2,7 @@
 
 package org.upbox.weatherwidget.data
 
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,6 +32,15 @@ class WeatherRepositoryTest {
         override fun write(snapshot: WeatherSnapshot) {
             writes++
             this.snapshot = snapshot
+        }
+    }
+
+    private class FailingWriteCache(private val message: String) : WeatherCache {
+        var writes = 0
+        override fun read(): WeatherSnapshot? = null
+        override fun write(snapshot: WeatherSnapshot) {
+            writes++
+            throw IOException(message)
         }
     }
 
@@ -69,10 +79,27 @@ class WeatherRepositoryTest {
     private fun repository(
         breezy: FakeSource,
         openMeteo: FakeSource,
-        cache: InMemoryCache,
+        cache: WeatherCache,
         settings: FakeSettings,
         clock: () -> Long = { 1_700_000_000_000L },
     ) = WeatherRepository(breezy, openMeteo, cache, settings, clock)
+
+    @Test
+    fun `cache write failure stops the source chain after Breezy`() {
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        val settings = FakeSettings(mode = SourceMode.AUTO)
+        val cache = FailingWriteCache("write failed: ENOSPC (No space left on device)")
+        breezy.result = { snapshot(WeatherSource.BREEZY) }
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO) }
+
+        val result = repository(breezy, openMeteo, cache, settings).refresh()
+
+        assertTrue(result is RefreshResult.Failure)
+        assertEquals(1, cache.writes)
+        assertTrue(openMeteo.requestedPlaces.isEmpty())
+        assertNotNull(settings.lastError)
+    }
 
     @Test
     fun `auto uses Breezy and does not call Open-Meteo`() {

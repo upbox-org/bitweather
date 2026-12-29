@@ -136,21 +136,32 @@ def _status_bar_from_displays(dump: str) -> int:
 
 
 def _status_bar_from_windows(dump: str) -> int:
-    # Fallback for an early boot dump before WindowInsetsStateController has a
-    # statusBars source: the StatusBar window block still has its frame line.
+    # Fallback for a dump without a statusBars InsetsSource (for example while
+    # the emulator is still booting): the StatusBar window block names the
+    # same top inset, either on its Frames line or in its providedInsets.
     #   Window #4 Window{26e5bef u0 StatusBar}:
+    #     InsetsFrameProvider: {..., type=statusBars, ..., insetsSize=Insets{left=0, top=136, ...}}
     #     Frames: ... frame=[0,0][1080,136] ...
     lines = dump.splitlines()
     for index, line in enumerate(lines):
         if "Window #" not in line or "StatusBar" not in line:
             continue
-        for sub in lines[index + 1:index + 120]:
+        block: list[str] = []
+        for sub in lines[index + 1:index + 160]:
             if "Window #" in sub:
                 break
+            block.append(sub)
+        for sub in block:
             if "Frames:" not in sub:
                 continue
             match = re.search(r"\bframe=\[0,0\]\[\d+,(\d+)\]", sub)
             if match:
+                return int(match.group(1))
+        for sub in block:
+            if "type=statusBars" not in sub:
+                continue
+            match = re.search(r"insetsSize=Insets\{left=0, top=(\d+),", sub)
+            if match and int(match.group(1)) > 0:
                 return int(match.group(1))
     return 0
 
