@@ -270,4 +270,10 @@ class PrecipitationWindowTest {
         val unknown = window(startHour = 12, precipitation = mapOf(3 to 0.4), probability = mapOf(0 to 80.0))
         assertNull(unknown.runProbMax)
     }
+
+    @Test
+    fun `window notes the end of the hours it was computed for`() {
+        val result = window(startHour = 12, precipitation = mapOf(0 to 0.5), nowTime = "12:59")
+        assertEquals("2026-12-18T00:00:00+01:00", result.validUntil)
+    }
 }

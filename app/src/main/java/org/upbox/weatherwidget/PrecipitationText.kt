@@ -24,7 +24,7 @@ sealed interface PrecipitationState {
     /** No precipitation expected, or the cached one is already over. */
     data class Dry(override val chance: Int) : PrecipitationState
 
-    /** Precipitation right now; [end] is null when it lasts beyond the 12-hour window. */
+    /** Precipitation right now; [end] is null when it lasts beyond the 12-hour window, and true until that is over. */
     data class Now(override val chance: Int?, val end: OffsetDateTime?) : PrecipitationState
 
     data class Later(override val chance: Int?, val start: OffsetDateTime) : PrecipitationState
@@ -37,11 +37,16 @@ sealed interface PrecipitationState {
             if (window == null) return Unknown
             val start = parse(window.startsAt, zone)
             val end = parse(window.endsAt, zone)
+            val validUntil = parse(window.validUntil, zone)
+            val endIsUnknown = end == null &&
+                (validUntil == null || nowMillis >= validUntil.toInstant().toEpochMilli())
             val dry = window.probMax?.let(::Dry) ?: Unknown
             return when {
                 end != null && nowMillis >= end.toInstant().toEpochMilli() -> dry
-                window.ongoing -> Now(window.runProbMax, end)
                 start != null && nowMillis < start.toInstant().toEpochMilli() -> Later(window.runProbMax, start)
+                // Nothing is known about the hours after the window.
+                endIsUnknown -> dry
+                window.ongoing -> Now(window.runProbMax, end)
                 start != null || end != null -> Now(window.runProbMax, end)
                 else -> dry
             }

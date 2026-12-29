@@ -20,7 +20,7 @@ class PrecipitationTextTest {
 
     /** Rain with its times: the probability is that of the rain itself. */
     private fun rain(chance: Int?, start: String?, end: String? = null, ongoing: Boolean = false) =
-        PrecipWindow(chance, start, end, ongoing, runProbMax = chance)
+        PrecipWindow(chance, start, end, ongoing, runProbMax = chance, validUntil = at("21T09:00"))
 
     private data class Case(
         val name: String,
@@ -177,5 +177,23 @@ class PrecipitationTextTest {
         assertEquals("from 23:00, probability 20 percent", text(low).spoken)
         assertEquals("from 23:00", text(low.copy(runProbMax = null)).text)
         assertEquals("80%", text(PrecipWindow(80)).text)
+    }
+
+    @Test
+    fun `rain without a known end is only true for the hours of its window`() {
+        fun text(window: PrecipWindow, time: String): String {
+            val millis = OffsetDateTime.parse(at(time)).toInstant().toEpochMilli()
+            return wording(german = false, is24Hour = true)
+                .describe(PrecipitationState.of(window, millis, berlin)).text
+        }
+        for (window in listOf(rain(60, null, null, true), rain(60, at("20T20:00")))) {
+            assertEquals("now", text(window, "21T08:59"))
+            assertEquals("60%", text(window, "21T09:00"))
+            assertEquals("60%", text(window, "24T12:00"))
+            // Written by a version that did not note the end of the window.
+            assertEquals("60%", text(window.copy(validUntil = null), "20T21:02"))
+        }
+        assertEquals("--", text(rain(null, null, null, true), "24T12:00"))
+        assertEquals("60% from 23:00", text(rain(60, at("20T23:00")), "20T21:02"))
     }
 }

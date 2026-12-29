@@ -47,7 +47,7 @@ class WidgetDetailRowTest {
     private val day = "2026-12-20"
     private val next = "2026-12-21"
     private fun rain(chance: Int?, start: String?, end: String?, ongoing: Boolean) =
-        PrecipWindow(chance, start, end, ongoing, runProbMax = chance)
+        PrecipWindow(chance, start, end, ongoing, runProbMax = chance, validUntil = "${next}T09:00:00+01:00")
 
     private val states = linkedMapOf(
         "none" to PrecipWindow(null),

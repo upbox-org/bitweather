@@ -17,6 +17,8 @@ data class PrecipWindow(
     val ongoing: Boolean = false,
     /** Highest probability inside the wet run; only for the widget, not part of the provider. */
     val runProbMax: Int? = null,
+    /** End of the hours this window was computed for; only for the widget. */
+    val validUntil: String? = null,
 )
 
 /**
@@ -126,6 +128,7 @@ fun precipitationWindow(
         endsAt = endsAt,
         ongoing = ongoing,
         runProbMax = runProbMax,
+        validUntil = format(currentHour.plusHours(PRECIP_WINDOW_HOURS)),
     )
 }
 
