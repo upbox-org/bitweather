@@ -857,7 +857,7 @@ class ConfigActivity : Activity() {
                     searchResults.visibility = View.GONE
                     val technical = error.message?.takeIf { it.isNotBlank() }
                         ?: error.javaClass.simpleName
-                    lastSearchError = ErrorPrivacy.cutUrlQueries("OPEN_METEO: $technical")
+                    lastSearchError = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress("OPEN_METEO: $technical")
                     searchErrorView.text = lastSearchError ?: getString(R.string.config_none)
                     showSearchStatus(WeatherStatus.searchFailureSentence(this, error))
                 }
@@ -1518,7 +1518,7 @@ class ConfigActivity : Activity() {
         } else {
             formatCurrentDetails(displaySnapshot)
         }
-        val error = ErrorPrivacy.cutUrlQueries(settings.lastError)
+        val error = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(settings.lastError)
         lastErrorView.text = error?.takeIf { it.isNotBlank() }
             ?: getString(R.string.config_none)
         searchErrorView.text = lastSearchError?.takeIf { it.isNotBlank() }

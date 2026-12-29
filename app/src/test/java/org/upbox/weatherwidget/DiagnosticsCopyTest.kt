@@ -39,6 +39,9 @@ import org.upbox.weatherwidget.data.NetworkException
 import org.upbox.weatherwidget.data.Place
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.SourceMode
+import org.upbox.weatherwidget.data.WeatherCache
+import org.upbox.weatherwidget.data.WeatherDataSource
+import org.upbox.weatherwidget.data.WeatherRepository
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 
@@ -309,4 +312,54 @@ class DiagnosticsCopyTest {
         assertTrue("Closing must not jump back to the top", scroll.scrollY > 0)
         controller.pause().stop().destroy()
     }
+    @Test
+    fun `copied diagnostics remove own address but keep server address through real path`() {
+        val ipv6 = "failed to connect to api.open-meteo.com/2001:db8::2 (port 443) " +
+            "from /2001:db8::23%wlan0 (port 48238) after 10000ms: " +
+            "isConnected failed: ECONNREFUSED (Connection refused)"
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val failing = object : WeatherDataSource {
+            override val source: WeatherSource = WeatherSource.OPEN_METEO
+            override fun fetch(place: Place?): WeatherSnapshot = throw java.io.IOException(ipv6)
+        }
+        val cache = object : WeatherCache {
+            override fun read(): WeatherSnapshot? = null
+            override fun write(snapshot: WeatherSnapshot) = Unit
+        }
+        val result = WeatherRepository(failing, failing, cache, settings).refresh()
+        assertTrue(result is org.upbox.weatherwidget.data.RefreshResult.Failure)
+        val errors = (result as org.upbox.weatherwidget.data.RefreshResult.Failure)
+            .errors.joinToString("\n")
+        assertFalse(errors.contains("2001:db8::23"))
+        assertFalse(errors.contains("%wlan0"))
+        assertTrue(errors.contains("api.open-meteo.com/2001:db8::2 (port 443)"))
+        val stored = settings.lastError.orEmpty()
+        assertFalse("settings.lastError exposes own address: $stored", stored.contains("2001:db8::23"))
+        assertFalse(stored.contains("%wlan0"))
+        assertTrue(stored.contains("api.open-meteo.com/2001:db8::2 (port 443)"))
+        val raw = context.getSharedPreferences(
+            SharedPrefsWeatherSettings.PREFS_NAME,
+            Context.MODE_PRIVATE,
+        ).getString("last_error", null).orEmpty()
+        assertFalse("raw stored value exposes own address: $raw", raw.contains("2001:db8::23"))
+        assertFalse(raw.contains("%wlan0"))
+        assertTrue(raw.contains("api.open-meteo.com/2001:db8::2 (port 443)"))
+
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        activity.findViewById<Button>(R.id.diagnostics_toggle).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val copy = findWithText(activity.window.decorView, "Copy diagnostics") as? Button
+        assertNotNull("Copy diagnostics button missing", copy)
+        copy!!.performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val text = clipboardText(activity)
+        assertFalse("copied diagnostics expose own address:\n$text", text.contains("2001:db8::23"))
+        assertFalse(text.contains("%wlan0"))
+        assertTrue(text.contains("api.open-meteo.com/2001:db8::2 (port 443)"))
+        assertTrue(text.contains("after 10000ms"))
+        controller.pause().stop().destroy()
+    }
+
 }

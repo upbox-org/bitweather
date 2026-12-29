@@ -66,22 +66,22 @@ class WeatherRepository(
                     val label = e.javaClass.simpleName.takeIf { it.isNotBlank() } ?: "Error"
                     val message = e.message?.takeIf { it.isNotBlank() } ?: label
                     errors += "$CACHE_WRITE_ERROR: $message"
-                    settings.lastError = ErrorPrivacy.cutUrlQueries(
+                    settings.lastError = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(
                         errors.joinToString(ERROR_SEPARATOR),
                     )
                     return RefreshResult.Failure(
-                        errors = errors.toList(),
+                        errors = safeErrors(errors),
                         cached = cache.read(),
                     )
                 }
                 // Nothing to do for the user while Open-Meteo stands in for a missing location.
                 val errorText = errors.joinToString(ERROR_SEPARATOR)
                     .takeIf { it.isNotEmpty() && !notLocated }
-                settings.lastError = ErrorPrivacy.cutUrlQueries(errorText)
+                settings.lastError = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(errorText)
                 return RefreshResult.Success(
                     snapshot = snapshot,
                     usedFallback = errors.isNotEmpty(),
-                    errors = errors.toList(),
+                    errors = safeErrors(errors),
                 )
             } catch (e: Exception) {
                 // Breezy named the place, so Open-Meteo is asked for that one.
@@ -96,12 +96,15 @@ class WeatherRepository(
         }
 
         val errorText = errors.joinToString(ERROR_SEPARATOR)
-        settings.lastError = ErrorPrivacy.cutUrlQueries(errorText)
+        settings.lastError = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(errorText)
         return RefreshResult.Failure(
-            errors = errors.toList(),
+            errors = safeErrors(errors),
             cached = cache.read(),
         )
     }
+
+    private fun safeErrors(errors: List<String>): List<String> =
+        errors.map { ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(it).orEmpty() }
 
     companion object {
         const val CACHE_WRITE_ERROR = "CACHE_WRITE_FAILED"

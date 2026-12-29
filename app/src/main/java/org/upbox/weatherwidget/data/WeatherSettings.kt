@@ -160,13 +160,13 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         }
 
     override var lastError: String?
-        get() = ErrorPrivacy.cutUrlQueries(prefs.getString(KEY_LAST_ERROR, null))
+        get() = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(prefs.getString(KEY_LAST_ERROR, null))
         set(value) {
             val editor = prefs.edit()
             if (value == null) {
                 editor.remove(KEY_LAST_ERROR)
             } else {
-                editor.putString(KEY_LAST_ERROR, ErrorPrivacy.cutUrlQueries(value) ?: "")
+                editor.putString(KEY_LAST_ERROR, ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(value) ?: "")
             }
             editor.apply()
             notifyChanged()
