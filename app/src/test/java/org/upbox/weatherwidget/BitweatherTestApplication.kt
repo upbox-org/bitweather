@@ -18,8 +18,9 @@ import java.util.concurrent.Executor
  * starts a worker. Its task executor stays at the default so the database and
  * queued work remain usable. Tests that need a worker run it directly.
  *
- * Every HTTP request to a host other than localhost is refused at once by the
- * default proxy selector that the app's OkHttp clients use.
+ * Every HTTP request to a host other than localhost and Robolectric's Maven
+ * repository host is refused at once by the default proxy selector that the
+ * app's OkHttp clients use.
  */
 class BitweatherTestApplication : BitweatherApplication() {
     override fun onCreate() {
@@ -36,14 +37,25 @@ class BitweatherTestApplication : BitweatherApplication() {
     }
 
     private class NoInternetProxySelector : ProxySelector() {
+        private val robolectricRepoHost: String? = runCatching {
+            URI(
+                System.getProperty(
+                    "robolectric.dependency.repo.url",
+                    "https://repo1.maven.org/maven2",
+                ),
+            ).host?.lowercase()
+        }.getOrNull()
+
         override fun select(uri: URI?): List<Proxy> {
             val host = uri?.host?.lowercase()
+            // Robolectric downloads Android SDK jars after app start through URL.openConnection() and the default selector, so its repository host must stay allowed (its own proxy settings pass an explicit proxy and never ask this selector).
             if (
                 host == null ||
                 host == "localhost" ||
                 host == "127.0.0.1" ||
                 host == "::1" ||
-                host == "[::1]"
+                host == "[::1]" ||
+                host == robolectricRepoHost
             ) {
                 return listOf(Proxy.NO_PROXY)
             }

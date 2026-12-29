@@ -2,7 +2,11 @@
 
 package org.upbox.weatherwidget
 
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.URI
 import okhttp3.Request
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,6 +25,44 @@ class NoInternetTest {
         assertTrue(
             RuntimeEnvironment.getApplication() is BitweatherApplication,
         )
+    }
+
+    @Test
+    fun `only localhost and the Robolectric repository host are allowed`() {
+        val selector = ProxySelector.getDefault()
+        val repoHost = URI(
+            System.getProperty(
+                "robolectric.dependency.repo.url",
+                "https://repo1.maven.org/maven2",
+            ),
+        ).host
+        assertNotNull("Robolectric repository URL has no host", repoHost)
+        for (uri in listOf(
+            URI("http://localhost/"),
+            URI("http://127.0.0.1/"),
+            URI("https://$repoHost/maven2/"),
+        )) {
+            assertEquals(
+                "expected $uri allowed",
+                listOf(Proxy.NO_PROXY),
+                selector.select(uri),
+            )
+        }
+        for (host in listOf("example.com", "api.open-meteo.com")) {
+            val error = try {
+                selector.select(URI("https://$host/"))
+                null
+            } catch (e: Throwable) {
+                e
+            }
+            assertNotNull("$host was allowed", error)
+            val message = error?.message.orEmpty()
+            assertTrue(message, message.contains(host))
+            assertTrue(
+                message,
+                message.contains("must not use the internet", ignoreCase = true),
+            )
+        }
     }
 
     @Test
