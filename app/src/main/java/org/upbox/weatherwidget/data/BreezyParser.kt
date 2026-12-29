@@ -129,9 +129,7 @@ object BreezyParser {
             )
         }
         if (daily.size < MIN_DAILY_DAYS) {
-            throw EmptyDataException(
-                "Breezy weather has ${daily.size} daily entries (need at least $MIN_DAILY_DAYS)",
-            )
+            throw BreezyTooFewDaysException(daily.size, MIN_DAILY_DAYS)
         }
 
         val nearestHour = dto.hourly

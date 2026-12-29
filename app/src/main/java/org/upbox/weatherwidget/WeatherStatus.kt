@@ -15,6 +15,9 @@ import java.util.TimeZone
 /** Plain-language weather status shared by the main and settings screens. */
 object WeatherStatus {
 
+    /** Message of BreezyTooFewDaysException; Open-Meteo words its own differently. */
+    private val TOO_FEW_BREEZY_DAYS = Regex("breezy weather has \\d+ daily entries")
+
     enum class FailureReason {
         NETWORK,
         SOURCE_UNREACHABLE,
@@ -23,6 +26,7 @@ object WeatherStatus {
         BREEZY_PERMISSION,
         BREEZY_SHARING_OFF,
         BREEZY_VERSION,
+        BREEZY_TOO_FEW_DAYS,
         BREEZY_OTHER,
         OTHER,
     }
@@ -46,6 +50,7 @@ object WeatherStatus {
             "breezyincompatible" in lower ||
                 "not compatible" in lower ||
                 "version" in lower && "breezy" in lower -> FailureReason.BREEZY_VERSION
+            TOO_FEW_BREEZY_DAYS in lower -> FailureReason.BREEZY_TOO_FEW_DAYS
             "breezy" in lower -> FailureReason.BREEZY_OTHER
             "http " in lower -> FailureReason.SOURCE_UNREACHABLE
             "parse" in lower ||
@@ -65,6 +70,7 @@ object WeatherStatus {
             FailureReason.BREEZY_PERMISSION -> R.string.failure_breezy_permission
             FailureReason.BREEZY_SHARING_OFF -> R.string.failure_breezy_sharing
             FailureReason.BREEZY_VERSION -> R.string.failure_breezy_version
+            FailureReason.BREEZY_TOO_FEW_DAYS -> R.string.failure_breezy_too_few_days
             FailureReason.BREEZY_OTHER -> R.string.failure_breezy_other
             FailureReason.OTHER -> R.string.failure_other
         }

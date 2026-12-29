@@ -34,21 +34,23 @@ class BreezySource(
             throw PermissionMissingException(first.readPermission, first.packageName)
         }
 
+        var knownPlace: Place? = null
+        fun failed(e: WeatherSourceException) = e.also { it.place = knownPlace }
         try {
             BreezyProviderAccess.requireCompatibleVersion(context, variant)
             val location = BreezyProviderAccess.queryPrimaryLocation(context, variant)
-            val uncompressed = BreezyProviderAccess.queryWeatherJson(
-                context,
-                variant,
-                location.id,
-            )
-
             val place = PlaceResolver.resolve(
                 lat = location.lat,
                 lon = location.lon,
                 names = location.names,
                 cachedPlace = cache.read()?.place,
                 configuredPlace = settings.manualPlace(),
+            )
+            knownPlace = place
+            val uncompressed = BreezyProviderAccess.queryWeatherJson(
+                context,
+                variant,
+                location.id,
             )
             return BreezyParser.parse(
                 jsonText = uncompressed,
@@ -58,11 +60,11 @@ class BreezySource(
                 json = json,
             )
         } catch (e: WeatherSourceException) {
-            throw e
+            throw failed(e)
         } catch (e: SecurityException) {
-            throw PermissionMissingException(variant.readPermission, variant.packageName)
+            throw failed(PermissionMissingException(variant.readPermission, variant.packageName))
         } catch (e: Exception) {
-            throw EmptyDataException("Failed to read Breezy Weather data: ${e.message}", e)
+            throw failed(EmptyDataException("Failed to read Breezy Weather data: ${e.message}", e))
         }
     }
 }
