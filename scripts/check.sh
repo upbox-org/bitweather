@@ -107,6 +107,14 @@ if ! python3 "$ROOT_DIR/scripts/test_maestro_helper.py"; then
     echo "FAIL"
     exit 1
 fi
+if ! python3 "$ROOT_DIR/scripts/test_ui_evidence.py"; then
+    echo "FAIL"
+    exit 1
+fi
+if ! python3 "$ROOT_DIR/scripts/test_ui_flow_logic.py"; then
+    echo "FAIL"
+    exit 1
+fi
 
 # Robot-generated screenshot goldens (widget bitmaps and settings screens).
 if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then

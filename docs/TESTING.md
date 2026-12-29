@@ -201,6 +201,27 @@ no clock masks):
   when the widget is still not visible, and finally a hard `extendedWaitUntil`
   that fails if the widget is missing. This never swipes away from a widget
   that is only slow to draw.
+- The emulator AVD must have `app.lawnchair.upbox.debug` as HOME launcher.
+  `scripts/ui-test.sh` requires it at boot (it repairs a missing role with
+  `cmd role add-role-holder --user 0 android.app.role.HOME
+  app.lawnchair.upbox.debug`, logs it and checks again, otherwise fails with a
+  clear message), then waits for `loading workspace complete` from `LoaderTask`
+  before the first pin (warns and continues if the line is missing because
+  logcat may have been cleared).
+- On every failed flow (and boot failure), before anything is stopped or
+  logcat cleared, `scripts/ui_evidence.py` saves a screenshot, `logcat -b all`,
+  `dumpsys window`, `dumpsys activity activities`, exit-info of the launcher,
+  `dumpsys activity oom`, `/proc/meminfo`, `dumpsys meminfo -s`,
+  `dumpsys appwidget`, `dumpsys role` and the extracted widget deletion lines
+  into `out/evidence/`. If the launcher reports `Deleting widget not found in
+  db: appWidgetId=...` or `Removing invalid widget: id=...`, the flow is
+  repeated once and `flow-results.txt` says
+  `REPEAT <flow> repeated because the launcher deleted the widget`; a second
+  deletion is a failure. `scripts/test_ui_evidence.py` and
+  `scripts/test_ui_flow_logic.py` cover these paths offline with a fake adb.
+- `scripts/ui-test.sh` supports `BITWEATHER_UI_GOLDEN_MODE=record` with
+  `BITWEATHER_UI_GOLDENS_DIR=DIR` to record flow crops into `DIR` instead of
+  `screenshots/maestro`, and verify mode against such a recorded directory.
 - Do not call `uiautomator dump` or otherwise use UiAutomation from
   `scripts/maestro_helper.py` or flow JavaScript: Maestro's driver owns the
   single UiAutomation connection while a flow runs, and registering another
