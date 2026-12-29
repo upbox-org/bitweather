@@ -40,6 +40,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAppWidgetManager
+import org.robolectric.shadows.ShadowToast
 import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
@@ -49,10 +50,13 @@ import org.upbox.weatherwidget.data.Place
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.TemperatureUnit
+import org.upbox.weatherwidget.data.WeatherCache
 import org.upbox.weatherwidget.data.WeatherDataSource
 import org.upbox.weatherwidget.data.WeatherRepository
+import org.upbox.weatherwidget.data.WeatherSettings
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -775,6 +779,61 @@ class MainActivityTest {
             "Hamburg, updated at 21:02, from Open-Meteo",
             activity.findViewById<TextView>(R.id.main_weather_status).text.toString(),
         )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `German main screen shows cache failure from the result when lastError cannot be stored`() {
+        val activitySettings = SharedPrefsWeatherSettings(context)
+        activitySettings.mode = SourceMode.OPEN_METEO_ONLY
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        val source = object : WeatherDataSource {
+            override val source: WeatherSource = WeatherSource.OPEN_METEO
+            override fun fetch(place: Place?): WeatherSnapshot = snapshot(WeatherSource.OPEN_METEO)
+        }
+        val cache = object : WeatherCache {
+            override fun read(): WeatherSnapshot? = null
+            override fun write(snapshot: WeatherSnapshot) {
+                throw IOException("write failed: ENOSPC (No space left on device)")
+            }
+        }
+        val settingsWithoutStorage = object : WeatherSettings {
+            override var mode = SourceMode.OPEN_METEO_ONLY
+            override var manualLat = 52.52
+            override var manualLon = 13.41
+            override var manualName = "Berlin"
+            override var manualAdminArea: String? = "State of Berlin"
+            override var manualCountry: String? = "Germany"
+            override var lastBreezyPlace: Place? = null
+            override var lastError: String?
+                get() = null
+                set(_) {}
+            override var temperatureUnit = TemperatureUnit.CELSIUS
+            override var manualPlaceChosen = false
+        }
+        activity.repository = WeatherRepository(source, source, cache, settingsWithoutStorage)
+        activity.findViewById<Button>(R.id.main_refresh_button).performClick()
+        val expected =
+            "Das Wetter konnte nicht gespeichert werden. Ist der Speicher des Telefons voll?"
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            activity.findViewById<TextView>(R.id.main_weather_error).text.toString() != expected
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(
+            View.VISIBLE,
+            activity.findViewById<View>(R.id.main_weather_error).visibility,
+        )
+        assertEquals(
+            expected,
+            activity.findViewById<TextView>(R.id.main_weather_error).text.toString(),
+        )
+        assertEquals(expected, ShadowToast.getTextOfLatestToast())
+        assertNull("simulated full storage kept lastError empty", activitySettings.lastError)
         controller.pause().stop().destroy()
     }
 

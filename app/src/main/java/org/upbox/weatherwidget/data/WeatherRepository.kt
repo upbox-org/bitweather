@@ -14,7 +14,9 @@ sealed class RefreshResult {
     data class Failure(
         val errors: List<String>,
         val cached: WeatherSnapshot?,
-    ) : RefreshResult()
+    ) : RefreshResult() {
+        val errorText: String get() = errors.joinToString(" | ")
+    }
 
     val snapshotOrCached: WeatherSnapshot?
         get() = when (this) {
