@@ -15,7 +15,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import io
 import math
 import random
@@ -58,14 +57,9 @@ MOON_CRATER = (215, 196, 137)
 SUN_BASE = (255, 214, 102)
 SUN_LIGHT = (255, 236, 160)
 
-# The settings reference is re-recorded on the emulator for the new settings
-# screen. Until that new file replaces the legacy reference, keep the old crop
-# so docs/images/settings.png (which still shows the old screen) stays in sync.
+# The settings screen: title, live preview, Weather section and status.
 SETTINGS_SOURCE = "screenshots/maestro/settings_en_de/settings_en_de_settings_en.png"
-LEGACY_SETTINGS_SHA256 = "8c9975e11b46d6ff98bd7556940564ca847c897f773e3a00e64c2ae577020253"
-LEGACY_SETTINGS_CROP = (0, 36, 1080, 1730)
-# Top part of the new settings screen: title, live preview and Weather section.
-SETTINGS_CROP = (0, 0, 1080, 2080)
+SETTINGS_CROP = (0, 0, 1080, 2138)
 
 APP_ICON_FILES = ("background", "foreground")
 
@@ -332,8 +326,7 @@ def build_styles() -> Image.Image:
 
 def build_settings() -> Image.Image:
     source = ROOT / SETTINGS_SOURCE
-    legacy = hashlib.sha256(source.read_bytes()).hexdigest() == LEGACY_SETTINGS_SHA256
-    crop = LEGACY_SETTINGS_CROP if legacy else SETTINGS_CROP
+    crop = SETTINGS_CROP
     with Image.open(source) as opened:
         right = min(opened.width, crop[2])
         bottom = min(opened.height, crop[3])

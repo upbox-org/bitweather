@@ -24,10 +24,9 @@ files do not match the generator.
   `readme_styles_dark_light_5x2_en.png`; transparent gaps separate the tiles.
   Its tile labels use the app strings "Light, one colour" and
   "Dark, one colour".
-- `settings.png`: top part of
+- `settings.png`:
   `screenshots/maestro/settings_en_de/settings_en_de_settings_en.png` (title,
-  live preview and Weather section). Until the new Maestro reference replaces
-  the old one, the old settings picture is kept.
+  live preview, Weather section and status line).
 
 The `screenshots/example/` references come from the shared `ExampleWeather`
 fixture in `ExampleWeatherImagesTest`, rendered by the real widget renderer
