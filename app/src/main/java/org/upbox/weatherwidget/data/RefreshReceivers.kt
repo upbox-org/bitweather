@@ -19,11 +19,12 @@ class BootReceiver : BroadcastReceiver() {
 /**
  * Optional integration with Breezy Weather's Data sharing broadcast
  * ("Breezy Weather Location Update Notifier"): refresh when Breezy updates.
+ * Every app can send this broadcast, so it only asks; the scheduler limits how often.
  */
 class BreezyUpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action in BREEZY_UPDATE_ACTIONS) {
-            RefreshScheduler.enqueueImmediate(context)
+            RefreshScheduler.enqueueAfterBreezyUpdate(context)
         }
     }
 

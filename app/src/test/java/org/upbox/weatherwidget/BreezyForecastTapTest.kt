@@ -382,6 +382,21 @@ class BreezyForecastTapTest {
     }
 
     @Test
+    fun `entries without a date and empty entries keep their place in the list`() {
+        // Breezy counts them too; leaving one out would open an earlier day.
+        val undated = """{"day":{"weatherCode":"cloudy"}}"""
+        val days = listOf("2026-12-21", "2026-12-22", "2026-12-23")
+            .map { """{"date":${localMidnight(it)}}""" }
+        for ((name, before) in listOf("no date" to listOf(undated), "empty" to listOf("null"), "both" to listOf("null", undated))) {
+            val daily = before + days.first() + before + days.drop(1)
+            FakeBreezyProvider.weatherJson = """{"daily":[${daily.joinToString(",")}]}"""
+            tap("2026-12-23")
+            awaitLookup()
+            assertEquals(name, daily.lastIndex, nextStarted()!!.getIntExtra("DAILY_INDEX", -99))
+        }
+    }
+
+    @Test
     fun `day missing in the list opens today of the same place`() {
         twoPlaces(city, here)
         val started = tapAndOpen("2026-12-29")
