@@ -42,7 +42,7 @@ On the widget, a tap on the clock opens the alarm, the date the calendar, and th
 - On Android 8 to 11 the clock in the widget stands still while battery saver is on. To prevent that, open the battery optimisation list in the system settings and choose **Don't optimise** for bitweather.
 - In battery saver, Android may delay weather updates. After 3 hours without an update the widget shows **stale**.
 - Weather updates run every 30 minutes.
-- Some sources in Breezy Weather, for example GeoSphere Austria, have fewer than 5 forecast days. bitweather then takes the weather for this place from Open-Meteo.
+- Some sources in Breezy Weather, for example GeoSphere Austria, have fewer than 5 forecast days. With the default source, bitweather then takes the weather for this place from Open-Meteo; with **Breezy Weather only** it shows a message instead.
 
 ## Privacy
 
@@ -53,7 +53,7 @@ There is no account, no ads, no trackers and no Google services. The app asks fo
 | Place coordinates | On refresh when Open-Meteo is used | `api.open-meteo.com` |
 | Typed city name and device language | When you tap **Search** | `geocoding-api.open-meteo.com` |
 
-As with every web request, the server also sees your IP address. With Breezy Weather as the only source, the app sends nothing.
+As with every web request, the server also sees your IP address. With Breezy Weather as the only source, the app sends no weather requests; only the city search sends anything, and only when you tap **Search**.
 
 ## Make your own icon pack
 
