@@ -169,7 +169,6 @@ class ConfigActivity : Activity() {
     private lateinit var chooseIconPackButton: Button
     private var updatingColorUi = false
     private var lastSearchError: String? = null
-    private var lastRefreshError: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -949,7 +948,6 @@ class ConfigActivity : Activity() {
             }
             if (isFinishing || isDestroyed) return@refresh
             refreshButton.isEnabled = true
-            lastRefreshError = (result as? RefreshResult.Failure)?.errorText
             render()
             previewController.render()
             val message = when (result) {
@@ -961,7 +959,7 @@ class ConfigActivity : Activity() {
                     this,
                     WeatherStatus.effectiveError(
                         settings.mode,
-                        result.errorText,
+                        settings.lastError,
                         BreezyAccess.status(this).any { it.installed && it.permissionGranted },
                     ),
                 ) ?: getString(R.string.config_refresh_failed)
@@ -1451,11 +1449,7 @@ class ConfigActivity : Activity() {
         val connected = installed.any { it.permissionGranted }
         val failure = WeatherStatus.failureSentence(
             this,
-            WeatherStatus.effectiveError(
-                settings.mode,
-                lastRefreshError ?: settings.lastError,
-                connected,
-            ),
+            WeatherStatus.effectiveError(settings.mode, settings.lastError, connected),
         )
         if (failure == null) {
             weatherErrorView.visibility = View.GONE

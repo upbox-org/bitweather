@@ -45,7 +45,6 @@ class MainActivity : Activity() {
     private lateinit var placeHint: TextView
     private var pinWidgetBaseline: Int? = null
     private var pinWidgetArrived = false
-    private var lastRefreshError: String? = null
     private lateinit var refresher: WeatherRefresher
     private val weatherObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
@@ -217,7 +216,7 @@ class MainActivity : Activity() {
             this,
             WeatherStatus.effectiveError(
                 settings.mode,
-                lastRefreshError ?: settings.lastError,
+                settings.lastError,
                 breezyConnected(),
             ),
         )
@@ -255,7 +254,6 @@ class MainActivity : Activity() {
             if (isFinishing || isDestroyed) return@refresh
             refreshButton.isEnabled = true
             refreshButton.text = getString(R.string.main_refresh_button)
-            lastRefreshError = (result as? RefreshResult.Failure)?.errorText
             render()
             previewController.render()
             val message = when (result) {
@@ -267,7 +265,7 @@ class MainActivity : Activity() {
                     this,
                     WeatherStatus.effectiveError(
                         settings.mode,
-                        result.errorText,
+                        settings.lastError,
                         breezyConnected(),
                     ),
                 ) ?: getString(R.string.config_refresh_failed)
