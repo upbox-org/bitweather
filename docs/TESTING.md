@@ -102,6 +102,7 @@ positive control and must contain roborazzi/robolectric entries):
 | `rows_and_formats` | Turns forecast, clock, date/place and detail rows off and back on, selects 3/4/5 forecast days, all date formats, 12-hour and 24-hour clocks, restores the system time format, and selects hPa/inHg/mmHg pressure units, with home screenshots and home changes verified. |
 | `widget_pin` | Taps "Pin bitweather widget", accepts the launcher sheet and the system confirm dialog, verifies the fixture widget on the home screen and captures its screenshot. |
 | `widget_taps` | Before the flow, restores the recorded Breezy Weather 6.2.3 database `maestro/fixtures/breezyweather.db` (raw daily list starting 2026-12-20) because an emulator boot can refresh Breezy with the host date; the flow then prints the first dates of Breezy's raw daily list (must start with yesterday 2026-12-20 under the fixed clock, otherwise reports the case as NOT proven), grants Breezy read permission, taps the widget clock, date, place and forecast columns 0 (2026-12-21) and 2 (2026-12-23), asserting the **selected** date in Breezy's DetailsActivity hierarchy (Maestro `selected: true` + `containsChild`, plus saved screen-hierarchy evidence) and the top-resumed activity; revokes Breezy permission, taps column 2, asserts Breezy shows today (day 21) and scans logcat for crashes/ANRs. Saves dumpsys evidence under `out/maestro/logs/widget_taps_*.dumpsys.txt`. |
+| `widget_tap_cold` | Restores the same Breezy database, force-stops Breezy and holds its next start for 3 s: a loop on the device waits for the new process and stops it with `SIGSTOP`, then continues it, so any app version meets the same slow start without a hook in the app. The first tap goes to forecast column 2 and must open 2026-12-23. `breezy_cold_check.js` reads the event log and fails unless this tap started Breezy through its provider and the start was really held. Then the same with 6 s and Home while waiting: the launcher must stay in front for 6 s after Breezy is running. Proof lines are in `out/maestro/logs/widget_tap_cold_proof.log`; the flow fails without them. |
 | `offline` | Uses the `OPEN_METEO_ONLY` writable fixture. Enables airplane mode, pins the widget and verifies the stale marker; opens settings, taps Refresh now and verifies last error starts with `OPEN_METEO` and names a network failure, cached values stay, `updatedAt` stays the stale fixture value and the stale marker stays visible; disables airplane mode, taps Refresh now again and verifies a new `updatedAt` (fresh), `lastError` is `none` and the stale marker is gone on the widget. |
 
 ### Full-resolution Maestro screenshot goldens
@@ -188,6 +189,32 @@ dates of its daily list and report the case as not proven if that list does
 not start with yesterday (2026-12-20) under the fixed clock. The fixed AVD
 clock is emulator test state set by the helper; no app behaviour depends on
 it.
+
+## Clock check on a real phone or emulator
+
+The Maestro flows run with a fixed clock, so they cannot see a late minute
+change. `scripts/clock-check.sh` measures it with the running clock:
+
+```bash
+bash scripts/clock-check.sh                       # home, app, screen, kill
+bash scripts/clock-check.sh --minutes 10 home app # longer
+bash scripts/clock-check.sh late timezone doze    # phases that change settings
+```
+
+It needs only bash and adb: no repository, no root and no debug build, so the
+one file can be copied to any computer. Place the widget on the home screen
+first. The script reads the identity of the widget's `RemoteViews` in `dumpsys
+appwidget`, which changes with every redraw, and compares the time of each
+change with the full minute. It fails if a redraw comes more than 2 s after the
+minute or after switching the screen on, or if the widget is drawn while the
+screen is off. It changes no app data and restores every setting it touches.
+The `hour24` phase needs root, because only the system may announce that
+change. `saver` measures the known limit with battery saver.
+
+The script also prints the load of the device and whether the system froze the
+app: on an overloaded emulator a late redraw says nothing about the app, and
+without freezing the easy case was measured. The emulator's processor never
+really sleeps, so waking from deep sleep has to be checked on a phone.
 
 ## Roborazzi screenshot regression tests
 

@@ -33,8 +33,8 @@ to Outline, and replaces the readability gate with a real edge metric:
   it reads Breezy's raw `daily[].date` values from the same primary location
   and providers query as `BreezySource` in that location's timezone (entries
   without temperature still keep their raw index), then sends the resolved
-  `DAILY_INDEX`. An unreadable, incompatible or permission-denied provider, a
-  query over 1 s, or a missing date sends `-1`, which Breezy Weather 6.2.3
+  `DAILY_INDEX`. An unreadable, incompatible or permission-denied provider, no
+  answer within 10 s, or a missing date sends `-1`, which Breezy Weather 6.2.3
   maps to today (`DetailsViewModel.kt` lines 96–102). No guessed index is ever
   sent; Breezy-not-installed behaviour is unchanged.
 - **Readable default:** users without a stored outline choice default to
@@ -175,13 +175,13 @@ v1 in any way:
   Breezy a toast explains it and bitweather settings opens.
 - **Clock freshness and battery:** immediate updates on `TIME_SET`,
   `TIMEZONE_CHANGED`, `DATE_CHANGED`, `LOCALE_CHANGED`, `SCREEN_ON`, resize and
-  every settings/pack/font/refresh change. While the app process is alive,
-  exact `ACTION_TIME_TICK` updates (only when the screen is interactive) and
-  screen-on/off events come from a dynamic receiver; a one-shot non-wakeup
-  `AlarmManager` RTC alarm at the next minute boundary is kept as a fallback
-  after process death. The alarm never wakes a sleeping device; a screen-off
-  tick performs no redraw or I/O and only reschedules the next check, so there
-  are no minute wakeups and no widget work while the screen is off. A
+  every settings/pack/font/refresh change. While the screen is on, a one-shot
+  non-wakeup alarm restarts or unfreezes the app a few seconds before each full
+  minute, and the widget is redrawn at the minute. This needs no permission and
+  no foreground service. While the screen is off nothing is drawn and the
+  device is never woken; the alarm stays due, so Android delivers it as soon as
+  the screen is on. Known limit: with battery saver on, Android holds back such
+  alarms and the clock can be late (see [`docs/DECISIONS.md`](docs/DECISIONS.md)). A
   configuration-change hook also redraws on app-specific locale changes.
 - **Contract v1 untouched:** the provider authority, permission, URIs, JSON
   shape/semantics and notification behaviour are unchanged.
@@ -424,7 +424,7 @@ fixed-clock precipitation rendering, built-in icon pack validation/selection,
 widget display settings, localized plain-text content descriptions on the
 widget root and every tap zone in English and German, provider font switching,
 tap-time Breezy date resolution (raw lists starting yesterday/today/two days
-ago, no-temperature entries, missing date, permission denial, timeout,
+ago, no-temperature entries, missing date, permission denial, slow start,
 timezone boundary, and activity forwarding), clock ticker scheduling and the
 unchanged v1 provider contract.
 Emulator home-screen screenshots are committed under

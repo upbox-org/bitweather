@@ -682,7 +682,8 @@ shows a toast and opens bitweather settings. On the emulator with Breezy
 Weather installed, tapping the Thursday column opened Breezy on 17 Dec and
 tapping Friday opened it on 18 Dec, confirming date-mapped indexes end to end.
 
-**Clock freshness and battery.** The manifest provider handles `TIME_SET`,
+**Clock freshness and battery.** (Replaced on 2026-12-29, see the last
+section.) The manifest provider handles `TIME_SET`,
 `TIMEZONE_CHANGED`, `DATE_CHANGED`, `LOCALE_CHANGED`, `SCREEN_ON`, resize and
 a custom minute tick. Because `ACTION_SCREEN_ON`/`ACTION_TIME_TICK` are not
 delivered to manifest receivers, `WidgetClockTicker` also registers a dynamic
@@ -964,7 +965,7 @@ same variant/location/weather selection as `BreezySource` (shared
 `daily[].date` into the location's timezone without filtering entries (unlike
 `BreezyParser`, which drops entries without temperatures). It sends the first
 matching raw index, or `-1` for missing dates, provider/permission errors or a
-query exceeding 1000 ms. The installed Breezy Weather 6.2.3 source
+query exceeding 1000 ms (limit replaced on 2026-12-29, see the last section). The installed Breezy Weather 6.2.3 source
 (`cf26da4c6b396a6afda796552e999686a59d99cd`) maps `-1` to `todayIndex ?: 0`
 in `DetailsViewModel.kt` lines 96–102 (`Weather.kt` lines 56–59 define
 `todayIndex`). Tests assert the local date behind each returned index for raw
@@ -1015,3 +1016,50 @@ impact and golden list; `docs/TESTING.md` is corrected; affected emulator
 screenshots in `docs/screenshots/` are refreshed with text-and-icon statements.
 Real-device rendering and Breezy provider interaction remain unverified on a
 physical device.
+
+## 2026-12-29 - Clock at the full minute and day tap with Breezy stopped
+
+**What was wrong with the clock.** Measured on the Android 16 emulator with the
+running clock and another app in front, 0.8.2 redrew 0.98, 45.6, 0.94, 45.9 and
+0.66 s after five full minutes. After four minutes with the screen off it still
+showed the old time 20 s after switching on. Reasons, from the measurement and
+the AOSP sources of Android 8, 11 and 12 to 16:
+
+- The app has no visible component, so its process is cached and frozen. Since
+  Android 14 `TIME_TICK` and `SCREEN_ON` wait until something else unfreezes it.
+- The fallback alarm was due 500 ms after the minute. An app alarm without the
+  exact-alarm permission may be delivered up to 75 percent of its remaining
+  time late (`window=+45s301ms` in `dumpsys alarm`), and the exact minute alarm
+  of the system does not take others along.
+- An alarm delivered while the screen was still off only set the next one.
+
+**Clock now.** `WidgetClockTicker` aims a plain non-wakeup `AlarmManager.set`
+so early that even its latest delivery is 3 s before the minute. Alarms less
+than 10 s away have no window, so an early delivery is followed by a second,
+exact one. The receiver keeps its broadcast open (`goAsync`) for the last
+seconds, at most 8, and redraws at the minute. While the screen is off nothing
+is drawn; the alarm stays due, and Android delivers it when the screen comes
+on. The same measurement then gave 0.48, 0.36, 0.41, 0.16 and 0.40 s, and
+0.65 s after switching the screen on.
+
+**Rejected.** `USE_EXACT_ALARM` and `SCHEDULE_EXACT_ALARM` are visible to users
+and not needed for this. A foreground service would show a notification.
+`TextClock` cannot use the bundled pixel font.
+
+**Cost.** With the screen on one to three alarms per minute instead of one, and one
+redraw as before. The process is kept running for at most 8 s per minute, almost
+all of it idle: 16.5 s of open broadcasts and 7 alarms in ten measured minutes. With the screen off no redraw and no wakeup (0 wakeups measured).
+
+**Known limit.** Battery saver holds back alarms of apps without an exemption,
+so the clock can be late while it is on.
+
+**Day tap.** `BreezyForecastTapActivity` waited up to 1000 ms on the main thread
+and then opened today. On the emulator under load, starting Breezy took 2.3 to
+8.5 s, so the first tap landed on the wrong day. The lookup now runs on its own
+thread, for at most 10 s, the time after which Android itself gives up on a
+provider that does not start. Then, without permission or without a matching
+date, Breezy opens on today; an index is never guessed. Breezy opens only while
+the invisible activity is in front: Back, Home or another tap drop the lookup.
+The home screen stays visible while waiting, without any sign of progress.
+`maestro/widget_tap_cold.yaml` holds Breezy's start for 3 s; 0.8.2 selects
+21 December there, the new code the tapped 23 December.
