@@ -25,8 +25,8 @@ import kotlin.concurrent.thread
  * Breezy is only opened while this activity is in front: leaving it with Back
  * or Home, switching the screen off or tapping another day drops the lookup.
  * Without an answer within [MAX_WAIT_MILLIS], and for an unreadable provider
- * or a missing date, Breezy opens on today (index -1). An index is never
- * guessed.
+ * or a missing date, Breezy opens on today (index -1), or on its start page if
+ * the widget's weather came from Open-Meteo. An index is never guessed.
  */
 class BreezyForecastTapActivity : Activity() {
 
@@ -51,7 +51,7 @@ class BreezyForecastTapActivity : Activity() {
         lookup = current
         val main = handler
         main.postDelayed(
-            { current.activity?.onAnswer(BreezyForecastResolver.today(app)) },
+            { current.activity?.onAnswer(BreezyForecastResolver.withoutAnswer(app)) },
             MAX_WAIT_MILLIS,
         )
         main.postDelayed({ current.activity?.showOpening() }, SIGN_MILLIS)
@@ -116,12 +116,18 @@ class BreezyForecastTapActivity : Activity() {
     }
 
     private fun openBreezy(resolution: BreezyForecastResolution) {
-        val launch = Intent(BreezyForecastIntents.actionFor(resolution.variant.packageName)).apply {
-            setPackage(resolution.variant.packageName)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val packageName = resolution.variant.packageName
+        val startPage = if (resolution.startPage) {
+            packageManager.getLaunchIntentForPackage(packageName)
+        } else {
+            null
+        }
+        val launch = startPage ?: Intent(BreezyForecastIntents.actionFor(packageName)).apply {
+            setPackage(packageName)
             putExtra(BreezyForecastIntents.KEY_DAILY_INDEX, resolution.dailyIndex)
             resolution.locationId?.let { putExtra(BreezyForecastIntents.KEY_LOCATION_ID, it) }
         }
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         try {
             startActivity(launch)
         } catch (_: Exception) {

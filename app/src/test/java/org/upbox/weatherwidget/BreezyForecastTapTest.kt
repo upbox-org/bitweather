@@ -8,6 +8,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.database.Cursor
@@ -32,8 +33,13 @@ import org.robolectric.shadows.ShadowPackageManager
 import org.robolectric.shadows.ShadowToast
 import org.upbox.weatherwidget.data.BreezyForecastResolver
 import org.upbox.weatherwidget.data.BreezyParser
+import org.upbox.weatherwidget.data.Condition
+import org.upbox.weatherwidget.data.Current
+import org.upbox.weatherwidget.data.FileWeatherCache
 import org.upbox.weatherwidget.data.Gzip
 import org.upbox.weatherwidget.data.Place
+import org.upbox.weatherwidget.data.WeatherSnapshot
+import org.upbox.weatherwidget.data.WeatherSource
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -403,6 +409,103 @@ class BreezyForecastTapTest {
         }
     }
 
+    private val launcherAction = Intent.ACTION_MAIN
+
+    /** The widget shows weather for [lat], [lon] from [source]; Breezy has a start page. */
+    private fun widgetShows(source: WeatherSource, lat: Double, lon: Double) {
+        FileWeatherCache.forContext(context).write(
+            WeatherSnapshot(
+                place = Place("Somewhere", lat, lon),
+                current = Current(1.0, Condition.CLOUDY, true),
+                daily = emptyList(),
+                updatedAt = fixedNow,
+                source = source,
+            ),
+        )
+        val main = ComponentName(standard, "org.breezyweather.ui.main.MainActivity")
+        val packages = Shadows.shadowOf(packageManager) as ShadowPackageManager
+        packages.addActivityIfNotPresent(main)
+        packages.addIntentFilterForActivity(
+            main,
+            IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) },
+        )
+    }
+
+    private fun assertStartPage(name: String, started: Intent) {
+        assertEquals(name, launcherAction, started.action)
+        assertEquals(name, standard, started.component?.packageName)
+        assertFalse(name, started.hasExtra("DAILY_INDEX"))
+        assertTrue(name, started.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertTrue(name, started.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
+    }
+
+    @Test
+    fun `Open-Meteo weather opens the place of Breezy near the widget`() {
+        twoPlaces(here, city)
+        // 27 km from the city; the current position is far away.
+        widgetShows(WeatherSource.OPEN_METEO, 52.40, 13.06)
+        val started = tapAndOpen("2026-12-23")
+        assertEquals(cityId to LocalDate.parse("2026-12-23"), openedByBreezy(started))
+    }
+
+    @Test
+    fun `Open-Meteo weather opens the nearest of several near places`() {
+        twoPlaces(here.copy(lat = 52.40, lon = 13.06), city)
+        widgetShows(WeatherSource.OPEN_METEO, 52.50, 13.30)
+        val started = tapAndOpen("2026-12-23")
+        assertEquals(cityId to LocalDate.parse("2026-12-23"), openedByBreezy(started))
+    }
+
+    @Test
+    fun `Open-Meteo weather finds a near place beyond the first five`() {
+        val far = (1..5).map { city.copy(id = "far$it", lat = it.toDouble()) }
+        twoPlaces(*far.toTypedArray(), city)
+        widgetShows(WeatherSource.OPEN_METEO, 52.52, 13.41)
+        val started = tapAndOpen("2026-12-23")
+        assertEquals(cityId to LocalDate.parse("2026-12-23"), openedByBreezy(started))
+    }
+
+    @Test
+    fun `Open-Meteo weather without a near place opens the start page of Breezy`() {
+        twoPlaces(city, here)
+        // 33 km from the city.
+        widgetShows(WeatherSource.OPEN_METEO, 52.82, 13.41)
+        assertStartPage("no near place", tapAndOpen("2026-12-23"))
+    }
+
+    @Test
+    fun `Open-Meteo weather opens the start page when Breezy gives no answer`() {
+        widgetShows(WeatherSource.OPEN_METEO, 52.52, 13.41)
+        val never = slowBreezy()
+        tap("2026-12-23")
+        runMain(Duration.ofMillis(BreezyForecastTapActivity.MAX_WAIT_MILLIS))
+        assertStartPage("too slow", nextStarted()!!)
+        never.countDown()
+        awaitLookup()
+        FakeBreezyProvider.weatherGate = null
+        FakeBreezyProvider.weatherCursorNull = true
+        assertStartPage("unreadable", tapAndOpen("2026-12-23"))
+    }
+
+    @Test
+    fun `Open-Meteo weather without permission opens today as before`() {
+        twoPlaces(city, here)
+        widgetShows(WeatherSource.OPEN_METEO, 1.0, 1.0)
+        Shadows.shadowOf(context as Application).denyPermissions(permission)
+        val started = tapAndOpen("2026-12-23")
+        assertEquals("org.breezyweather.ACTION_SHOW_DAILY_FORECAST", started.action)
+        assertEquals(-1, started.getIntExtra("DAILY_INDEX", -99))
+        assertFalse(started.hasExtra("MAIN_ACTIVITY_LOCATION_FORMATTED_ID"))
+    }
+
+    @Test
+    fun `weather from Breezy opens its place however far the others are`() {
+        twoPlaces(city, here)
+        widgetShows(WeatherSource.BREEZY, 52.52, 13.41)
+        val started = tapAndOpen("2026-12-23")
+        assertEquals(here.id to LocalDate.parse("2026-12-23"), openedByBreezy(started))
+    }
+
     private fun openingToasts(): List<ShadowToast> =
         Shadows.shadowOf(context as Application).shownToasts
             .map { Shadows.shadowOf(it) }
@@ -595,7 +698,8 @@ class FakeBreezyProvider : ContentProvider() {
                         "admin4", "country",
                     ),
                 ).apply {
-                    locations.forEach { location ->
+                    val limit = uri.getQueryParameter("limit")?.toInt() ?: locations.size
+                    locations.take(limit).forEach { location ->
                         addRow(
                             arrayOf<Any?>(
                                 location.id, location.lat, location.lon,

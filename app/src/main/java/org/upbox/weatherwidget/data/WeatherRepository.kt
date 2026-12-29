@@ -68,6 +68,10 @@ class WeatherRepository(
                     errors = errors.toList(),
                 )
             } catch (e: Exception) {
+                // Breezy named the place, so Open-Meteo is asked for that one.
+                if (dataSource.source == WeatherSource.BREEZY && e is WeatherSourceException) {
+                    e.place?.let { settings.lastBreezyPlace = PlaceResolver.sanitizePlace(it) }
+                }
                 val label = e.javaClass.simpleName.takeIf { it.isNotBlank() } ?: "Error"
                 val message = e.message?.takeIf { it.isNotBlank() } ?: label
                 errors += "${dataSource.source.name}: $message"
