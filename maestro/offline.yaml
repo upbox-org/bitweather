@@ -44,7 +44,6 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
-    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/diagnostics_privacy_note"
 - scrollUntilVisible:
@@ -54,7 +53,6 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
-    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/active_source"
     text: ".*OPEN_METEO_ONLY / OPEN_METEO.*"
@@ -65,7 +63,6 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
-    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/updated_at"
     text: ".*STALE.*"
@@ -79,7 +76,6 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
-    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/current_details"
     text: ".*feelsLike=6\\.0 humidity=72\\.0 windSpeed=18\\.0 windDir=225\\.0 pressure=1013\\.0 uv=2\\.0.*"
@@ -90,7 +86,6 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
-    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/last_error"
     text: ".*OPEN_METEO: Open-Meteo network error.*"
@@ -133,7 +128,6 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
-    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/updated_at"
     text: ".*fresh.*"
@@ -145,7 +139,6 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
-    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/last_error"
     text: "none"

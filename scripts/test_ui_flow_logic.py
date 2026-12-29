@@ -536,6 +536,64 @@ cat "$MAESTRO_OUT/flow-results.txt"
                         "runFlow _home_widget.yaml (the helper already presses HOME)"
                     )
 
+    def test_center_element_is_allowed_only_in_listed_places(self) -> None:
+        allowed = [
+            ("diagnostics.yaml", "diagnostics_toggle", "opens diagnostics and fixes scroll for diagnostics_closed"),
+            ("diagnostics.yaml", "diagnostics_privacy_note", "brings diagnostics fields into view before assertions"),
+            ("diagnostics.yaml", "raw_values", "bottom clamp position for diagnostics_open picture"),
+            ("diagnostics.yaml", "diagnostics_toggle", "second toggle position for diagnostics panel check"),
+            ("fonts_and_packs.yaml", "font_jersey15", "font list position controls settings_font and font pictures"),
+            ("fonts_and_packs.yaml", "icon_pack_dark", "icon pack position controls settings_packs and pack pictures"),
+            ("offline.yaml", "refresh_now_button", "first refresh tap position in recorded offline flow"),
+            ("offline.yaml", "diagnostics_toggle", "opens diagnostics panel in recorded offline flow"),
+            ("offline.yaml", "config_section_weather_heading", "aligns weather section for offline_refresh_failed picture"),
+            ("offline.yaml", "refresh_now_button", "second refresh tap position after diagnostics in offline flow"),
+            ("rows_and_formats.yaml", "widget_forecast_days_spinner", "forecast-days spinner position for rows pictures and taps"),
+            ("rows_and_formats.yaml", "widget_slot_5", "slot control position for rows picture"),
+            ("rows_and_formats.yaml", "widget_forecast_days_spinner", "forecast-days spinner position for second rows state"),
+            ("rows_and_formats.yaml", "widget_date_format_spinner", "date-format spinner position for rows pictures and taps"),
+            ("rows_and_formats.yaml", "widget_time_format_spinner", "time-format spinner position for rows pictures and taps"),
+            ("rows_and_formats.yaml", "widget_forecast_row_switch", "forecast-row switch position for rows picture and tap"),
+            ("rows_and_formats.yaml", "widget_forecast_days_spinner", "forecast-days spinner position for third rows state"),
+            ("rows_and_formats.yaml", "widget_date_format_spinner", "date-format spinner position for second rows state"),
+            ("rows_and_formats.yaml", "widget_time_format_spinner", "time-format spinner position for second rows state"),
+            ("rows_and_formats.yaml", "widget_forecast_days_spinner", "forecast-days spinner position for fourth rows state"),
+            ("rows_and_formats.yaml", "widget_pressure_inhg", "pressure unit position for rows picture and tap"),
+            ("settings_en_de.yaml", "System", "language row position controls English/German settings picture"),
+            ("settings_en_de.yaml", "System", "language row position controls second English/German settings picture"),
+            ("style_settings.yaml", "widget_text_color_preset", "text-colour preset position for first style settings picture"),
+            ("style_settings.yaml", "widget_text_color_preset", "text-colour preset position for second style settings picture"),
+            ("style_settings.yaml", "Invalid hex colour. Use #RRGGBB (for example #FFD166).", "invalid hex error position for style settings picture"),
+            ("style_settings.yaml", "Own colour (#123ABC)", "own-colour control position for style settings picture and tap"),
+            ("style_settings.yaml", "widget_outline_outline", "outline control position for style settings picture and tap"),
+            ("style_settings.yaml", "reset_widget_display_button", "reset button position for style settings picture"),
+            ("style_settings.yaml", "widget_text_color_preset", "text-colour preset position for third style settings picture"),
+        ]
+        actual: list[tuple[str, str]] = []
+        for flow_file in sorted((ROOT / "maestro").glob("*.yaml")):
+            for block in self._flow_commands(flow_file):
+                if not any(line.strip() == "centerElement: true" for line in block):
+                    continue
+                command, target = self._flow_command_target(block)
+                self.assertEqual(
+                    command, "scrollUntilVisible",
+                    f"{flow_file.name}: centerElement outside scrollUntilVisible",
+                )
+                self.assertIsNotNone(
+                    target, f"{flow_file.name}: centerElement without scroll target",
+                )
+                assert target is not None
+                short = target.split(":id/", 1)[-1] if ":id/" in target else target.replace("\\", "")
+                actual.append((flow_file.name, short))
+        expected = [(file, target) for file, target, _reason in allowed]
+        from collections import Counter
+        self.assertEqual(
+            Counter(actual),
+            Counter(expected),
+            "centerElement: true outside the explicit allowlist; add file, target and "
+            f"reason in test_ui_flow_logic.py (actual={sorted(actual)})",
+        )
+
     def test_failed_flow_makes_finish_flows_exit_nonzero(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
