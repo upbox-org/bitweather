@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,28 @@ ROOT = Path(__file__).resolve().parent.parent
 VALIDATOR = ROOT / "scripts" / "validate_iconpack.py"
 EXAMPLE = ROOT / "docs" / "examples" / "iconpack-example"
 SELECTED: set[str] = set()
+
+
+def python_with_pillow() -> str | None:
+    candidates = [
+        os.environ.get("BITWEATHER_PYTHON"),
+        sys.executable,
+        str(Path.home() / "tools" / "bitweather-icons-venv" / "bin" / "python"),
+    ]
+    for candidate in candidates:
+        if not candidate or not Path(candidate).is_file():
+            continue
+        probe = subprocess.run(
+            [candidate, "-c", "import PIL"],
+            capture_output=True,
+            check=False,
+        )
+        if probe.returncode == 0:
+            return candidate
+    return None
+
+
+PYTHON = python_with_pillow()
 
 
 def set_pack_json(folder: Path, **overrides: object) -> None:
@@ -39,7 +62,7 @@ def run_case(
         if mutate is not None:
             mutate(folder)
         proc = subprocess.run(
-            [sys.executable, str(VALIDATOR), str(folder)],
+            [PYTHON or sys.executable, str(VALIDATOR), str(folder)],
             capture_output=True,
             text=True,
             check=False,
@@ -53,6 +76,9 @@ def run_case(
 
 
 def main() -> int:
+    if PYTHON is None:
+        print("SKIP icon pack validator tests: Pillow is not available")
+        return 0
     for field in ("name", "author", "license"):
         run_case(
             f"{field}_60_chars",
@@ -89,6 +115,40 @@ def main() -> int:
         1,
         "name has 61 characters; the maximum is 60.",
         lambda folder: set_pack_json(folder, name="\U0001F600" * 61),
+    )
+
+    def pad_png(folder: Path, path: str) -> None:
+        target = folder / path
+        data = target.read_bytes()
+        target.write_bytes(data + b"\0" * (4096 - len(data)))
+
+    run_case(
+        "png_at_4096_bytes",
+        1,
+        "4096 bytes",
+        lambda folder: pad_png(folder, "weather/CLEAR_day.png"),
+    )
+
+    def big_text(folder: Path, name: str, size: int) -> None:
+        (folder / name).write_bytes(b"x" * size)
+
+    run_case(
+        "pack_json_over_65536",
+        1,
+        "pack.json is larger than the limit of 65536 bytes",
+        lambda folder: (folder / "pack.json").write_bytes(b" " * 65537),
+    )
+    run_case(
+        "readme_over_65536",
+        1,
+        "65536 bytes",
+        lambda folder: big_text(folder, "README", 65537),
+    )
+    run_case(
+        "readme_exact_65536",
+        0,
+        "PASS",
+        lambda folder: big_text(folder, "README", 65536),
     )
     print("PASS all icon pack validator tests")
     return 0

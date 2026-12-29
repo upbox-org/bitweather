@@ -2,6 +2,7 @@
 
 package org.upbox.weatherwidget.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -167,6 +168,46 @@ class IconPackValidatorTest {
         assertTrue(emojiResult.issues.any {
             it.rule == "pack.json" && it.message.contains("61")
         })
+    }
+
+    @Test
+    fun `png at 4096 bytes and oversized text files are refused with limits`() {
+        val pngFiles = defaultPack()
+        val original = pngFiles.getValue("weather/RAIN_day.png")
+        pngFiles["weather/RAIN_day.png"] = original + ByteArray(4096 - original.size)
+        val pngResult = IconPackValidator.validate(pngFiles)
+        assertFalse(pngResult.valid)
+        val pngIssue = pngResult.issues.singleOrNull { it.path == "weather/RAIN_day.png" }
+        assertNotNull(pngIssue)
+        assertEquals("file-size", pngIssue!!.rule)
+        assertTrue(pngIssue.message.contains("4096"))
+        assertTrue(pngIssue.fix.isNotBlank())
+
+        val bigJson = defaultPack()
+        bigJson["pack.json"] = ByteArray(65537) { ' '.code.toByte() }
+        val jsonResult = IconPackValidator.validate(bigJson)
+        assertFalse(jsonResult.valid)
+        val jsonIssue = jsonResult.issues.singleOrNull { it.path == "pack.json" }
+        assertNotNull(jsonIssue)
+        assertTrue(jsonIssue!!.message.contains("65536"))
+        assertTrue(jsonIssue.fix.isNotBlank())
+
+        val bigReadme = defaultPack()
+        bigReadme["README"] = ByteArray(65537) { 'x'.code.toByte() }
+        val readmeResult = IconPackValidator.validate(bigReadme)
+        assertFalse(readmeResult.valid)
+        val readmeIssue = readmeResult.issues.singleOrNull { it.path == "README" }
+        assertNotNull(readmeIssue)
+        assertEquals("file-size", readmeIssue!!.rule)
+        assertTrue(readmeIssue.message.contains("65536"))
+        assertTrue(readmeIssue.fix.isNotBlank())
+
+        val exactReadme = defaultPack()
+        exactReadme["README"] = ByteArray(65536) { 'x'.code.toByte() }
+        assertTrue(
+            "65536-byte README should pass: ${IconPackValidator.validate(exactReadme).issues}",
+            IconPackValidator.validate(exactReadme).valid,
+        )
     }
 
     @Test

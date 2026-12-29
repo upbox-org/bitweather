@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.util.zip.Inflater
 
 /** Icon pack format v1 constants shared by the validator, store and provider. */
@@ -18,7 +19,9 @@ object IconPackFormat {
     const val WEATHER_SIZE = 16
     const val METRIC_SIZE = 8
     const val MAX_COLOURS = 32
-    const val MAX_FILE_BYTES = 4096 // must be strictly less than 4096
+    const val MAX_PNG_BYTES = 4096 // must be strictly less than 4096
+    const val MAX_FILE_BYTES = MAX_PNG_BYTES
+    const val MAX_TEXT_BYTES = 65_536
     const val MAX_TEXT_CHARS = 60
 
     val METRIC_NAMES: List<String> = listOf(
@@ -64,6 +67,41 @@ object IconPackFormat {
 
     fun isAllowedPath(path: String): Boolean =
         path == PACK_JSON || path in REQUIRED_FILES || path in OPTIONAL_ROOT_FILES
+
+    fun isPngPath(path: String): Boolean = path in REQUIRED_FILES && path != PACK_JSON
+
+    fun isOptionalRootFile(path: String): Boolean = path in OPTIONAL_ROOT_FILES
+}
+
+/** Bounded reads for files picked from a stranger's folder. */
+internal object BoundedRead {
+    data class Result(val bytes: ByteArray, val overflow: Boolean)
+
+    fun read(input: InputStream, limit: Int, allowExactLimit: Boolean): Result {
+        val output = ByteArrayOutputStream(minOf(limit, 8192))
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (total < limit) {
+            val requested = minOf(buffer.size, limit - total)
+            val count = input.read(buffer, 0, requested)
+            if (count < 0) break
+            if (count == 0) {
+                val single = input.read()
+                if (single < 0) break
+                output.write(single)
+                total++
+                continue
+            }
+            output.write(buffer, 0, count)
+            total += count
+        }
+        val overflow = when {
+            total < limit -> false
+            !allowExactLimit -> true
+            else -> input.read() != -1
+        }
+        return Result(output.toByteArray(), overflow)
+    }
 }
 
 data class IconPackMetadata(
@@ -274,7 +312,13 @@ object IconPackValidator {
         return false
     }
 
-    fun validate(files: Map<String, ByteArray>): IconPackValidation {
+    fun validate(files: Map<String, ByteArray>): IconPackValidation =
+        validate(files, emptySet())
+
+    internal fun validate(
+        files: Map<String, ByteArray>,
+        oversized: Set<String>,
+    ): IconPackValidation {
         val issues = mutableListOf<IconPackIssue>()
         val required = IconPackFormat.REQUIRED_FILES
 
@@ -308,16 +352,34 @@ object IconPackValidator {
             }
         }
 
+        files.keys.sorted().forEach { path ->
+            if (!IconPackFormat.isOptionalRootFile(path)) return@forEach
+            if (path !in files) return@forEach
+            if (path in oversized || files.getValue(path).size > IconPackFormat.MAX_TEXT_BYTES) {
+                issues += oversizedTextIssue(path)
+            }
+        }
+
         var metadata: IconPackMetadata? = null
         files[IconPackFormat.PACK_JSON]?.let { bytes ->
-            val result = validatePackJson(bytes)
-            metadata = result.first
-            issues += result.second
+            if (IconPackFormat.PACK_JSON in oversized ||
+                bytes.size > IconPackFormat.MAX_TEXT_BYTES
+            ) {
+                issues += oversizedTextIssue(IconPackFormat.PACK_JSON)
+            } else {
+                val result = validatePackJson(bytes)
+                metadata = result.first
+                issues += result.second
+            }
         }
 
         required.forEach { (path, expectedSize) ->
             if (path == IconPackFormat.PACK_JSON) return@forEach
             val bytes = files[path] ?: return@forEach
+            if (path in oversized || bytes.size >= IconPackFormat.MAX_PNG_BYTES) {
+                issues += oversizedPngIssue(path, if (path in oversized) null else bytes.size)
+                return@forEach
+            }
             validatePng(path, bytes, expectedSize, issues)
         }
 
@@ -328,6 +390,38 @@ object IconPackValidator {
         )
     }
 
+    private fun oversizedPngIssue(path: String, knownSize: Int?): IconPackIssue =
+        IconPackIssue(
+            path = path,
+            rule = "file-size",
+            message = if (knownSize != null) {
+                "file is $knownSize bytes, which is not under 4 KB (4096 bytes)."
+            } else {
+                "file is at least 4096 bytes, which is not under 4 KB (4096 bytes)."
+            },
+            fix = "reduce the palette/details or re-export the PNG without extra " +
+                "metadata so the file is at most 4095 bytes.",
+        )
+
+    private fun oversizedTextIssue(path: String): IconPackIssue =
+        if (path == IconPackFormat.PACK_JSON) {
+            IconPackIssue(
+                path = path,
+                rule = "pack.json",
+                message = "pack.json is larger than the limit of 65536 bytes (64 KB).",
+                fix = "shorten pack.json to a small JSON object with the keys format, " +
+                    "version, name, author and license.",
+            )
+        } else {
+            IconPackIssue(
+                path = path,
+                rule = "file-size",
+                message = "file is larger than the limit of 65536 bytes (64 KB).",
+                fix = "shorten it or remove it; a readme or licence file only needs " +
+                    "the short text.",
+            )
+        }
+
     fun validatePackJson(bytes: ByteArray): Pair<IconPackMetadata?, List<IconPackIssue>> {
         val issues = mutableListOf<IconPackIssue>()
         val path = IconPackFormat.PACK_JSON
@@ -335,6 +429,10 @@ object IconPackValidator {
             issues += IconPackIssue(path, "pack.json", message, fix)
         }
 
+        if (bytes.size > IconPackFormat.MAX_TEXT_BYTES) {
+            issues += oversizedTextIssue(path)
+            return null to issues
+        }
         val text = bytes.toString(Charsets.UTF_8)
         val element = try {
             json.parseToJsonElement(text)
@@ -443,13 +541,9 @@ object IconPackValidator {
             issues += IconPackIssue(path, rule, message, fix)
         }
 
-        if (bytes.size >= IconPackFormat.MAX_FILE_BYTES) {
-            fail(
-                "file-size",
-                "file is ${bytes.size} bytes, which is not under 4 KB (4096 bytes).",
-                "reduce the palette/details or re-export the PNG without extra " +
-                    "metadata so the file is at most 4095 bytes.",
-            )
+        if (bytes.size >= IconPackFormat.MAX_PNG_BYTES) {
+            issues += oversizedPngIssue(path, bytes.size)
+            return
         }
 
         val header = try {
