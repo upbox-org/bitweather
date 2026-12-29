@@ -169,7 +169,9 @@ or published GitHub release for the tag already exists, then checks the tag
 against `versionName`, the exact release date and text of the `CHANGELOG.md`
 section, the previous `v*` tag's `versionCode`, and membership on `origin/main`.
 Then it runs the static Python checks (`scripts/check_static.sh`), lint, unit
-tests and `assembleRelease` with the four secrets. It names the APK
+tests and `assembleRelease` with the four secrets, and checks the widget
+resource numbers of the signed APK (`scripts/check_widget_ids.py`) so an app
+update cannot send taps to the wrong widget view. It names the APK
 `bitweather-<version>.apk`, extracts the matching `CHANGELOG.md` section and
 creates a draft GitHub release. If something fails, fix it and bump the version
 for a new tag; do not reuse a published tag/version or create a second draft
