@@ -17,7 +17,8 @@ import android.widget.TextView
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import java.io.File
-import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,8 +54,13 @@ class MainActivityTest {
     private lateinit var previousTimeZone: TimeZone
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
-    private val updatedAt: Long =
-        OffsetDateTime.parse("2026-12-21T21:02:00+01:00").toInstant().toEpochMilli()
+    private val updatedAt: Long = ZonedDateTime.now(ZoneId.of("Europe/Berlin"))
+        .withHour(21)
+        .withMinute(2)
+        .withSecond(0)
+        .withNano(0)
+        .toInstant()
+        .toEpochMilli()
 
     @Before
     fun setUp() {

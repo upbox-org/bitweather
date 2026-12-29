@@ -14,6 +14,7 @@
     <string name="main_refresh_button">Refresh</string>
     <string name="main_no_weather">No weather yet</string>
     <string name="main_weather_status">%1$s, updated at %2$s, from %3$s</string>
+    <string name="main_weather_status_dated">%1$s, updated on %2$s at %3$s, from %4$s</string>
     <string name="main_source_breezy">Breezy Weather</string>
     <string name="main_source_open_meteo">Open-Meteo</string>
     <string name="main_place_hint">This is the weather for %1$s. Choose your place.</string>
@@ -27,6 +28,7 @@
     <string name="failure_network">No internet connection.</string>
     <string name="failure_source_unreachable">The weather service did not answer.</string>
     <string name="failure_invalid_data">The weather service sent invalid data.</string>
+    <string name="failure_cache_write">The weather could not be saved. Is the phone\'s storage full?</string>
     <string name="failure_breezy_not_installed">Breezy Weather is not installed.</string>
     <string name="failure_breezy_permission">Access to Breezy Weather is not allowed.</string>
     <string name="failure_breezy_sharing">Data sharing is turned off in Breezy Weather.</string>
@@ -55,7 +57,7 @@
     <string name="config_place_searching">Searching…</string>
     <string name="config_place_search_no_results">No places found.</string>
     <string name="config_place_search_results">%1$d places found. Pick one:</string>
-    <string name="config_place_search_failed">Search failed: %1$s</string>
+    <string name="config_place_search_failed">Search failed.</string>
     <string name="config_place_selected">Selected %1$s</string>
     <string name="config_place_saved">Place saved.</string>
     <string name="config_place_advanced_label">Enter coordinates</string>
@@ -108,6 +110,7 @@
     <string name="config_updated_at_value">%1$s (%2$d ms), %3$s</string>
     <string name="config_current_details_label">Current extra values and precipitation window (cached units)</string>
     <string name="config_last_error_label">Last error</string>
+    <string name="config_last_search_error_label">Last city search error</string>
     <string name="config_raw_values_label">Raw values (cached WeatherSnapshot JSON)</string>
     <string name="config_no_cached_data">No cached weather data (null JSON).</string>
     <string name="config_diagnostics_show">Show diagnostics</string>
