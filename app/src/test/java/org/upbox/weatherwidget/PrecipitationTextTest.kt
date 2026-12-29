@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.upbox.weatherwidget
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.upbox.weatherwidget.data.PrecipWindow
+import java.time.OffsetDateTime
+import java.util.Locale
+
+class PrecipitationTextTest {
+    private val now = OffsetDateTime.parse("2026-12-20T21:02:00+01:00").toInstant().toEpochMilli()
+
+    private fun at(time: String) = "2026-12-${time}:00+01:00"
+
+    private data class Case(
+        val name: String,
+        val window: PrecipWindow?,
+        val en12: String,
+        val en24: String,
+        val de12: String,
+        val de24: String,
+        val timed: Boolean,
+    )
+
+    private val cases = listOf(
+        Case("no window", null, "--", "--", "--", "--", false),
+        Case("window without values", PrecipWindow(), "--", "--", "--", "--", false),
+        Case("dry", PrecipWindow(40), "40%", "40%", "40%", "40%", false),
+        Case("dry with zero", PrecipWindow(0), "0%", "0%", "0%", "0%", false),
+        Case(
+            "now, end known", PrecipWindow(40, null, at("20T22:00"), true),
+            "until 10 PM", "until 22:00", "bis 10 PM", "bis 22 Uhr", true,
+        ),
+        Case(
+            "now, end without probability", PrecipWindow(null, null, at("20T22:00"), true),
+            "until 10 PM", "until 22:00", "bis 10 PM", "bis 22 Uhr", true,
+        ),
+        Case(
+            "now, longer than the window", PrecipWindow(40, null, null, true),
+            "now", "now", "jetzt", "jetzt", true,
+        ),
+        Case(
+            "later, end known", PrecipWindow(60, at("20T23:00"), at("21T02:00")),
+            "60% from 11 PM", "60% from 23:00", "60% ab 11 PM", "60% ab 23 Uhr", true,
+        ),
+        Case(
+            "later, end unknown", PrecipWindow(60, at("21T03:00")),
+            "60% from 3 AM", "60% from 03:00", "60% ab 3 AM", "60% ab 3 Uhr", true,
+        ),
+        Case(
+            "later without probability", PrecipWindow(null, at("21T00:00"), at("21T02:00")),
+            "from 12 AM", "from 00:00", "ab 12 AM", "ab 0 Uhr", true,
+        ),
+        Case(
+            "started since the last update, end known", PrecipWindow(60, at("20T20:00"), at("20T22:00")),
+            "until 10 PM", "until 22:00", "bis 10 PM", "bis 22 Uhr", true,
+        ),
+        Case(
+            "started since the last update, end unknown", PrecipWindow(60, at("20T20:00")),
+            "now", "now", "jetzt", "jetzt", true,
+        ),
+        Case(
+            "ended since the last update", PrecipWindow(60, at("20T18:00"), at("20T20:00")),
+            "60%", "60%", "60%", "60%", false,
+        ),
+        Case(
+            "ended without probability", PrecipWindow(null, at("20T18:00"), at("20T20:00")),
+            "--", "--", "--", "--", false,
+        ),
+        Case(
+            "half hours", PrecipWindow(60, null, at("20T22:30"), true),
+            "until 10:30 PM", "until 22:30", "bis 10:30 PM", "bis 22:30", true,
+        ),
+        Case("unreadable times", PrecipWindow(60, "soon", "later"), "60%", "60%", "60%", "60%", false),
+    )
+
+    private fun wording(german: Boolean, is24Hour: Boolean) = PrecipitationWording(
+        if (german) TestPrecipitationStrings.DE else TestPrecipitationStrings.EN,
+        is24Hour,
+        if (german) Locale.GERMANY else Locale.US,
+    )
+
+    @Test
+    fun `every state reads as documented in both languages and clocks`() {
+        for (case in cases) {
+            val state = PrecipitationState.of(case.window, now)
+            assertEquals(case.name, case.timed, state.isTimed)
+            assertEquals(case.name, case.en12, wording(german = false, is24Hour = false).describe(state).text)
+            assertEquals(case.name, case.en24, wording(german = false, is24Hour = true).describe(state).text)
+            assertEquals(case.name, case.de12, wording(german = true, is24Hour = false).describe(state).text)
+            assertEquals(case.name, case.de24, wording(german = true, is24Hour = true).describe(state).text)
+        }
+    }
+
+    @Test
+    fun `no text can be read as a negative number or an open range`() {
+        for (case in cases) for (german in listOf(false, true)) for (is24Hour in listOf(false, true)) {
+            val value = wording(german, is24Hour).describe(PrecipitationState.of(case.window, now))
+            for (text in setOf(value.text, value.short) - WidgetLabels.PLACEHOLDER) {
+                assertFalse("${case.name}: $text", text.contains('-'))
+            }
+        }
+    }
+
+    @Test
+    fun `boundaries switch exactly at the start and the end`() {
+        val window = PrecipWindow(60, at("20T21:00"), at("20T22:00"))
+        fun text(time: String): String {
+            val millis = OffsetDateTime.parse("2026-12-20T$time+01:00").toInstant().toEpochMilli()
+            return wording(german = false, is24Hour = true).describe(PrecipitationState.of(window, millis)).text
+        }
+        assertEquals("60% from 21:00", text("20:59:59"))
+        assertEquals("until 22:00", text("21:00:00"))
+        assertEquals("until 22:00", text("21:59:59"))
+        assertEquals("60%", text("22:00:00"))
+    }
+
+    @Test
+    fun `short form drops only the percentage and is spoken without it`() {
+        val later = PrecipitationState.of(PrecipWindow(60, at("20T23:00"), at("21T02:00")), now)
+        val en = wording(german = false, is24Hour = true).describe(later)
+        assertEquals("from 23:00", en.short)
+        assertEquals("from 23:00, probability 60 percent", en.spoken)
+        assertEquals("from 23:00", en.spokenShort)
+        val de = wording(german = true, is24Hour = true).describe(later)
+        assertEquals("ab 23 Uhr", de.short)
+        assertEquals("ab 23 Uhr, zu 60 Prozent wahrscheinlich", de.spoken)
+        val dry = PrecipitationState.of(PrecipWindow(40), now)
+        assertEquals("probability 40 percent", wording(german = false, is24Hour = true).describe(dry).spoken)
+        assertEquals("unknown", wording(german = false, is24Hour = true).describe(PrecipitationState.Unknown).spoken)
+    }
+
+    @Test
+    fun `reference forms contain every short form of a full hour`() {
+        for (german in listOf(false, true)) for (is24Hour in listOf(false, true)) {
+            val wording = wording(german, is24Hour)
+            val forms = wording.shortForms()
+            for (case in cases.filter { it.name != "half hours" }) {
+                val short = wording.describe(PrecipitationState.of(case.window, now)).short
+                assertTrue("$short in $forms", short in forms || short.endsWith("%"))
+            }
+        }
+    }
+}

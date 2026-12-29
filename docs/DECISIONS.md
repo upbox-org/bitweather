@@ -625,12 +625,14 @@ reserves the shadow pixel in every fit check, so tests can prove zero clipping.
 **Exact widget size.** `WidgetSizing` converts launcher options to pixels with
 the device density. Launcher3 unions portrait and landscape profile sizes into
 min/max bounds, so portrait uses (minWidth, maxHeight) and landscape uses
-(maxWidth, minHeight). Zero options fall back to 250x110 dp. Because Launcher3's
+(maxWidth, minHeight). For zero options see "Unknown widget size" (2026-12-29);
+before Android 12 they fall back to 250x110 dp. Because Launcher3's
 first-add permission flow otherwise drops the bind size options, an invisible,
 immediately finishing `WidgetConfigActivity` trampoline is declared as the
 widget configure activity; after its result Launcher3 calls
-`updateWidgetSizeRanges`, so the very first placement also receives its real
-cell size. On the API 36 `upbox-nogms` emulator a 4x2 widget reported
+`updateWidgetSizeRanges`, so a widget added from the widget list also receives
+its real cell size at once. (Pinning from the app does not, see "Unknown widget
+size".) On the API 36 `upbox-nogms` emulator a 4x2 widget reported
 382x187 dp at 420 dpi (1003x491 px, about 1.97 MB ARGB); the RemoteViews update
 succeeded and the bitmap is crisp at 1:1 without IPC errors. The emulator
 also confirmed a fresh add through the permission dialog immediately produced
@@ -649,18 +651,16 @@ Preferred text multiples of `nativePx` (8 px) are:
 
 Every role steps down by whole `nativePx` multiples until it fits the
 available width and height; ellipsis is only a last-resort fallback. Standard
-bumps the detail row from the old 2x (16 px) launcher value to 3x (24 px) and
-keeps 24 px metric icons (scale 3 of 8x8) on 4x2, 5x2 and 5x3; it steps to 2x
-(16 px) only on very narrow widgets (for example 180 dp width). Detail row
-icons use scale 3 (24 px) for Standard/Large and scale 2 (16 px) for Compact,
-falling back to smaller integer scales if height or width requires. Current
-weather icon scale is at most 6 (96 px) and forecast icon scale at most 4
-(64 px), always bound by row height/width. The first four detail slots are
-fixed; the optional fifth slot is shown only when active and all five fit at
-the chosen plan. Defaults are Feels like, Humidity, Wind, Precipitation and
-Pressure. Feels-like includes the degree sign; wind shows localized compass
-labels plus km/h or Beaufort; precipitation follows the 12-hour window rules
-and UV/pressure are rounded integers.
+bumps the detail row from the old 2x (16 px) launcher value to 3x (24 px) with
+24 px metric icons (scale 3 of 8x8); Compact prefers 16 px icons. How the
+detail row gives way in narrow widgets, its minimum text size and the wording
+of the precipitation value are described in "Readable detail row" (2026-12-29).
+Current weather icon scale is at most 6 (96 px) and forecast icon scale at most
+4 (64 px), always bound by row height/width. The first four detail slots are
+fixed, the fifth is optional. Defaults are Feels like, Humidity, Wind,
+Precipitation and Pressure. Feels-like includes the degree sign; wind shows
+localized compass labels plus km/h or Beaufort; UV/pressure are rounded
+integers.
 
 **Settings.** `SharedPrefsWeatherSettings` stores the detail switch, five slot
 keys, wind unit and text size, falling back per slot to defaults. The
@@ -1006,7 +1006,8 @@ historical 0.8.1 contrast table is marked misleading/superseded in
 (`Version 0.8.2`, no feature list), tested by `MainActivityTest`. Precipitation
 text is computed with `WidgetRenderState.nowMillis`: passed end hides times but
 keeps the probability; passed start with future end shows ongoing; fixed-clock
-tests cover the boundaries.
+tests cover the boundaries. (The wording changed on 2026-12-29, see "Readable
+detail row".)
 
 **Goldens and docs.** Roborazzi goldens re-recorded only for the intended
 default Outline change (all default-style widget goldens, the 18 readability
@@ -1017,6 +1018,118 @@ impact and golden list; `docs/TESTING.md` is corrected; affected emulator
 screenshots in `docs/screenshots/` are refreshed with text-and-icon statements.
 Real-device rendering and Breezy provider interaction remain unverified on a
 physical device.
+
+## 2026-12-29 - Readable detail row
+
+**Problem.** The precipitation value took the width it needed (`40% -22:00`)
+and every other value paid for it: the whole row shrank to one text size that
+fitted five equal slots. In a matrix of 10,368 combinations (3 fonts, 6 widget
+sizes, 4 densities, English/German, 12/24 h, 3 sets of values, 12 precipitation
+states) 3,630 rows had digits below 0.81 mm, 222 lost the precipitation value
+while rain was on or expected, and 144 were empty. `-22:00` could also be read
+as a negative number.
+
+**Wording.** `PrecipitationText.kt` is the only place that decides how the value
+reads; the layout only sees a long and a short form. Texts are in
+`widget_precip_*` in `values/` and `values-de/`:
+
+| State | 12 h | 24 h | German, 24 h |
+|---|---|---|---|
+| Nothing known | `--` | `--` | `--` |
+| No precipitation expected, or already over | `40%` | `40%` | `40%` |
+| Now, end known | `until 10 PM` | `until 22:00` | `bis 22 Uhr` |
+| Now, longer than the 12-hour window | `now` | `now` | `jetzt` |
+| Later | `60% from 11 PM` | `60% from 23:00` | `60% ab 23 Uhr` |
+| Later, short form or probability unknown | `from 11 PM` | `from 23:00` | `ab 23 Uhr` |
+
+A window whose start has passed since the last update counts as "now", one
+whose end has passed only keeps its probability, and if that is missing too,
+`--` remains. The end of precipitation that has not begun is not shown. A clock
+time stays true when a redraw comes late, unlike a countdown. The screen reader
+says the same in full words ("Precipitation until 10 PM", "Niederschlag ab 23
+Uhr, zu 60 Prozent wahrscheinlich"). Provider contract v1 is unchanged: the
+wording only exists in the widget.
+
+**Minimum text size.** `WidgetDetailRowPlanner.MIN_CAP_HEIGHT_DP` = 5.1 dp
+(0.81 mm) for digits and capitals, without the outline:
+
+- 5 arc minutes is the letter height that 20/20 vision just resolves; 20/25
+  vision needs 6.25 arc minutes.
+- Times 1.3 for reading at a glance instead of deciphering gives 8.1 arc
+  minutes. **The factor 1.3 is an assumption**, not a measured value.
+- At 34.2 cm, the mean of the two phone viewing distances measured by Bababekova
+  et al. 2011 (36.2 cm for text messages, 32.2 cm for web pages), this is
+  0.81 mm or 5.1 dp.
+
+The planner rounds it to the nearest whole pixel (14 px at 440 dpi, 15 px at
+480 dpi). dp follow the density a device reports, so the size in mm is only as
+exact as that value. The minimum applies to the detail row. The forecast row can
+still be smaller with Micro 5 and Jersey 15.
+
+**Stable rows and icons.** The height of the detail row, its icon size and icon
+outline are planned with all texts the configured values can show in any weather
+(`WidgetDetail.referenceTexts`), not with the current ones. For the same widget
+size, font and settings the clock, date and forecast stay where they are and the
+icons keep their size when the weather changes. The price is that some
+combinations use 16 px icons all the time, because 24 px would not leave enough
+room for the longest values. The text size itself may change with its length.
+
+**Giving way.** Every value gets the width it needs; equal slots are kept when
+all values fit them. When the row is too narrow, in this order: the optional
+fifth value goes, the percentage in front of a time goes, the text shrinks to
+the minimum, and then whole values go from the last slot forward. Precipitation
+stays while it is on or expected; if it is in the fifth slot, another value is
+the optional one. Values stand further apart than words inside a value, and
+every icon has the same clear distance to its value, whatever transparent
+columns the 8x8 icon has.
+
+**Checks.** `WidgetDetailRowTest` runs the 10,368 combinations with the real
+fonts and resources and fails on text below the minimum, cut off or touching
+values, overlapping rows, a missing precipitation value or an empty row. It has
+its own copy of the minimum and of the digit heights, so changing the planner
+constant alone cannot make it pass. Further tests cover the other text sizes,
+outlines, more densities, the smallest widget and the fixed positions.
+
+## 2026-12-29 - Unknown widget size
+
+**Problem.** When the widget is pinned from the app and the system asks for
+permission to create widgets, Launcher3 (and launchers based on it) binds the
+widget without passing its size. All size options stay 0 until the launcher
+restarts or the widget is resized. Measured on the API 36 emulator with a
+Launcher3-based launcher: 0x0 after pinning and still 0x0 a minute later, also
+with "always allow" ticked; 303x187 dp after a launcher restart. A second pin
+without the dialog has its size at once. bitweather drew 250x110 dp in the
+meantime, a small widget in the middle of a large cell.
+
+**Several sizes.** On Android 12 and later, and only while width or height is
+0, `WidgetUnknownSize` renders several sizes and sends them in one
+`RemoteViews(Map<SizeF, RemoteViews>)`. The launcher shows the closest one that
+fits its real cell. As soon as a size is reported, the single exact bitmap takes
+over. Older versions keep 250x110 dp.
+
+**Which sizes.** 250x110 dp comes first, so the worst case is the old behaviour.
+Phones add two rows of four cells in a 5x5 and a 4x4 Launcher3 grid, and the
+4x4 width with the lower 5x5 height. The height a launcher keeps for its bars,
+search and dock comes from cells measured on one 411x914 dp emulator. Large
+screens (shortest side 600 dp or more) use 450x290 dp for the six-column tablet
+grid of Launcher3 and the widths of four cells in six, five and four columns.
+Phones always use the upright display, because their home screen is upright even
+when a landscape app is open. The sizes were chosen with the grid definitions of
+Launcher3, Lawnchair and Fossify Home on displays from 360x640 to 1280x800 dp.
+In the 5x5 grid of a 411x914 dp phone the bitmap is about 5 dp narrower and
+lower than the cell. Cells whose height lies between two variants leave more
+room; the background is transparent, so this shows as a larger margin.
+
+**Memory.** The system rejects an update with more than 6 bytes of bitmaps per
+display pixel, and it clears the widget when it does. All variants together use
+at most half of that. If an update fails anyway, `WidgetUnknownSize.send` retries
+with half as many sizes, down to 250x110 dp alone.
+
+**Same behaviour in every variant.** Tap areas are the same layout, and all
+variants carry the screen reader texts of the largest one.
+`WidgetUnknownSizeTest` lets Android itself pick the variant and uses a fake
+widget service with the real memory rule. It does not replace a check with a
+real launcher.
 
 ## 2026-12-29 - Clock at the full minute and day tap with Breezy stopped
 
@@ -1034,8 +1147,9 @@ the AOSP sources of Android 8, 11 and 12 to 16:
   of the system does not take others along.
 - An alarm delivered while the screen was still off only set the next one.
 
-**Clock now.** `WidgetClockTicker` aims a plain non-wakeup `AlarmManager.set`
-so early that even its latest delivery is 3 s before the minute. Alarms less
+**Clock without a permission.** This way is used on Android 8 to 11 and when
+the permission below was taken away. `WidgetClockTicker` aims a plain non-wakeup
+`AlarmManager.set` so early that even its latest delivery is 3 s before the minute. Alarms less
 than 10 s away have no window, so an early delivery is followed by a second,
 exact one. The receiver keeps its broadcast open (`goAsync`) for the last
 seconds, at most 8, and redraws at the minute. While the screen is off nothing
@@ -1043,16 +1157,63 @@ is drawn; the alarm stays due, and Android delivers it when the screen comes
 on. The same measurement then gave 0.48, 0.36, 0.41, 0.16 and 0.40 s, and
 0.65 s after switching the screen on.
 
-**Rejected.** `USE_EXACT_ALARM` and `SCHEDULE_EXACT_ALARM` are visible to users
-and not needed for this. A foreground service would show a notification.
-`TextClock` cannot use the bundled pixel font.
+**Battery saver, and why the app has an alarm permission after all.** The first
+decision was against `USE_EXACT_ALARM` and `SCHEDULE_EXACT_ALARM`: they are
+visible in the permission list, and with battery saver off the way above is just
+as exact. Then three versions were measured side by side on Android 16 with
+battery saver on and no exemption: 0.8.2, the way above, and one exact alarm per
+minute (`setExactAndAllowWhileIdle`). Seconds after each full minute until the
+redraw:
 
-**Cost.** With the screen on one to three alarms per minute instead of one, and one
-redraw as before. The process is kept running for at most 8 s per minute, almost
-all of it idle: 16.5 s of open broadcasts and 7 alarms in ten measured minutes. With the screen off no redraw and no wakeup (0 wakeups measured).
+| Situation | 0.8.2 | Without permission | Exact alarm |
+|---|---|---|---|
+| Battery saver, home screen, 4 min | never | never | 0.27, 0.23, 0.85, 0.67 |
+| Battery saver, other app, 3 min | never | never | 0.74, 0.46, 0.41 |
+| Battery saver, app exempt, 5 min | 5.75 to 6.06 | 0.21 to 1.26 | 0.21 to 1.26 |
+| App frozen, 5 min | 14.63 to 42.34 | 0.29 to 0.71 | 0.29 to 0.71 |
+| Process killed, 2 min | 21.67, 30.21 | 0.17, 0.30 | 2.19, 0.63 |
 
-**Known limit.** Battery saver holds back alarms of apps without an exemption,
-so the clock can be late while it is on.
+Without the permission the clock is not late in battery saver, it stands still.
+Many phones switch battery saver on by themselves every evening, and then a
+clock that stands still looks like a broken app. An exemption would need a
+question to the user. So the permission is the smaller price:
+
+- Android 13 and later: `USE_EXACT_ALARM`, granted at installation, cannot be
+  taken away. Google Play allows it only for alarm clocks and calendars; the app
+  is not offered there, so lint's `ExactAlarm` is ignored at that one line.
+- Android 12 and 12L: `SCHEDULE_EXACT_ALARM` (`maxSdkVersion` 32), granted at
+  installation. The user can take it away under "Alarms & reminders", therefore
+  `canScheduleExactAlarms()` is asked before every alarm. Android then deletes
+  the exact alarm and ends the process; an inexact alarm 90 s ahead, moved on
+  every minute, brings the clock back without the permission.
+- Android 8 to 11 need no permission, but allow only one such alarm in about
+  nine minutes in battery saver. Nothing is gained there, so they stay with the
+  way above, and the README tells users about the exemption.
+
+**Limit of 72 per hour.** In battery saver Android 12 to 16 delivers at most 72
+exact alarms per hour. The clock needs 60: there is one alarm per full minute,
+and settings, time zone, refresh or screen changes do not set another one for the
+same minute. If the limit were reached, Android keeps the waiting alarm and
+delivers it later, and that delivery sets the next one. While the screen is off a
+second, inexact alarm (`setAndAllowWhileIdle`) stays due, so that switching on
+shows the right time at once. Android counts those separately from the 72.
+
+**Rejected.** A foreground service would show a notification. `TextClock` cannot
+use the bundled pixel font. A hint in the app that asks for an exemption is not
+needed any more.
+
+**Cost.** Measured for five minutes with the screen on and the app frozen between
+the minutes; the hourly values are calculated from it. CPU time is that of the
+app process.
+
+| | 0.8.2 | Without permission | Exact alarm |
+|---|---|---|---|
+| Alarms, measured and per hour | 5, about 60 | 8, about 95 | 5, about 60 |
+| CPU time, measured and per hour | 503 ms, about 6 s | 221 ms, about 3 s | 289 ms, about 3 s |
+| Wakeups | 0 | 0 | 0 |
+
+The way without the permission also keeps the process running, idle, for up to
+8 s per minute. With the screen off there is no redraw and no wakeup.
 
 **Day tap.** `BreezyForecastTapActivity` waited up to 1000 ms on the main thread
 and then opened today. On the emulator under load, starting Breezy took 2.3 to
@@ -1103,7 +1264,11 @@ permission), Breezy standard/debug `READ_PROVIDER` (optional read-only Breezy
 integration), WAKE_LOCK and ACCESS_NETWORK_STATE (merged by WorkManager for
 worker execution and the Open-Meteo-only network constraint), AndroidX Core
 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (signature-protected dynamic
-receivers), and the exported provider's `READ_WEATHER` permission.
+receivers), and the exported provider's `READ_WEATHER` permission. Added after
+the rehearsal: `USE_EXACT_ALARM` (Android 13 and later) and
+`SCHEDULE_EXACT_ALARM` (Android 12 and 12L only), so that the widget clock
+changes at every full minute, also in battery saver; the app sets no alarm that
+rings or wakes the phone.
 
 **Workflow.** `release.yml` and `build.yml` pin actions to commit SHAs with
 version comments (checkout v7.0.1, setup-java v6.3.0, setup-android v4.0.4,

@@ -40,7 +40,7 @@ Only when named, because they change the device for a moment:
   timezone  switches the time zone to Asia/Tokyo and back
   hour24    switches the 12/24-hour setting and back
   doze      forces deep sleep mode while the screen is off, then switches on
-  saver     switches battery saver on and back off (known limit, see docs)
+  saver     switches battery saver on and back off (Android 12 or later)
   reboot    restarts the device; unlock it when asked
 
 Options:
@@ -443,7 +443,7 @@ stay_on=$(sh_ 'settings get global stay_on_while_plugged_in')
 RESTORE+=("settings put global stay_on_while_plugged_in $stay_on")
 sh_ 'svc power stayon true' >/dev/null
 if [[ $PHASES != *saver* && $(sh_ 'settings get global low_power') == 1 ]]; then
-    die "battery saver is on; switch it off first (Android holds back widget clocks then)"
+    die "battery saver is on; switch it off first; the saver phase measures it on purpose"
 fi
 sample 2 1; wait_sampler probe
 
