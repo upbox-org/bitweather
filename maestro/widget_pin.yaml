@@ -8,4 +8,5 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_widget_pin_home_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: widget_pin_home

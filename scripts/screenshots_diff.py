@@ -45,9 +45,13 @@ def _paeth(a: int, b: int, c: int) -> int:
 
 def read_png(path: Path) -> tuple[int, int, bytes]:
     """Decode an 8-bit non-interlaced PNG into packed RGB bytes."""
-    data = path.read_bytes()
+    return read_png_bytes(path.read_bytes(), str(path))
+
+
+def read_png_bytes(data: bytes, label: str = "<png>") -> tuple[int, int, bytes]:
+    """Decode an 8-bit non-interlaced PNG byte string into packed RGB bytes."""
     if data[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError(f"{path}: not a PNG")
+        raise ValueError(f"{label}: not a PNG")
     pos = 8
     width = height = bit_depth = color_type = interlace = 0
     palette = b""
@@ -69,11 +73,11 @@ def read_png(path: Path) -> tuple[int, int, bytes]:
             break
     if bit_depth != 8 or interlace != 0:
         raise ValueError(
-            f"{path}: unsupported PNG (bit depth {bit_depth}, interlace {interlace})"
+            f"{label}: unsupported PNG (bit depth {bit_depth}, interlace {interlace})"
         )
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color_type)
     if channels is None:
-        raise ValueError(f"{path}: unsupported PNG color type {color_type}")
+        raise ValueError(f"{label}: unsupported PNG color type {color_type}")
     raw = zlib.decompress(bytes(idat))
     stride = width * channels
     rows = bytearray(height * stride)
@@ -101,7 +105,7 @@ def read_png(path: Path) -> tuple[int, int, bytes]:
                 up_left = previous[i - channels] if i >= channels else 0
                 line[i] = (line[i] + _paeth(left, up, up_left)) & 0xFF
         elif filter_type != 0:
-            raise ValueError(f"{path}: unsupported PNG filter {filter_type}")
+            raise ValueError(f"{label}: unsupported PNG filter {filter_type}")
         rows[y * stride:(y + 1) * stride] = line
         previous = line
 

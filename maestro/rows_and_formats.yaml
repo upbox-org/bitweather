@@ -18,6 +18,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_rows_forecast_off_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_rows_forecast_off
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -45,6 +46,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_rows_all_off_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_rows_all_off
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -80,6 +82,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_rows_all_on_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_rows_all_on
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -102,6 +105,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_forecast_3_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_forecast_3
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -115,6 +119,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_forecast_4_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_forecast_4
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -128,6 +133,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_forecast_5_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_forecast_5
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -149,6 +155,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_date_numeric_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_date_numeric
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -162,6 +169,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_date_day_month_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_date_day_month
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -189,6 +197,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_time_12h_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_time_12h
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -202,6 +211,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_time_24h_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_time_24h
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -229,6 +239,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_pressure_inhg_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_pressure_inhg
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -242,6 +253,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_rows_and_formats_pressure_mmhg_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_pressure_mmhg
 - runFlow: _resume_settings.yaml
 - tapOn:
