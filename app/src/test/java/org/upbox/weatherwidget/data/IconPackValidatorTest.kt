@@ -97,6 +97,78 @@ class IconPackValidatorTest {
         assertTrue(issue.fix.isNotBlank())
     }
 
+    private fun packJsonWith(field: String, rawJsonValue: String): ByteArray {
+        val base = linkedMapOf(
+            "format" to "\"bitweather-iconpack\"",
+            "version" to "1",
+            "name" to "\"Test\"",
+            "author" to "\"Author\"",
+            "license" to "\"MIT\"",
+        )
+        base[field] = rawJsonValue
+        return base.entries.joinToString(prefix = "{", postfix = "}", separator = ",") {
+            "\"${it.key}\":${it.value}"
+        }.toByteArray(Charsets.UTF_8)
+    }
+
+    @Test
+    fun `text fields are at most 60 code points and have no line breaks or controls`() {
+        val fields = listOf("name", "author", "license")
+        for (field in fields) {
+            val atLimit = defaultPack().also {
+                it["pack.json"] = packJsonWith(field, "\"${"A".repeat(60)}\"")
+            }
+            assertTrue("$field with 60 characters should pass: ${IconPackValidator.validate(atLimit).issues}",
+                IconPackValidator.validate(atLimit).valid)
+
+            val tooLong = defaultPack().also {
+                it["pack.json"] = packJsonWith(field, "\"${"A".repeat(61)}\"")
+            }
+            val lengthResult = IconPackValidator.validate(tooLong)
+            assertFalse("$field with 61 characters should fail", lengthResult.valid)
+            val lengthIssue = lengthResult.issues.firstOrNull {
+                it.rule == "pack.json" && it.message.contains(field) && it.message.contains("60")
+            }
+            assertNotNull("expected length issue for $field, got ${lengthResult.issues}", lengthIssue)
+            assertTrue(lengthIssue!!.message.contains("61"))
+            assertTrue(lengthIssue.fix.contains("60"))
+
+            val newline = defaultPack().also {
+                it["pack.json"] = packJsonWith(field, "\"Line\\nBreak\"")
+            }
+            val newlineResult = IconPackValidator.validate(newline)
+            assertFalse("$field with a line break should fail", newlineResult.valid)
+            assertTrue(newlineResult.issues.any {
+                it.rule == "pack.json" && it.message.contains(field) &&
+                    it.message.contains("line break")
+            })
+
+            val tab = defaultPack().also {
+                it["pack.json"] = packJsonWith(field, "\"Tab\\tHere\"")
+            }
+            val tabResult = IconPackValidator.validate(tab)
+            assertFalse("$field with a tab should fail", tabResult.valid)
+            assertTrue(tabResult.issues.any {
+                it.rule == "pack.json" && it.message.contains(field) &&
+                    it.message.contains("control")
+            })
+        }
+
+        val emojiAtLimit = defaultPack().also {
+            it["pack.json"] = packJsonWith("name", "\"${"😀".repeat(60)}\"")
+        }
+        assertTrue("60 emoji are 60 code points: ${IconPackValidator.validate(emojiAtLimit).issues}",
+            IconPackValidator.validate(emojiAtLimit).valid)
+        val emojiTooLong = defaultPack().also {
+            it["pack.json"] = packJsonWith("name", "\"${"😀".repeat(61)}\"")
+        }
+        val emojiResult = IconPackValidator.validate(emojiTooLong)
+        assertFalse(emojiResult.valid)
+        assertTrue(emojiResult.issues.any {
+            it.rule == "pack.json" && it.message.contains("61")
+        })
+    }
+
     @Test
     fun `missing license and unexpected files are reported`() {
         val files = defaultPack()

@@ -238,6 +238,34 @@ class ConfigActivityTest {
         controller.pause().stop().destroy()
     }
 
+    @Test
+    fun `stored pack with overlong name opens settings without the long text`() {
+        val files = PackTestSupport.loadAssetPack(context)
+        files["pack.json"] = PackTestSupport.packJson("W".repeat(2000))
+        val custom = File(context.filesDir, "iconpacks/custom")
+        for ((path, bytes) in files) {
+            val target = File(custom, path)
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+        context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("active", "custom").commit()
+        val start = System.nanoTime()
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val elapsedMs = (System.nanoTime() - start) / 1_000_000
+        val activity = controller.get()
+        assertTrue("settings took $elapsedMs ms", elapsedMs < 30_000)
+        val status = activity.findViewById<TextView>(R.id.icon_pack_status)
+        assertEquals("The icon pack could not be read.", status.text.toString())
+        val customOption = activity.findViewById<RadioButton>(R.id.icon_pack_custom)
+        assertNotNull(customOption)
+        assertTrue(
+            "radio label kept the long name: ${customOption.text.length} chars",
+            customOption.text.length <= 30,
+        )
+        controller.pause().stop().destroy()
+    }
+
     private class FakeSource(
         override val source: WeatherSource,
     ) : WeatherDataSource {
