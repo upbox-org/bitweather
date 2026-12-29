@@ -44,22 +44,28 @@ From the repository root:
 ```bash
 bash scripts/ui-test.sh                  # boot bitweather-ui, all flows
 bash scripts/ui-test.sh widget_taps      # one flow (with or without .yaml)
+bash scripts/ui-test.sh fonts_and_packs rows_and_formats offline
+                                         # several flows, one emulator boot
 ```
 
-`scripts/ui-test.sh [flow]` builds the debug APK when needed, refuses to start
-if another emulator process is already running, boots `bitweather-ui`
-headless (`BITWEATHER_AVD_PORT`, default `5556`), installs a fresh debug APK
-and seeds the debug-only fixture before every flow, fixes the AVD clock, runs
-the Maestro flow, and writes JUnit XML (`out/maestro/junit-<flow>.xml`),
+`scripts/ui-test.sh [flow ...]` builds the debug APK when needed, refuses to
+start if another emulator process is already running, boots `bitweather-ui`
+headless once (`BITWEATHER_AVD_PORT`, default `5556`), installs a fresh debug
+APK and seeds the debug-only fixture before every flow, fixes the AVD clock,
+runs the selected Maestro flows in the given order, and writes JUnit XML
+(`out/maestro/junit-<flow>.xml`),
 Maestro logs (`out/maestro/logs/<flow>.log`), raw artifacts
 (`out/maestro/artifacts/<flow>/`), normalized screenshots
 (`out/maestro/screens/<flow>/`), extracted crop bounds
 (`out/maestro/bounds/<screenshot>.json`) and proof logs such as
 `out/maestro/logs/widget_taps_breezy_daily.log`,
 `out/maestro/logs/widget_taps_breezy_<case>.txt` and
-`out/maestro/logs/widget_taps_nocrash.log`. It prints `PASS` or `FAIL` for
+`out/maestro/logs/widget_taps_nocrash.log`. It also logs the home-widget page
+attempts in `out/maestro/logs/home_widget_attempts.log` and screen-settle
+times in `out/maestro/logs/screen_settle.log`. It prints `PASS` or `FAIL` for
 every flow, keeps going after a failure, verifies the committed Maestro
-screenshots for each flow and stops the emulator on exit, including failures.
+screenshots and the widget palette check for captured widget areas, and stops
+the emulator on exit, including failures.
 Golden mismatch diffs go to `out/screenshots/`. If Maestro's device discovery
 transiently does not see the emulator before a flow starts (shared adb
 contention), the script prints a warning, waits for the device and retries
@@ -174,6 +180,33 @@ no clock masks):
   pause before `UP`, which was verified pixel-identical across repeated runs
   (no fling drift). The `offline_refresh_failed` capture is likewise scrolled
   back to the clamped top title before the screenshot.
+- `scripts/maestro_helper.py` shows the home-widget page with at most 4
+  attempts. Every attempt starts with `KEYCODE_HOME` (which also closes an open
+  launcher menu), then checks whether `org.upbox.weatherwidget:id/widget_root`
+  is present and visible in the UI hierarchy, and if not swipes left and checks
+  again. Every attempt and retry is logged in
+  `out/maestro/logs/home_widget_attempts.log`; after the fourth failed attempt
+  it fails with `widget_root ... missing on home screen after 4 attempts`
+  instead of a generic "widget_root is visible" assertion.
+- Before every `takeScreenshot` the flows call the helper endpoint
+  `/settle-screen` (`maestro/settle_screen.js`). It takes two screenshots at
+  least 300 ms apart, decodes them and compares the pixels below the status bar
+  exactly. It repeats until two consecutive screenshots match; after about 15 s
+  it fails with `screen did not settle` (logged in `screen_settle.log`).
+- `scripts/check_widget_colors.py` verifies that every pixel in a widget area
+  is exactly one of the wallpaper colour (the dominant crop colour), the state
+  text colour, the text or icon outline colour, or an opaque colour of the
+  active icon pack PNGs. Any other colour fails with `FAIL: blended colours,
+  captured during an animation or scaled`, because blending means the capture
+  happened during a launcher animation or the launcher scaled the pixel
+  bitmap. `scripts/check.sh` runs it for the committed widget references
+  (without emulator) and `scripts/ui-test.sh` runs it for each captured widget
+  area. `scripts/test_widget_colors.py` proves a clean reference passes and a
+  capture scaled by 0.999 fails.
+- `scripts/test_maestro_helper.py` tests the helper offline with a fake adb
+  and screenshot layer: retries always start with HOME, a missing widget fails
+  after 4 attempts with its own text, settle ignores status-bar changes, waits
+  through changing frames and times out with `screen did not settle`.
 - `scripts/test_visual_checks.py` is part of `scripts/check.sh`, uses only the
   standard library and works on the committed goldens. It requires EQUAL for
   every golden with itself and an unchanged copy; DIFFERENT for a widget-erased
