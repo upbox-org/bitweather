@@ -257,6 +257,19 @@ class MainActivityTest {
     }
 
     @Test
+    fun `place hint stays hidden when the remembered Breezy place is used`() {
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        SharedPrefsWeatherSettings(context).lastBreezyPlace =
+            Place("Hamburg", 53.55, 9.99, "Hamburg", "Germany")
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertEquals(
+            View.GONE,
+            controller.get().findViewById<View>(R.id.main_place_hint_container).visibility,
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     @Config(qualifiers = "de")
     fun `German main screen localizes status and place hint`() {
         FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))

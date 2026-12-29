@@ -189,14 +189,82 @@ class WeatherRepositoryTest {
     }
 
     @Test
-    fun `open meteo prefers last Breezy place over manual coordinates`() {
+    fun `open meteo only uses chosen place over remembered Breezy place`() {
         val breezy = FakeSource(WeatherSource.BREEZY)
         val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
         val lastBreezy = Place("Hamburg", 53.55, 9.99)
         val settings = FakeSettings(
             mode = SourceMode.OPEN_METEO_ONLY,
+            manualName = "München",
             manualLat = 48.1,
             manualLon = 11.5,
+            manualPlaceChosen = true,
+            lastBreezyPlace = lastBreezy,
+        )
+        val cache = InMemoryCache()
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO) }
+
+        repository(breezy, openMeteo, cache, settings).refresh()
+
+        val requested = openMeteo.requestedPlaces.single()!!
+        assertEquals("München", requested.name)
+        assertEquals(48.1, requested.lat, 0.0001)
+        assertEquals(11.5, requested.lon, 0.0001)
+    }
+
+    @Test
+    fun `automatic fallback without Breezy uses chosen place when no Breezy place is remembered`() {
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        val settings = FakeSettings(
+            mode = SourceMode.AUTO,
+            manualName = "München",
+            manualLat = 48.1,
+            manualLon = 11.5,
+            manualPlaceChosen = true,
+            lastBreezyPlace = null,
+        )
+        val cache = InMemoryCache()
+        breezy.result = { throw ProviderAbsentException() }
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO) }
+
+        repository(breezy, openMeteo, cache, settings).refresh()
+
+        val requested = openMeteo.requestedPlaces.single()!!
+        assertEquals("München", requested.name)
+        assertEquals(48.1, requested.lat, 0.0001)
+    }
+
+    @Test
+    fun `automatic fallback keeps remembered Breezy place over manual choice`() {
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        val lastBreezy = Place("Hamburg", 53.55, 9.99)
+        val settings = FakeSettings(
+            mode = SourceMode.AUTO,
+            manualName = "München",
+            manualLat = 48.1,
+            manualLon = 11.5,
+            manualPlaceChosen = true,
+            lastBreezyPlace = lastBreezy,
+        )
+        val cache = InMemoryCache()
+        breezy.result = { throw ProviderAbsentException() }
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO, place = lastBreezy) }
+
+        repository(breezy, openMeteo, cache, settings).refresh()
+
+        assertEquals(listOf<Place?>(lastBreezy), openMeteo.requestedPlaces)
+    }
+
+    @Test
+    fun `open meteo only without a choice keeps remembered Breezy place`() {
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        val lastBreezy = Place("Hamburg", 53.55, 9.99)
+        val settings = FakeSettings(
+            mode = SourceMode.OPEN_METEO_ONLY,
+            manualPlaceChosen = false,
             lastBreezyPlace = lastBreezy,
         )
         val cache = InMemoryCache()
@@ -205,6 +273,51 @@ class WeatherRepositoryTest {
         repository(breezy, openMeteo, cache, settings).refresh()
 
         assertEquals(listOf<Place?>(lastBreezy), openMeteo.requestedPlaces)
+    }
+
+    @Test
+    fun `no choice and no Breezy place uses default manual place`() {
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        val settings = FakeSettings(
+            mode = SourceMode.AUTO,
+            manualName = "Berlin",
+            manualLat = 52.52,
+            manualLon = 13.41,
+            manualPlaceChosen = false,
+            lastBreezyPlace = null,
+        )
+        val cache = InMemoryCache()
+        breezy.result = { throw ProviderAbsentException() }
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO) }
+
+        repository(breezy, openMeteo, cache, settings).refresh()
+
+        val requested = openMeteo.requestedPlaces.single()!!
+        assertEquals("Berlin", requested.name)
+        assertEquals(52.52, requested.lat, 0.0001)
+    }
+
+    @Test
+    fun `automatic fallback asks for the place named by a failing Breezy source`() {
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        val vienna = Place("Vienna", 48.21, 16.37)
+        val settings = FakeSettings(
+            mode = SourceMode.AUTO,
+            manualPlaceChosen = false,
+            lastBreezyPlace = null,
+        )
+        val cache = InMemoryCache()
+        breezy.result = {
+            throw BreezyTooFewDaysException(days = 1, needed = 3).apply { place = vienna }
+        }
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO, place = vienna) }
+
+        repository(breezy, openMeteo, cache, settings).refresh()
+
+        assertEquals(listOf<Place?>(vienna), openMeteo.requestedPlaces)
+        assertEquals(vienna, settings.lastBreezyPlace)
     }
 
     @Test

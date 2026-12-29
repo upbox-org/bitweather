@@ -46,6 +46,7 @@
     <string name="config_mode_breezy">Nur Breezy Weather</string>
     <string name="config_mode_open_meteo">Nur Open-Meteo</string>
     <string name="config_place_label">Ort für Open-Meteo</string>
+    <string name="config_place_breezy_note">Der Ort kommt aus Breezy Weather. Soll deine eigene Wahl gelten, stell die Quelle auf „%1$s“.</string>
     <string name="config_place_search_label">Stadt suchen</string>
     <string name="config_place_search_hint">Stadtname</string>
     <string name="config_place_search_button">Suchen</string>

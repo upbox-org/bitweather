@@ -191,7 +191,8 @@ class MainActivity : Activity() {
         refreshButton.visibility = if (showRefresh) View.VISIBLE else View.GONE
         val showPlaceHint = snapshot != null &&
             snapshot.source == WeatherSource.OPEN_METEO &&
-            !settings.manualPlaceChosen
+            !settings.manualPlaceChosen &&
+            settings.lastBreezyPlace == null
         if (showPlaceHint) {
             placeHint.text = getString(
                 R.string.main_place_hint,

@@ -1446,3 +1446,17 @@ widgets and the process go on.
 `AppWidgetHostView` and a fake widget service with the real memory rule. Android
 11 is tested with its branch in bitweather and the orientation rule of the
 Android 16 framework, which is the same code, not with an Android 11 system.
+
+## 2026-12-29 - One place rule for Open-Meteo
+
+`placeForOpenMeteo()` in `WeatherSettings.kt` chooses the place for Open-Meteo
+for the repository and both screens: a chosen manual place wins in
+Open-Meteo-only mode or when Breezy has never named a place; otherwise the
+last Breezy place keeps automatic fallback in the same town; with neither, the
+manual place (default Berlin) is used. Picking a search result or saving
+coordinates clears `lastBreezyPlace`, so the latest act counts. When a failing
+Breezy source names its place, that place is stored and Open-Meteo is asked for
+it. The settings place line shows the resulting place, and a sentence explains
+that the place comes from Breezy when that source is Breezy-only or automatic
+with connected access. The main-screen default-place hint only appears when
+neither a manual choice nor a Breezy place is remembered.
