@@ -310,6 +310,13 @@ app: on an overloaded emulator a late redraw says nothing about the app, and
 without freezing the easy case was measured. The emulator's processor never
 really sleeps, so waking from deep sleep has to be checked on a phone.
 
+Last measured on 2026-12-29 on the Android 16 emulator without Google services,
+with battery saver on: 0.31 to 0.65 s after the minute, 2.05 s for the first
+minute after the process was killed, 1.1 s after switching the screen on. Not
+measured: a real phone, deep sleep, and Android 8 to 15. The full table is in
+`docs/DECISIONS.md` under "Clock at the full minute and day tap with Breezy
+stopped".
+
 ## Roborazzi screenshot regression tests
 
 The widget and ConfigActivity settings screen have Roborazzi screenshot

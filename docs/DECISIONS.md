@@ -1198,6 +1198,22 @@ delivers it later, and that delivery sets the next one. While the screen is off 
 second, inexact alarm (`setAndAllowWhileIdle`) stays due, so that switching on
 shows the right time at once. Android counts those separately from the 72.
 
+**Final version, measured.** Android 16 emulator without Google services, battery
+saver on, no exemption, 0.8.2 and the new version side by side, clock running,
+one run:
+
+| Situation | 0.8.2 | New version |
+|---|---|---|
+| Home screen after a reboot, 4 min | never | 0.49, 0.46, 0.45, 0.31 s |
+| Other app in front, app frozen, 5 min | never | 0.47, 0.35, 0.36, 0.58, 0.65 s |
+| Process killed, 2 min | never | 2.05, 0.61 s |
+| Screen on again after 10 min | not within 12 s | 1.1 s |
+
+After the kill the first alarm has to start the process, which costs the 2 s
+once. While the screen was off Android delivered three of the app's alarms, with
+no redraw and no wakeup. Android counted 11 exact alarms in 10 minutes, never
+less than 59.98 s apart.
+
 **Rejected.** A foreground service would show a notification. `TextClock` cannot
 use the bundled pixel font. A hint in the app that asks for an exemption is not
 needed any more.
@@ -1227,6 +1243,10 @@ short toast says that Breezy Weather is being opened; it disappears with the
 answer or when the user leaves.
 `maestro/widget_tap_cold.yaml` holds Breezy's start for 3 s; 0.8.2 selects
 21 December there, the new code the tapped 23 December.
+Without that artificial delay, with battery saver on and a busy computer, the
+right day was in front 9.9 s after the tap and drawn after about 13 s. Breezy's
+list was there after 5.8 s of the 10 s limit; the rest is Breezy's own start. If
+the list takes longer than the limit, Breezy opens on today.
 
 ## 2026-12-29 - Release rehearsal and APK hardening
 
