@@ -105,6 +105,7 @@ def main() -> int:
                 "plain.txt": (
                     f'versionName = "0.9.0"\nversionCode = 12\nsize = 48.0 dp x 24.0 dp\n'
                     f"save to {WIN_HARMLESS}\\data\n{suffix_line}\n"
+                    'WEATHER_TOKEN = re.compile("[A-Z]+_TOKEN")\n'
                 ).encode()
             },
             0,
