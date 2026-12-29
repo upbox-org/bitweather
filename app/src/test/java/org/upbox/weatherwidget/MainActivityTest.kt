@@ -125,7 +125,6 @@ class MainActivityTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val status = controller.get().findViewById<TextView>(R.id.main_status).text.toString()
         assertEquals("Version ${BuildConfig.VERSION_NAME}", status)
-        assertEquals("Version 0.8.2", status)
         assertFalse(status.contains("rows"))
         assertFalse(status.contains("forecast days"))
         assertFalse(status.contains("tap targets"))
@@ -434,6 +433,61 @@ class MainActivityTest {
         addWidgets(1)
         recreated.pause().resume()
         assertFalse(visibleMissing(second))
+        recreated.pause().stop().destroy()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun removeOneWidget() {
+        val shadow = Shadows.shadowOf(appWidgetManager())
+        val field = shadow.javaClass.getDeclaredField("widgetInfos")
+        field.isAccessible = true
+        val widgets = field.get(shadow) as MutableMap<Int, Any>
+        widgets.remove(widgets.keys.first())
+    }
+
+    @Test
+    fun `remaining widget stays quiet after a second was pinned and one removed`() {
+        setPinSupported(true)
+        addWidgets(1)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(1, widgetCount())
+        activity.findViewById<Button>(R.id.pin_widget_button).performClick()
+        assertEquals(2, widgetCount())
+        controller.pause().resume()
+        assertFalse(visibleMissing(activity))
+        removeOneWidget()
+        assertEquals(1, widgetCount())
+        controller.pause().resume()
+        assertFalse("a remaining widget must not show the missing hint", visibleMissing(activity))
+        removeAllWidgets()
+        assertEquals(0, widgetCount())
+        controller.pause().resume()
+        assertTrue("no widget left must show the hint", visibleMissing(activity))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `arrival survives rotation when one of two widgets is removed`() {
+        setPinSupported(true)
+        addWidgets(1)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.findViewById<Button>(R.id.pin_widget_button).performClick()
+        assertEquals(2, widgetCount())
+        controller.pause().resume()
+        assertFalse(visibleMissing(activity))
+        removeOneWidget()
+        val state = Bundle()
+        controller.pause().saveInstanceState(state).stop().destroy()
+
+        val recreated = Robolectric.buildActivity(MainActivity::class.java).setup(state)
+        val second = recreated.get()
+        assertEquals(1, widgetCount())
+        assertFalse("remaining widget after rotation must not show hint", visibleMissing(second))
+        removeAllWidgets()
+        recreated.pause().resume()
+        assertTrue("removing the last widget must show the hint", visibleMissing(second))
         recreated.pause().stop().destroy()
     }
 
