@@ -290,7 +290,7 @@ class BreezyParserTest {
     }
 
     /** Rain only in the hour stamped 14:00 UTC, seen at 11:20 UTC; [sources] as Breezy sends it. */
-    private fun rainStamped14(sources: String?): PrecipWindow {
+    private fun rainStamped14(sources: String?, locationId: String? = "CURRENT_POSITION"): PrecipWindow {
         val midnight = LocalDate.of(2026, 12, 21).atStartOfDay(ZoneId.of("UTC"))
         val daily = (0L until 5L).joinToString(",") {
             val date = midnight.plusDays(it).toInstant().toEpochMilli()
@@ -305,7 +305,9 @@ class BreezyParserTest {
         val json = """{"current":{"temperature":{"temperature":{"value":1.0,"unit":"c"}}},""" +
             """"daily":[$daily],"hourly":[$hourly]$sourcesField}"""
         val now = midnight.plusMinutes(11 * 60 + 20).toInstant().toEpochMilli()
-        return BreezyParser.parse(json, Place("Berlin", 52.52, 13.41), "UTC", now).precip!!
+        return BreezyParser.parse(
+            json, Place("Berlin", 52.52, 13.41), "UTC", now, locationId = locationId,
+        ).precip!!
     }
 
     private fun source(feature: String, text: String) =
@@ -316,6 +318,8 @@ class BreezyParserTest {
         for (text in listOf(
             "Open-Meteo (CC BY 4.0)",
             "Bright Sky, Data basis: Deutscher Wetterdienst. Daten bearbeitet durch Breezy Weather",
+            "SMHI (Creative commons Erkännande 4.0 SE)",
+            "GeoSphere Austria (Creative Commons Attribution 4.0)",
         )) {
             val rain = rainStamped14("{${source("forecast", text)}}")
             assertEquals(text, "2026-12-21T13:00:00Z", rain.startsAt)
@@ -337,5 +341,52 @@ class BreezyParserTest {
         for (sources in others) {
             assertEquals("$sources", "2026-12-21T14:00:00Z", rainStamped14(sources).startsAt)
         }
+    }
+
+    @Test
+    fun `source id of the place wins over the attribution`() {
+        val unknown = "{${source("forecast", "Something new")}}"
+        for (id in listOf("openmeteo", "brightsky", "smhi", "geosphereat")) {
+            assertEquals(id, "2026-12-21T13:00:00Z", rainStamped14(unknown, "52.520000&13.410000&$id").startsAt)
+            assertEquals(id, "2026-12-21T13:00:00Z", rainStamped14(null, "52.520000&13.410000&$id").startsAt)
+        }
+        val openMeteo = "{${source("forecast", "Open-Meteo (CC BY 4.0)")}}"
+        for (id in listOf("metno", "nws", "accu", "")) {
+            assertEquals(id, "2026-12-21T14:00:00Z", rainStamped14(openMeteo, "52.520000&13.410000&$id").startsAt)
+        }
+    }
+
+    /** [stamps] in UTC hours of 21 December with their rain, null where the service leaves out the zero. */
+    private fun rain(locationId: String, nowHour: Double, stamps: Map<Int, Double?>): PrecipWindow {
+        val midnight = Instant.parse("2026-12-21T00:00:00Z").toEpochMilli()
+        val daily = (0 until 5).joinToString(",") {
+            """{"date": ${midnight + it * 86_400_000L}, "day": {"temperature": {"temperature": {"value": 1.0, "unit": "c"}}}}"""
+        }
+        val hourly = stamps.entries.joinToString(",") { (hour, mm) ->
+            val total = mm?.let { """{"value": $it, "unit": "mm"}""" }
+            """{"date": ${midnight + hour * 3_600_000L}, "precipitation": {"total": $total}}"""
+        }
+        val json = """{"current":{"temperature":{"temperature":{"value":1.0,"unit":"c"}}},"daily":[$daily],"hourly":[$hourly]}"""
+        val now = midnight + (nowHour * 3_600_000L).toLong()
+        return BreezyParser.parse(json, Place("X", 0.0, 0.0), "UTC", now, locationId = locationId).precip!!
+    }
+
+    @Test
+    fun `OpenWeather values cover the three hours before their stamp`() {
+        val stamps = mapOf(15 to 0.9, 18 to 2.0, 21 to null, 24 to null, 27 to null)
+        val rain = rain("52.520000&13.410000&openweather", 13.2, stamps)
+        assertTrue(rain.ongoing)
+        assertEquals("2026-12-21T18:00:00Z", rain.endsAt)
+        val before = rain("52.520000&13.410000&openweather", 13.2, stamps + (15 to null))
+        assertFalse(before.ongoing)
+        assertEquals("2026-12-21T15:00:00Z", before.startsAt)
+        assertEquals("2026-12-21T18:00:00Z", before.endsAt)
+    }
+
+    @Test
+    fun `three hour steps of a service without proof continue from their stamp`() {
+        val rain = rain("52.520000&13.410000&other", 13.2, mapOf(12 to 0.9, 15 to 2.0, 18 to 0.0, 21 to 0.0))
+        assertTrue(rain.ongoing)
+        assertEquals("2026-12-21T18:00:00Z", rain.endsAt)
     }
 }

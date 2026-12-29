@@ -46,19 +46,22 @@ class WidgetDetailRowTest {
 
     private val day = "2026-12-20"
     private val next = "2026-12-21"
+    private fun rain(chance: Int?, start: String?, end: String?, ongoing: Boolean) =
+        PrecipWindow(chance, start, end, ongoing, runProbMax = chance, validUntil = "${next}T09:00:00+01:00")
+
     private val states = linkedMapOf(
         "none" to PrecipWindow(null),
         "chance" to PrecipWindow(40),
-        "now" to PrecipWindow(40, null, "${day}T22:00:00+01:00", true),
-        "now, open end" to PrecipWindow(40, null, null, true),
-        "later" to PrecipWindow(60, "${day}T23:00:00+01:00", "${next}T02:00:00+01:00", false),
-        "later, same half day" to PrecipWindow(60, "${next}T03:00:00+01:00", "${next}T05:00:00+01:00", false),
-        "later, open end" to PrecipWindow(60, "${day}T23:00:00+01:00", null, false),
-        "now, no probability" to PrecipWindow(null, null, "${day}T22:00:00+01:00", true),
-        "later, no probability" to PrecipWindow(null, "${next}T03:00:00+01:00", "${next}T05:00:00+01:00", false),
-        "ended" to PrecipWindow(60, "${day}T18:00:00+01:00", "${day}T20:00:00+01:00", false),
-        "started, open end" to PrecipWindow(60, "${day}T20:00:00+01:00", null, false),
-        "longest" to PrecipWindow(100, "${day}T22:00:00+01:00", "${next}T00:00:00+01:00", false),
+        "now" to rain(40, null, "${day}T22:00:00+01:00", true),
+        "now, open end" to rain(40, null, null, true),
+        "later" to rain(60, "${day}T23:00:00+01:00", "${next}T02:00:00+01:00", false),
+        "later, same half day" to rain(60, "${next}T03:00:00+01:00", "${next}T05:00:00+01:00", false),
+        "later, open end" to rain(60, "${day}T23:00:00+01:00", null, false),
+        "now, no probability" to rain(null, null, "${day}T22:00:00+01:00", true),
+        "later, no probability" to rain(null, "${next}T03:00:00+01:00", "${next}T05:00:00+01:00", false),
+        "ended" to rain(60, "${day}T18:00:00+01:00", "${day}T20:00:00+01:00", false),
+        "started, open end" to rain(60, "${day}T20:00:00+01:00", null, false),
+        "longest" to rain(100, "${day}T22:00:00+01:00", "${next}T00:00:00+01:00", false),
     )
     private val timedStates = states.keys - setOf("none", "chance", "ended")
 
@@ -382,5 +385,14 @@ class WidgetDetailRowTest {
         file.resolveSibling("widget-detail-icons.tsv")
             .writeText(icons.entries.joinToString("\n", "font\tsize\tdpi\ticonPx\n") { "${it.key}\t${it.value}" })
         assertEquals(3 * sizesDp.size * 5 * 4, smallest.size)
+    }
+
+    @Test
+    fun `row shows the rain of a far place on the clock of the widget`() {
+        // 07:00 in Tokyo is 23:00 of the day before on the widget's clock in Berlin.
+        val tokyo = states.getValue("later").copy(
+            startsAt = "${next}T07:00:00+09:00", endsAt = "${next}T10:00:00+09:00",
+        )
+        assertEquals(listOf("1°", "77%", "SW 19", "from 23:00"), shown(tokyo, standard))
     }
 }

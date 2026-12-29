@@ -41,9 +41,9 @@ data class BreezyForecastResolution(
  * DetailsViewModel maps to its today index.
  *
  * Weather from Open-Meteo belongs to a place of bitweather, not of Breezy. The
- * day then opens in Breezy's nearest place within [NEAR_PLACE_KM]. If there is
- * none, or Breezy does not answer, Breezy's start page opens: the page of a
- * day does not say which place it shows.
+ * day then opens in Breezy's nearest place within [NEAR_PLACE_KM]. If none is
+ * known, also without the read permission or an answer, Breezy's start page
+ * opens: the page of a day does not say which place it shows.
  */
 object BreezyForecastResolver {
     const val TODAY = -1
@@ -76,10 +76,10 @@ object BreezyForecastResolver {
     ): BreezyForecastResolution? {
         val app = context.applicationContext
         val installed = BreezyProviderAccess.installedVariants(app, variants)
-        val readable = installed.firstOrNull { BreezyProviderAccess.hasPermission(app, it) }
-        val variant = readable ?: installed.firstOrNull() ?: return null
-        val startPage = readable != null && openMeteoPlace(app) != null
-        return BreezyForecastResolution(variant, TODAY, startPage = startPage)
+        val variant = installed.firstOrNull { BreezyProviderAccess.hasPermission(app, it) }
+            ?: installed.firstOrNull()
+            ?: return null
+        return BreezyForecastResolution(variant, TODAY, startPage = openMeteoPlace(app) != null)
     }
 
     /** The widget's place if its weather came from Open-Meteo, else null. */

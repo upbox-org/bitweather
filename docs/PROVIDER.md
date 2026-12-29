@@ -157,6 +157,9 @@ Rules:
   consecutive hourly buckets; an hour boundary is inclusive at the start and
   exclusive at the end (`startsAt` 15:00 and `endsAt` 17:00 means the 15:00 and
   16:00 buckets are wet).
+- An hour the source does not have, as with 3-hour steps, counts like the last hour
+  before it, at most 3 hours back. A wet run ends with the first hour known to be
+  dry.
 - If `ongoing` is `true`, `startsAt` is `null` and `endsAt` is the end of the
   wet run that starts with the current hour, or `null` if that run continues
   beyond the 12-hour window.
