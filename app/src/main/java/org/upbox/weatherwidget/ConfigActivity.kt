@@ -1096,21 +1096,21 @@ class ConfigActivity : Activity() {
 
     private fun formatIconPackFailure(issues: List<IconPackIssue>): String = buildString {
         appendLine(getString(R.string.config_icon_pack_failed))
+        if (issues.size == 1 && issues.single().rule == "wrong-folder") {
+            append(getString(R.string.config_icon_pack_wrong_folder))
+            return@buildString
+        }
         appendLine(getString(R.string.config_icon_pack_details_english))
         issues.take(MAX_ICON_PACK_PROBLEMS).forEach { issue ->
             append("• ")
-            if (issue.rule == "wrong-folder") {
-                appendLine(getString(R.string.config_icon_pack_wrong_folder))
-            } else {
-                append(IconPackFormat.shortenForMessage(issue.path))
-                append(": ")
-                append(issue.message)
-                if (issue.fix.isNotBlank()) {
-                    append(" Fix: ")
-                    append(issue.fix)
-                }
-                append('\n')
+            append(IconPackFormat.shortenForMessage(issue.path))
+            append(": ")
+            append(issue.message)
+            if (issue.fix.isNotBlank()) {
+                append(" Fix: ")
+                append(issue.fix)
             }
+            append('\n')
         }
         if (issues.size > MAX_ICON_PACK_PROBLEMS) {
             appendLine(

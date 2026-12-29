@@ -102,8 +102,8 @@
     <string name="config_icon_pack_unknown">The icon pack could not be read.</string>
     <string name="config_icon_pack_checking">Checking icon pack…</string>
     <string name="config_icon_pack_installed">Icon pack installed: %1$s</string>
-    <string name="config_icon_pack_failed">The icon pack was not installed. The previous pack is still in use:</string>
-    <string name="config_icon_pack_details_english">The details are in English, so you can send them to the person or the AI that made the pack.</string>
+    <string name="config_icon_pack_failed">The icon pack was not installed. The previous pack is still in use.</string>
+    <string name="config_icon_pack_details_english">You can send these details to the person or the AI that made the pack:</string>
     <string name="config_icon_pack_wrong_folder">This folder has no pack.json. Choose the folder that contains pack.json directly.</string>
     <string name="config_icon_pack_more">and %1$d more</string>
     <string name="config_icon_pack_default_restored">Default icon pack restored.</string>
