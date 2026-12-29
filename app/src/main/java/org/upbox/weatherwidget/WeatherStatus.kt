@@ -28,6 +28,7 @@ object WeatherStatus {
         BREEZY_SHARING_OFF,
         BREEZY_VERSION,
         BREEZY_TOO_FEW_DAYS,
+        BREEZY_NOT_LOCATED,
         BREEZY_OTHER,
         OTHER,
     }
@@ -52,6 +53,7 @@ object WeatherStatus {
                 "not compatible" in lower ||
                 "version" in lower && "breezy" in lower -> FailureReason.BREEZY_VERSION
             TOO_FEW_BREEZY_DAYS in lower -> FailureReason.BREEZY_TOO_FEW_DAYS
+            "breezy weather has not located" in lower -> FailureReason.BREEZY_NOT_LOCATED
             "breezy" in lower -> FailureReason.BREEZY_OTHER
             "http " in lower -> FailureReason.SOURCE_UNREACHABLE
             "parse" in lower ||
@@ -91,6 +93,7 @@ object WeatherStatus {
             FailureReason.BREEZY_SHARING_OFF -> R.string.failure_breezy_sharing
             FailureReason.BREEZY_VERSION -> R.string.failure_breezy_version
             FailureReason.BREEZY_TOO_FEW_DAYS -> R.string.failure_breezy_too_few_days
+            FailureReason.BREEZY_NOT_LOCATED -> R.string.failure_breezy_not_located
             FailureReason.BREEZY_OTHER -> R.string.failure_breezy_other
             FailureReason.OTHER -> R.string.failure_other
         }
