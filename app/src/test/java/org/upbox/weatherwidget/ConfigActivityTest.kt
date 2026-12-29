@@ -2,19 +2,27 @@
 
 package org.upbox.weatherwidget
 
+import android.app.Application
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
+import android.os.Looper
 import android.view.View
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowPackageManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,6 +35,7 @@ import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
 import org.upbox.weatherwidget.data.FileWeatherCache
+import org.upbox.weatherwidget.data.GeocodingResult
 import org.upbox.weatherwidget.data.IconPackInstallResult
 import org.upbox.weatherwidget.data.IconPackStore
 import org.upbox.weatherwidget.data.PackTestSupport
@@ -35,6 +44,8 @@ import org.upbox.weatherwidget.data.PrecipWindow
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.TemperatureUnit
+import org.upbox.weatherwidget.data.WeatherDataSource
+import org.upbox.weatherwidget.data.WeatherRepository
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 import java.io.File
@@ -218,6 +229,37 @@ class ConfigActivityTest {
         controller.pause().stop().destroy()
     }
 
+    private class FakeSource(
+        override val source: WeatherSource,
+    ) : WeatherDataSource {
+        val requestedPlaces = mutableListOf<Place?>()
+        var result: () -> WeatherSnapshot = { error("fake result not configured") }
+
+        override fun fetch(place: Place?): WeatherSnapshot {
+            requestedPlaces += place
+            return result()
+        }
+    }
+
+    private fun snapshot(source: WeatherSource, place: Place) = WeatherSnapshot(
+        place = place,
+        current = Current(8.0, Condition.CLOUDY, false),
+        daily = listOf(Daily("2026-12-21", 9.0, 2.0, Condition.CLOUDY)),
+        updatedAt = 1_797_883_320_000L,
+        source = source,
+    )
+
+    private fun installBreezy(packageName: String) {
+        val info = PackageInfo().apply {
+            this.packageName = packageName
+            applicationInfo = ApplicationInfo().apply {
+                this.packageName = packageName
+                enabled = true
+            }
+        }
+        (Shadows.shadowOf(context.packageManager) as ShadowPackageManager).installPackage(info)
+    }
+
     @Test
     fun `advanced save with empty display name falls back to coordinates`() {
         val settings = SharedPrefsWeatherSettings(context)
@@ -231,4 +273,121 @@ class ConfigActivityTest {
         assertEquals("48.14, 11.58", activity.findViewById<TextView>(R.id.current_place).text.toString())
         controller.pause().stop().destroy()
     }
+    @Test
+    fun `open meteo only pick replaces remembered Breezy place and requests it`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        settings.lastBreezyPlace = Place("Hamburg", 53.55, 9.99, "Hamburg", "Germany")
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        val picked = Place("München", 48.1372, 11.5756, null, "Germany")
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO, picked) }
+        val repository = WeatherRepository(
+            breezy,
+            openMeteo,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        activity.repository = repository
+
+        activity.selectGeocodingResult(
+            GeocodingResult("München", null, "Germany", 48.1372, 11.5756),
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull(settings.lastBreezyPlace)
+        assertTrue(repository.refresh() is org.upbox.weatherwidget.data.RefreshResult.Success)
+        val requested = openMeteo.requestedPlaces.single()!!
+        assertEquals("München", requested.name)
+        assertEquals(48.1372, requested.lat, 0.0001)
+        assertEquals(11.5756, requested.lon, 0.0001)
+        assertTrue(
+            activity.findViewById<TextView>(R.id.current_place).text.toString()
+                .startsWith("München"),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `open meteo only place line keeps remembered Breezy place without a choice`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        settings.lastBreezyPlace = Place("Hamburg", 53.55, 9.99, "Hamburg", "Germany")
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        assertTrue(
+            activity.findViewById<TextView>(R.id.current_place).text.toString()
+                .startsWith("Hamburg"),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `Breezy place note follows mode and access`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.AUTO
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val note = activity.findViewById<TextView>(R.id.config_place_breezy_note)
+        assertEquals(View.GONE, note.visibility)
+
+        activity.findViewById<RadioButton>(R.id.mode_breezy).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, note.visibility)
+        assertEquals(
+            "The place comes from Breezy Weather. To use your own choice, " +
+                "set the source to “Open-Meteo only”.",
+            note.text.toString(),
+        )
+
+        activity.findViewById<RadioButton>(R.id.mode_auto).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, note.visibility)
+
+        val breezy = FakeSource(WeatherSource.BREEZY)
+        val openMeteo = FakeSource(WeatherSource.OPEN_METEO)
+        val berlin = Place("Berlin", 52.52, 13.41)
+        val breezySnapshot = snapshot(WeatherSource.BREEZY, berlin)
+        breezy.result = { breezySnapshot }
+        openMeteo.result = { snapshot(WeatherSource.OPEN_METEO, berlin) }
+        activity.repository = WeatherRepository(
+            breezy,
+            openMeteo,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        installBreezy("org.breezyweather")
+        Shadows.shadowOf(context as Application)
+            .grantPermissions("org.breezyweather.READ_PROVIDER")
+        activity.onRequestPermissionsResult(
+            4201,
+            arrayOf("org.breezyweather.READ_PROVIDER"),
+            intArrayOf(PackageManager.PERMISSION_GRANTED),
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, note.visibility)
+
+        activity.findViewById<RadioButton>(R.id.mode_open_meteo).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, note.visibility)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `German Breezy place note uses the localized source name`() {
+        SharedPrefsWeatherSettings(context).mode = SourceMode.BREEZY_ONLY
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val note = controller.get().findViewById<TextView>(R.id.config_place_breezy_note)
+        assertEquals(View.VISIBLE, note.visibility)
+        assertEquals(
+            "Der Ort kommt aus Breezy Weather. Soll deine eigene Wahl gelten, " +
+                "stell die Quelle auf „Nur Open-Meteo“.",
+            note.text.toString(),
+        )
+        controller.pause().stop().destroy()
+    }
+
 }

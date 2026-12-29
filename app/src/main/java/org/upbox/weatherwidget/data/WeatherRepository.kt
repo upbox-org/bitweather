@@ -49,7 +49,7 @@ class WeatherRepository(
         val errors = mutableListOf<String>()
         for (dataSource in chain) {
             val requestedPlace = if (dataSource.source == WeatherSource.OPEN_METEO) {
-                settings.lastBreezyPlace ?: settings.manualPlace()
+                settings.placeForOpenMeteo()
             } else {
                 null
             }

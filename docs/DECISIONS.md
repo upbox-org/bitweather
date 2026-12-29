@@ -1396,3 +1396,17 @@ own would flash up blue before the dark app.
 **Check.** `scripts/check_app_icon.py` runs in `scripts/check.sh`. It fails on
 the old icon, on a drawable changed by hand and on a monochrome that equals the
 foreground. Not verified on a real phone or launcher.
+
+## 2026-12-29 - One place rule for Open-Meteo
+
+`placeForOpenMeteo()` in `WeatherSettings.kt` chooses the place for Open-Meteo
+for the repository and both screens: a chosen manual place wins in
+Open-Meteo-only mode or when Breezy has never named a place; otherwise the
+last Breezy place keeps automatic fallback in the same town; with neither, the
+manual place (default Berlin) is used. Picking a search result or saving
+coordinates clears `lastBreezyPlace`, so the latest act counts. When a failing
+Breezy source names its place, that place is stored and Open-Meteo is asked for
+it. The settings place line shows the resulting place, and a sentence explains
+that the place comes from Breezy when that source is Breezy-only or automatic
+with connected access. The main-screen default-place hint only appears when
+neither a manual choice nor a Breezy place is remembered.

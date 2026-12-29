@@ -47,6 +47,8 @@ import org.upbox.weatherwidget.data.IconPackInstallResult
 import org.upbox.weatherwidget.data.IconPackStore
 import org.upbox.weatherwidget.data.OutlineMode
 import org.upbox.weatherwidget.data.PlaceDisplay
+import org.upbox.weatherwidget.data.manualPlace
+import org.upbox.weatherwidget.data.placeForOpenMeteo
 import org.upbox.weatherwidget.data.PressureUnit
 import org.upbox.weatherwidget.data.RefreshResult
 import org.upbox.weatherwidget.data.RefreshScheduler
@@ -75,7 +77,7 @@ import java.util.concurrent.Executors
 /** Plain-Views settings screen with a live widget preview. */
 class ConfigActivity : Activity() {
 
-    private lateinit var repository: WeatherRepository
+    internal lateinit var repository: WeatherRepository
     private lateinit var settings: SharedPrefsWeatherSettings
     private lateinit var iconPackStore: IconPackStore
     private val executor = Executors.newSingleThreadExecutor()
@@ -91,6 +93,7 @@ class ConfigActivity : Activity() {
     private lateinit var modeGroup: RadioGroup
     private lateinit var unitGroup: RadioGroup
     private lateinit var currentPlaceView: TextView
+    private lateinit var placeBreezyNote: TextView
     private lateinit var searchInput: EditText
     private lateinit var searchButton: Button
     private lateinit var searchStatus: TextView
@@ -159,6 +162,7 @@ class ConfigActivity : Activity() {
         modeGroup = findViewById(R.id.mode_group)
         unitGroup = findViewById(R.id.unit_group)
         currentPlaceView = findViewById(R.id.current_place)
+        placeBreezyNote = findViewById(R.id.config_place_breezy_note)
         searchInput = findViewById(R.id.place_search_input)
         searchButton = findViewById(R.id.place_search_button)
         searchStatus = findViewById(R.id.place_search_status)
@@ -781,13 +785,14 @@ class ConfigActivity : Activity() {
         searchResults.visibility = if (searchResults.childCount > 0) View.VISIBLE else View.GONE
     }
 
-    private fun selectGeocodingResult(result: GeocodingResult) {
+    internal fun selectGeocodingResult(result: GeocodingResult) {
         settings.manualName = result.name
         settings.manualAdminArea = result.adminArea
         settings.manualCountry = result.country
         settings.manualLat = result.lat
         settings.manualLon = result.lon
         settings.manualPlaceChosen = true
+        settings.lastBreezyPlace = null
         nameInput.setText(result.name)
         latInput.setText(String.format(Locale.US, "%.4f", result.lat))
         lonInput.setText(String.format(Locale.US, "%.4f", result.lon))
@@ -813,6 +818,7 @@ class ConfigActivity : Activity() {
         settings.manualLat = lat
         settings.manualLon = lon
         settings.manualPlaceChosen = true
+        settings.lastBreezyPlace = null
         RefreshScheduler.onSettingsChanged(this)
         render()
         Toast.makeText(this, R.string.config_coordinates_saved, Toast.LENGTH_SHORT).show()
@@ -1330,6 +1336,17 @@ class ConfigActivity : Activity() {
         val statuses = BreezyAccess.status(this)
         val installed = statuses.filter { it.installed }
         val connected = installed.any { it.permissionGranted }
+        val placeFromBreezy = settings.mode == SourceMode.BREEZY_ONLY ||
+            (settings.mode == SourceMode.AUTO && connected)
+        if (placeFromBreezy) {
+            placeBreezyNote.text = getString(
+                R.string.config_place_breezy_note,
+                getString(R.string.config_mode_open_meteo),
+            )
+            placeBreezyNote.visibility = View.VISIBLE
+        } else {
+            placeBreezyNote.visibility = View.GONE
+        }
         val breezyMatters = settings.mode != SourceMode.OPEN_METEO_ONLY
         breezyStateView.visibility = if (breezyMatters) View.VISIBLE else View.GONE
         grantButton.visibility = if (breezyMatters && installed.isNotEmpty() && !connected) {
@@ -1428,15 +1445,12 @@ class ConfigActivity : Activity() {
     }
 
     private fun currentPlaceText(): String {
-        val displayName = PlaceDisplay.displayName(
-            settings.manualName,
-            settings.manualLat,
-            settings.manualLon,
-        )
-        if (!settings.manualPlaceChosen) return displayName
+        val place = settings.placeForOpenMeteo()
+        val displayName = PlaceDisplay.displayName(place)
+        if (!settings.manualPlaceChosen && place == settings.manualPlace()) return displayName
         val details = listOfNotNull(
-            settings.manualAdminArea?.takeIf { it.isNotBlank() },
-            settings.manualCountry?.takeIf { it.isNotBlank() },
+            place.adminArea?.takeIf { it.isNotBlank() },
+            place.country?.takeIf { it.isNotBlank() },
         ).joinToString(", ")
         return if (details.isEmpty()) {
             displayName

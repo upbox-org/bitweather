@@ -35,6 +35,21 @@ fun WeatherSettings.manualPlace(): Place = Place(
     country = manualCountry,
 )
 
+/**
+ * Place to ask Open-Meteo for: a chosen place wins in Open-Meteo-only mode or
+ * when Breezy has never named a place; otherwise the remembered Breezy place
+ * keeps automatic fallback in the same town; with neither, use the manual
+ * place (default Berlin).
+ */
+fun WeatherSettings.placeForOpenMeteo(): Place {
+    val manual = manualPlace()
+    val breezyPlace = lastBreezyPlace
+    if (manualPlaceChosen && (mode == SourceMode.OPEN_METEO_ONLY || breezyPlace == null)) {
+        return manual
+    }
+    return breezyPlace ?: manual
+}
+
 class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
 
     private val appContext = context.applicationContext
