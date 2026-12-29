@@ -119,9 +119,9 @@ the left half answers the question. See `docs/SPIKE.md`.
 
 ## 2026-12-15 - Font spike observation on the bootstrap emulator
 
-Before Dennis's phone test, the debug APK was installed on a local headless
-emulator (Pixel 7 profile, AOSP Android 16 / API 36 default x86_64 image,
-AOSP Launcher3, 420 dpi) and the widget was pinned via the app's
+Before the maintainer's phone test, the debug APK was installed on a local
+headless emulator (AOSP Android 16 / API 36 default x86_64 image, AOSP
+Launcher3, 420 dpi) and the widget was pinned via the app's
 `requestPinAppWidget` button.
 
 - Launcher3 accepted the widget as `4 × 1` and rendered both halves.
@@ -138,10 +138,11 @@ Screenshot: `docs/emulator-font-test.png` (2x nearest-neighbour crop, showing A
 in the default font and B in the pixel font, both `02:54`).
 
 This is an emulator/Launcher3 result, not a real-device result. It is evidence
-for the expected likely outcome but does not replace Dennis's phone test in
-`docs/SPIKE.md`, since OEM launchers may behave differently. If confirmed on the
-phone, the final widget must draw the clock with the pixel font via bitmap (or
-another mechanism that does not rely on `TextClock`'s `fontFamily`).
+for the expected likely outcome but does not replace the maintainer's phone
+test in `docs/SPIKE.md`, since OEM launchers may behave differently. If
+confirmed on a real phone, the final widget must draw the clock with the pixel
+font via bitmap (or another mechanism that does not rely on `TextClock`'s
+`fontFamily`).
 
 ## 2026-12-15 - Weather data layer
 
@@ -389,7 +390,7 @@ and monochrome antialias off, at 8 px and 32 px; nearest 4x downsample equals
 the 8 px render pixel for pixel (0 mismatches), and saves
 `docs/font-preview.png`. Font resource references in the two widget layouts
 and bitmap renderers were updated to `press_start_2p` as part of the font
-replacement; replacement instructions for Dennis's own grid font are in
+replacement; replacement instructions for the maintainer's own grid font are in
 [`FONT.md`](FONT.md).
 
 **Legacy RemoteViews widget freeze.** The 4x2 clock + weather widget and the
@@ -1016,7 +1017,7 @@ screenshots in `docs/screenshots/` are refreshed with text-and-icon statements.
 Real-device rendering and Breezy provider interaction remain unverified on a
 physical device.
 
-## 2026-12-29 - Release rehearsal, APK hardening and licence/privacy audit
+## 2026-12-29 - Release rehearsal and APK hardening
 
 **Signing rehearsal and guide (0.8.2).** A throwaway PKCS12 keystore was
 created outside the repository and the release workflow command was run
@@ -1062,13 +1063,8 @@ does not match `versionName` or whose `versionCode` is not higher than the
 previous `v*` release tag. The changelog script extracts the 0.8.2 section and
 fails for an unknown version.
 
-**Licences and privacy.** `licenses/README.md` now lists all resolved runtime
-Apache-2.0 libraries (and OkHttp's MPL-2.0 Public Suffix notice), and the APK
-ships `assets/licenses/Apache-2.0.txt`, `GPL-3.0-or-later.txt` and
+**Licences.** `licenses/README.md` now lists all resolved runtime Apache-2.0
+libraries (and OkHttp's MPL-2.0 Public Suffix notice), and the APK ships
+`assets/licenses/Apache-2.0.txt`, `GPL-3.0-or-later.txt` and
 `THIRD-PARTY-NOTICES.txt` alongside the three OFL font texts and the existing
-OkHttp notice; built-in icon packs and docs images are GPL-3.0-or-later. A
-privacy audit of every reachable git blob, commit message and committed image
-found no secrets, tokens, private keys, private coordinates or image
-EXIF/GPS metadata; the only email addresses are the third-party Press Start 2P
-OFL copyright contact and the project's GitHub noreply commit identity, and the
-only personal first name is Dennis.
+OkHttp notice; built-in icon packs and docs images are GPL-3.0-or-later.
