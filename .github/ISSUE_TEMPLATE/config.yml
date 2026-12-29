@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Make your own icon pack
+    url: https://github.com/upbox-org/bitweather/blob/main/docs/ICONPACK_HOWTO.md
+    about: Step-by-step guide with a copy-and-paste AI prompt.
