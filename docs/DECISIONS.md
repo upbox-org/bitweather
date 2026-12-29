@@ -1505,23 +1505,51 @@ version and applied the new `RemoteViews` to them, so every command hit the view
 two places further.
 
 **Why the launcher keeps them.** Android tells it that the provider changed, and
-`AppWidgetHostView` then resets the widget with an empty update. Launcher3 holds
-updates back during its open and close animations and remembers only the last one
-(`LauncherAppWidgetHostView`, Android 12 to 16). If the reset and the new
-`RemoteViews` both arrive in that time, for example on the way home after an
-update, the reset is lost. `RemoteViews` then reuses the views, because the layout
-has the same number. This was found in the source; the order of events was not
-recorded.
+`AppWidgetHostView` then resets the widget. While another app is in front, that
+message waits until the launcher starts listening again. The Launcher3 16 base
+class does this on a background thread (`LauncherWidgetHolder.startListening`).
+Android refuses to change the layout there and throws an exception, and Lawnchair
+only logs it. The reset is lost, and every view above the widget now believes that
+a layout is already on its way:
 
-**Solution.** The numbers of the widget layout and its ids are fixed with aapt2
-`--stable-ids`. The number of the layout is also its version: a new one makes
-every launcher build the widget anew, from Android 8 on. It starts at `0x7f080101`,
-which no earlier build used, so the update to 0.9.0 is safe too. Rules and checks
-are in [DEVELOPMENT.md](DEVELOPMENT.md#widget-resource-numbers).
+- Same layout number: the old views get the new commands and stay visible.
+- New layout number: the new views are added but never get a size. The widget is
+  invisible, and later updates do not help. It came back after the app drawer or
+  another app had been open, or not for minutes.
 
-**Not chosen.** A new layout number for every release would also work, but would
-need a copy of the layout or a build step that nobody sees. Asking the launcher
-for a reset is not possible for an app.
+A second way to lose the reset is in Launcher3 since Android 12: it holds updates
+back during its animations and remembers only the last one.
+
+**Which launchers.** Seen in the emulator (Android 16) with a launcher based on
+Lawnchair 16: old views with wrong taps, and an empty widget after an update with
+a new layout number. In the last series the launcher logged the exception after
+all four updates made while another app was in front: the two with a new layout
+number left the widget empty, the two with the numbers of 0.8.2 kept it visible.
+It depends on timing; some earlier updates rebuilt the widget.
+From the sources only: Lawnchair 15 and Launcher3 14 and 15 do this on the main
+thread. Launcher3 16 does not catch the exception, so it would restart. The
+Quickstep variant of Launcher3 16 moves the work to the main thread.
+
+**Solution.** The layout and its views keep the numbers of 0.8.2 for ever, fixed
+with aapt2 `--stable-ids`. A launcher that handles the message builds the widget
+anew by itself, whatever the number is. One that loses it keeps the old views,
+and all commands still hit the right ones. Commands for a missing view do nothing
+(`RemoteViews`, read in Android 8, 12, 14 and 16; the reset path in Android 16).
+Rules and checks are in [DEVELOPMENT.md](DEVELOPMENT.md#widget-resource-numbers).
+
+**The picture in old views.** The views of 0.8.2 use `center` without margins. That
+never scales, so a drawing that fits looks the same to the pixel
+(`WidgetHomeSizeTest`; in the emulator the same but for rounding of at most 6 of
+255 per channel). Only in a cell clearly smaller than reported is it cut
+instead of made smaller, as it was in 0.8.2.
+
+**Not chosen.** A new layout number for every changed layout was the first plan,
+until it made the widget invisible. A second update a little later does not
+reach a widget that never gets a size.
+
+**Open.** An app cannot ask a launcher for a reset, so new views of a later
+version appear in such a launcher only when it builds the widget again, for
+example after its restart. No real phone was tested.
 
 ## 2026-12-29 - Unit tests need only the JDK and Android SDK
 

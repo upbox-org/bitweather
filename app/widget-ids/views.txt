@@ -1,0 +1,33 @@
+# Everything in the widget that launchers know by its number, first released with 0.8.2.
+# Only add lines. Never change or remove one: see "Widget resource numbers" in docs/DEVELOPMENT.md.
+# number   name                      type of the view, for a layout the checksum of its content (scripts/check_widget_ids.py prints it)
+0x7f08000b layout/widget_bitweather 7bb7510751d69d7efe23f239e92ab8141e8fd6e90366994287db5a29e46cc06f
+0x7f060066 id/tap_clock_d TextView
+0x7f060067 id/tap_clock_n TextView
+0x7f060068 id/tap_date_d TextView
+0x7f060069 id/tap_date_n TextView
+0x7f06006a id/tap_detail_d TextView
+0x7f06006b id/tap_forecast_d0 TextView
+0x7f06006c id/tap_forecast_d1 TextView
+0x7f06006d id/tap_forecast_d2 TextView
+0x7f06006e id/tap_forecast_d3 TextView
+0x7f06006f id/tap_forecast_d4 TextView
+0x7f060070 id/tap_forecast_n0 TextView
+0x7f060071 id/tap_forecast_n1 TextView
+0x7f060072 id/tap_forecast_n2 TextView
+0x7f060073 id/tap_forecast_n3 TextView
+0x7f060074 id/tap_forecast_n4 TextView
+0x7f060075 id/tap_forecast_row_d LinearLayout
+0x7f060076 id/tap_forecast_row_n LinearLayout
+0x7f060077 id/tap_layer_detail LinearLayout
+0x7f060078 id/tap_layer_nodetail LinearLayout
+0x7f060079 id/tap_row_clock_d LinearLayout
+0x7f06007a id/tap_row_clock_n LinearLayout
+0x7f06007b id/tap_row_date_d LinearLayout
+0x7f06007c id/tap_row_date_n LinearLayout
+0x7f06007d id/tap_weather_place_d TextView
+0x7f06007e id/tap_weather_place_n TextView
+0x7f06007f id/tap_weather_top_d TextView
+0x7f060080 id/tap_weather_top_n TextView
+0x7f06008a id/widget_bitmap ImageView
+0x7f0600a3 id/widget_root FrameLayout
