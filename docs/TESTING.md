@@ -83,7 +83,8 @@ build contains a fixture hook that does not exist in release builds. A
 debug-only `BroadcastReceiver`
 (`org.upbox.weatherwidget.debug.FixtureReceiver`, action
 `org.upbox.weatherwidget.debug.FIXTURE`, optional boolean extras `stale`,
-`breezy` and `redraw`) writes a fixed weather snapshot for Berlin with fixed
+`breezy` and `redraw`, plus string extra `align` together with `redraw`)
+writes a fixed weather snapshot for Berlin with fixed
 date/time **Mon 2026-12-21 21:02 Europe/Berlin** (forecast dates
 2026-12-21..2026-12-28, precipitation window 2026-12-21 20:00-22:00
 +01:00, `updatedAt` fixed at 21:02 or 16:02 when `stale=true`). It always sets
@@ -117,11 +118,11 @@ positive control and must find the fixture and fixed clock):
 
 ```bash
 ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:processReleaseManifest :app:compileReleaseKotlin
-grep -R "FixtureReceiver\|debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02" \
+grep -R "FixtureReceiver\|DebugActivityHolder\|debug.FIXTURE\|debug.activity-holder\|FIXED_NOW_MILLIS\|2026-12-21T21:02" \
   app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
-grep -R -a "FixtureReceiver\|org.upbox.weatherwidget.debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02\|EXTRA_BREEZY" \
+grep -R -a "FixtureReceiver\|DebugActivityHolder\|org.upbox.weatherwidget.debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02\|EXTRA_BREEZY" \
   app/build/intermediates/built_in_kotlinc/release/compileReleaseKotlin/classes
-grep -R "FixtureReceiver\|debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02" \
+grep -R "FixtureReceiver\|DebugActivityHolder\|debug.FIXTURE\|debug.activity-holder\|FIXED_NOW_MILLIS\|2026-12-21T21:02" \
   app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml \
   app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes
 ```
@@ -223,10 +224,18 @@ no clock masks):
   `widget_pin_main` and the two diagnostics pictures). It calls `/app-page`
   (the same clock and redraw code as `/home-widget`, without `KEYCODE_HOME`);
   `FixtureReceiver`'s redraw extra also calls `WeatherDataProvider.notifyChanged`
-  so the open activity re-renders its sticky preview. The subflow then waits
-  until `main_preview_image` or `config_preview_image` has a content
-  description containing `Time 9:02 PM` or `Uhrzeit 21:02`, proving the new
-  bitmap is on screen before the exact screenshot is taken.
+  so the open activity re-renders its sticky preview. For scrolled settings
+  pictures the flow passes `ALIGN=<view entry name>` through `runFlow` env;
+  `/app-page?align=NAME` sends the extra, fails on a non-zero broadcast result
+  or error data, waits until the screen is still, sends the align request a
+  second time and fails when the returned `scrollY` moved in between. The five
+  aligned pictures are `fonts_and_packs_settings_font` (`config_font_label`),
+  `fonts_and_packs_settings_packs` (`config_icon_pack_label`),
+  `offline_refresh_failed` (`config_section_weather_heading`), and both
+  `diagnostics_closed` and `diagnostics_open` (`config_diagnostics_heading`).
+  The subflow then waits until `main_preview_image` or `config_preview_image`
+  has a content description containing `Time 9:02 PM` or `Uhrzeit 21:02`,
+  proving the new bitmap is on screen before the exact screenshot is taken.
 - The emulator AVD must have `app.lawnchair.upbox.debug` as HOME launcher.
   `scripts/ui-test.sh` requires it at boot (it repairs a missing role with
   `cmd role add-role-holder --user 0 android.app.role.HOME

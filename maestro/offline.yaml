@@ -103,7 +103,10 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_offline_refresh_failed_NOT_PRESENT"
     timeout: 200
     optional: true
-- runFlow: _app_page.yaml
+- runFlow:
+    file: _app_page.yaml
+    env:
+      ALIGN: "config_section_weather_heading"
 - runScript: settle_screen.js
 - takeScreenshot: offline_refresh_failed
 - setAirplaneMode: disabled

@@ -486,6 +486,24 @@ cat "$MAESTRO_OUT/flow-results.txt"
                             f"scrollUntilVisible target (last was {last_scroll!r})",
                         )
 
+    @staticmethod
+    def _is_run_flow_file(block: list[str], filename: str) -> bool:
+        head = block[0].strip()
+        if head == f"- runFlow: {filename}":
+            return True
+        return head == "- runFlow:" and any(
+            line.strip() == f"file: {filename}" for line in block[1:]
+        )
+
+    @staticmethod
+    def _run_flow_align(block: list[str]) -> str | None:
+        for line in block[1:]:
+            stripped = line.strip()
+            if stripped.startswith("ALIGN:"):
+                value = stripped.split(":", 1)[1].strip()
+                return value.strip('"').strip("'")
+        return None
+
     def test_every_settings_screenshot_is_preceded_by_app_page_redraw(self) -> None:
         regions = json.loads(
             (ROOT / "screenshots/maestro/regions.json").read_text(encoding="utf-8")
@@ -501,7 +519,20 @@ cat "$MAESTRO_OUT/flow-results.txt"
         checked: set[str] = set()
         for flow_file in sorted((ROOT / "maestro").glob("*.yaml")):
             commands = self._flow_commands(flow_file)
+            scrolled_in_settings = False
             for index, block in enumerate(commands):
+                command, target = self._flow_command_target(block)
+                if self._is_run_flow_file(block, "_open_settings.yaml"):
+                    scrolled_in_settings = False
+                    continue
+                if command == "scrollUntilVisible" and target and (
+                    "org.upbox.weatherwidget:id/" in target
+                ):
+                    scrolled_in_settings = True
+                    continue
+                if command == "runScript" and "scroll_config.js" in "\n".join(block):
+                    scrolled_in_settings = True
+                    continue
                 head = block[0].strip()
                 if not head.startswith("- takeScreenshot: "):
                     continue
@@ -516,11 +547,16 @@ cat "$MAESTRO_OUT/flow-results.txt"
                     "- runScript: settle_screen.js",
                     f"line: {block[0]}",
                 )
-                self.assertEqual(
-                    commands[index - 2][0].strip(),
-                    "- runFlow: _app_page.yaml",
+                app_page = commands[index - 2]
+                self.assertTrue(
+                    self._is_run_flow_file(app_page, "_app_page.yaml"),
                     f"missing _app_page.yaml before {name}",
                 )
+                if scrolled_in_settings:
+                    self.assertTrue(
+                        self._run_flow_align(app_page),
+                        f"{name}: settings picture after a scroll needs ALIGN in _app_page.yaml",
+                    )
         self.assertEqual(checked, settings)
 
     def test_no_flow_presses_home_before_home_widget(self) -> None:
@@ -538,15 +574,15 @@ cat "$MAESTRO_OUT/flow-results.txt"
 
     def test_center_element_is_allowed_only_in_listed_places(self) -> None:
         allowed = [
-            ("diagnostics.yaml", "diagnostics_toggle", "opens diagnostics and fixes scroll for diagnostics_closed"),
+            ("diagnostics.yaml", "diagnostics_toggle", "scrolls to toggle to open diagnostics; diagnostics_closed position comes from ALIGN"),
             ("diagnostics.yaml", "diagnostics_privacy_note", "brings diagnostics fields into view before assertions"),
-            ("diagnostics.yaml", "raw_values", "bottom clamp position for diagnostics_open picture"),
-            ("diagnostics.yaml", "diagnostics_toggle", "second toggle position for diagnostics panel check"),
-            ("fonts_and_packs.yaml", "font_jersey15", "font list position controls settings_font and font pictures"),
-            ("fonts_and_packs.yaml", "icon_pack_dark", "icon pack position controls settings_packs and pack pictures"),
+            ("diagnostics.yaml", "raw_values", "brings raw_values into view for open assertions; diagnostics_open position comes from ALIGN"),
+            ("diagnostics.yaml", "diagnostics_toggle", "second toggle position for closing diagnostics panel check"),
+            ("fonts_and_packs.yaml", "font_jersey15", "scrolls font list into view for taps; settings_font position comes from ALIGN"),
+            ("fonts_and_packs.yaml", "icon_pack_dark", "scrolls icon packs into view for taps; settings_packs position comes from ALIGN"),
             ("offline.yaml", "refresh_now_button", "first refresh tap position in recorded offline flow"),
             ("offline.yaml", "diagnostics_toggle", "opens diagnostics panel in recorded offline flow"),
-            ("offline.yaml", "config_section_weather_heading", "aligns weather section for offline_refresh_failed picture"),
+            ("offline.yaml", "config_section_weather_heading", "scrolls back to weather section; offline_refresh_failed position comes from ALIGN"),
             ("offline.yaml", "refresh_now_button", "second refresh tap position after diagnostics in offline flow"),
             ("rows_and_formats.yaml", "widget_forecast_days_spinner", "forecast-days spinner position for rows pictures and taps"),
             ("rows_and_formats.yaml", "widget_slot_5", "slot control position for rows picture"),

@@ -26,7 +26,10 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_diagnostics_closed_NOT_PRESENT"
     timeout: 200
     optional: true
-- runFlow: _app_page.yaml
+- runFlow:
+    file: _app_page.yaml
+    env:
+      ALIGN: "config_diagnostics_heading"
 - runScript: settle_screen.js
 - takeScreenshot: diagnostics_closed
 - tapOn:
@@ -65,7 +68,10 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_diagnostics_open_NOT_PRESENT"
     timeout: 200
     optional: true
-- runFlow: _app_page.yaml
+- runFlow:
+    file: _app_page.yaml
+    env:
+      ALIGN: "config_diagnostics_heading"
 - runScript: settle_screen.js
 - takeScreenshot: diagnostics_open
 - scrollUntilVisible:

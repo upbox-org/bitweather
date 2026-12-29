@@ -57,7 +57,10 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_fonts_and_packs_settings_font_NOT_PRESENT"
     timeout: 200
     optional: true
-- runFlow: _app_page.yaml
+- runFlow:
+    file: _app_page.yaml
+    env:
+      ALIGN: "config_font_label"
 - runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_settings_font
 - runFlow: _home_widget.yaml
@@ -95,7 +98,10 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_fonts_and_packs_settings_packs_NOT_PRESENT"
     timeout: 200
     optional: true
-- runFlow: _app_page.yaml
+- runFlow:
+    file: _app_page.yaml
+    env:
+      ALIGN: "config_icon_pack_label"
 - runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_settings_packs
 - runFlow: _home_widget.yaml

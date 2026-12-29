@@ -5,7 +5,12 @@ package org.upbox.weatherwidget.debug
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
+import android.view.View
+import android.widget.ScrollView
 import org.upbox.weatherwidget.BitweatherWidgetProvider
+import org.upbox.weatherwidget.R
+import kotlin.math.max
 import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
@@ -24,9 +29,12 @@ import java.time.OffsetDateTime
  * Debug-only fixture hook for deterministic Maestro UI tests.
  *
  * Triggered by the broadcast action [ACTION_FIXTURE] with optional boolean
- * extras [EXTRA_STALE], [EXTRA_BREEZY] and [EXTRA_REDRAW]. It writes a fixed
- * snapshot and fixed place into the normal cache/settings and immediately
- * redraws placed widgets. The fixture clock is fixed at Mon 2026-12-21 21:02
+ * extras [EXTRA_STALE], [EXTRA_BREEZY] and [EXTRA_REDRAW], plus [EXTRA_ALIGN]
+ * together with [EXTRA_REDRAW]. It writes a fixed snapshot and fixed place
+ * into the normal cache/settings and immediately redraws placed widgets.
+ * [EXTRA_ALIGN] scrolls the settings screen in front so the named view top is
+ * at the top of the visible scroll area (or the page end) and answers via the
+ * ordered broadcast result: `scrollY=<n>` or an error string. The fixture clock is fixed at Mon 2026-12-21 21:02
  * Europe/Berlin and the forecast/precipitation dates match that day, so the
  * UI tests do not depend on the calendar date. It always selects
  * OPEN_METEO_ONLY and leaves the files directory writable; the UI test script
@@ -47,6 +55,12 @@ class FixtureReceiver : BroadcastReceiver() {
         if (intent.getBooleanExtra(EXTRA_REDRAW, false)) {
             WeatherDataProvider.notifyChanged(app)
             BitweatherWidgetProvider.updateAllWidgets(app)
+            val align = intent.getStringExtra(EXTRA_ALIGN)
+            if (align != null) {
+                val (code, answer) = alignSettings(align)
+                setResultCode(code)
+                setResultData(answer)
+            }
             return
         }
         val breezy = intent.getBooleanExtra(EXTRA_BREEZY, false)
@@ -110,11 +124,46 @@ class FixtureReceiver : BroadcastReceiver() {
         BitweatherWidgetProvider.updateAllWidgets(app)
     }
 
+    private fun alignSettings(name: String): Pair<Int, String> {
+        val activity = DebugActivityHolder.resumedConfigActivity()
+            ?: return 1 to "no settings screen in front"
+        if (name.isBlank()) return 1 to "unknown view: $name"
+        val viewId = activity.resources.getIdentifier(name, "id", activity.packageName)
+        if (viewId == 0) return 1 to "unknown view: $name"
+        val target = activity.findViewById<View>(viewId)
+            ?: return 1 to "unknown view: $name"
+        val scroll = activity.findViewById<ScrollView>(R.id.config_scroll)
+            ?: return 1 to "no settings screen in front"
+        var parent = target.parent
+        var inside = false
+        while (parent != null) {
+            if (parent === scroll) {
+                inside = true
+                break
+            }
+            parent = parent.parent
+        }
+        if (!inside) return 1 to "view $name not inside config_scroll"
+        val content = scroll.getChildAt(0)
+            ?: return 1 to "config_scroll has no content"
+        val rect = Rect(0, 0, target.width, target.height)
+        scroll.offsetDescendantRectToMyCoords(target, rect)
+        val maxScroll = max(
+            0,
+            content.height - (scroll.height - scroll.paddingTop - scroll.paddingBottom),
+        )
+        val targetY = rect.top.coerceIn(0, maxScroll)
+        scroll.fling(0)
+        scroll.scrollTo(0, targetY)
+        return 0 to "scrollY=${scroll.scrollY}"
+    }
+
     companion object {
         const val ACTION_FIXTURE = "org.upbox.weatherwidget.debug.FIXTURE"
         const val EXTRA_STALE = "stale"
         const val EXTRA_BREEZY = "breezy"
         const val EXTRA_REDRAW = "redraw"
+        const val EXTRA_ALIGN = "align"
         const val FIXED_DATE = "2026-12-21"
         val FIXED_NOW_MILLIS: Long =
             OffsetDateTime.parse("2026-12-21T21:02:00+01:00").toInstant().toEpochMilli()

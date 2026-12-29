@@ -6,7 +6,10 @@ from __future__ import annotations
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -100,7 +103,7 @@ class HelperTests(unittest.TestCase):
             name: getattr(helper, name)
             for name in (
                 "_shell", "_run", "fix_clock", "_screencap_png",
-                "_status_bar_height", "_log_event",
+                "_status_bar_height", "_log_event", "wait_until_still",
             )
         }
 
@@ -137,6 +140,56 @@ class HelperTests(unittest.TestCase):
         self.assertIn("true", calls[1])
         self.assertEqual(len(calls), 2)
         self.assertNotIn("KEYCODE_HOME", repr(calls))
+
+    def test_app_page_align_asks_twice_and_uses_answer(self) -> None:
+        calls: list[tuple[str, ...]] = []
+        replies = iter([
+            b'Broadcast completed: result=0, data="scrollY=420"\n',
+            b'Broadcast completed: result=0, data="scrollY=420"\n',
+        ])
+        helper.fix_clock = lambda: None  # type: ignore[assignment]
+        helper._shell = lambda *args, timeout=30: (  # type: ignore[assignment]
+            calls.append(tuple(str(a) for a in args))
+            or _completed(next(replies))
+        )
+        helper.wait_until_still = lambda timeout=45.0: calls.append(("settled",)) or 2  # type: ignore[assignment]
+        helper.app_page("font_press_start_2p")
+        broadcasts = [call for call in calls if call and call[0] == "am"]
+        self.assertEqual(len(broadcasts), 2)
+        self.assertEqual(calls[1], ("settled",))
+        for call in broadcasts:
+            self.assertIn("align", call)
+            self.assertIn("font_press_start_2p", call)
+
+        replies = iter([
+            b'Broadcast completed: result=0, data="scrollY=420"\n',
+            b'Broadcast completed: result=0, data="scrollY=421"\n',
+        ])
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.app_page("font_press_start_2p")
+        self.assertIn("scroll position moved after settle", str(ctx.exception))
+
+    def test_app_page_align_error_answer_fails_endpoint(self) -> None:
+        helper.fix_clock = lambda: None  # type: ignore[assignment]
+        helper._shell = lambda *args, timeout=30: _completed(  # type: ignore[assignment]
+            b'Broadcast completed: result=1, data="no settings screen in front"\n'
+        )
+        server = helper.ThreadingHTTPServer(("127.0.0.1", 0), helper.Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(
+                    f"http://127.0.0.1:{server.server_port}/app-page?align=font_press_start_2p",
+                    timeout=5,
+                )
+            self.assertEqual(ctx.exception.code, 500)
+            body = ctx.exception.read().decode("utf-8", "replace")
+            self.assertIn("no settings screen in front", body)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
     def test_fix_clock_uses_one_shell_and_checks_exit_code(self) -> None:
         calls: list[tuple[str, ...]] = []

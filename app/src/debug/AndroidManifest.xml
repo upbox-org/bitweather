@@ -21,6 +21,13 @@
                 <action android:name="org.upbox.weatherwidget.debug.FIXTURE" />
             </intent-filter>
         </receiver>
+
+        <!-- Debug-only lifecycle holder for exact settings scroll alignment. -->
+        <provider
+            android:name=".debug.DebugActivityHolderProvider"
+            android:authorities="org.upbox.weatherwidget.debug.activity-holder"
+            android:enabled="true"
+            android:exported="false" />
     </application>
 
 </manifest>
