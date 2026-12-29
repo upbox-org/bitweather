@@ -255,6 +255,7 @@ class DesignProofScreenshotTest {
         failed: Boolean = false,
         stale: Boolean = false,
         pinSupported: Boolean = true,
+        prefixOverride: String? = null,
     ) {
         if (outputDir() == null) return
         prepareApp(languageTag, withWeather, stale)
@@ -269,7 +270,7 @@ class DesignProofScreenshotTest {
             .create().start()
         controller.get().previewController.nowMillisProvider = { FIXED_NOW_MILLIS }
         controller.resume().visible()
-        renderActivity(controller, "${prefix()}_$name", viewportHeightDp = 891)
+        renderActivity(controller, "${prefixOverride ?: prefix()}_$name", viewportHeightDp = 891)
         controller.pause().stop().destroy()
     }
 
@@ -279,6 +280,7 @@ class DesignProofScreenshotTest {
         viewportHeightDp: Int = 9000,
         openCollapsed: Boolean = false,
         scrollY: Int = 0,
+        prefixOverride: String? = null,
     ) {
         if (outputDir() == null) return
         prepareApp(languageTag, withWeather = true)
@@ -296,7 +298,12 @@ class DesignProofScreenshotTest {
             }
             Shadows.shadowOf(Looper.getMainLooper()).idle()
         }
-        renderActivity(controller, "${prefix()}_$name", viewportHeightDp = viewportHeightDp, scrollY = scrollY)
+        renderActivity(
+            controller,
+            "${prefixOverride ?: prefix()}_$name",
+            viewportHeightDp = viewportHeightDp,
+            scrollY = scrollY,
+        )
         controller.pause().stop().destroy()
     }
 
@@ -399,6 +406,53 @@ class DesignProofScreenshotTest {
         "en",
         viewportHeightDp = 411,
         scrollY = 300,
+    )
+
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-420dpi")
+    fun main420En() = captureMain("main_en", "en", withWeather = true, prefixOverride = "after420")
+
+    @Test
+    @Config(qualifiers = "de-rDE-w411dp-h891dp-420dpi")
+    fun main420De() = captureMain("main_de", "de", withWeather = true, prefixOverride = "after420")
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-420dpi")
+    fun settings420En() = captureSettings(
+        "settings_en",
+        "en",
+        viewportHeightDp = 4200,
+        prefixOverride = "after420",
+    )
+
+    @Test
+    @Config(qualifiers = "de-rDE-w411dp-h891dp-420dpi")
+    fun settings420De() = captureSettings(
+        "settings_de",
+        "de",
+        viewportHeightDp = 4200,
+        prefixOverride = "after420",
+    )
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-420dpi")
+    fun settingsOpen420En() = captureSettings(
+        "settings_open_en",
+        "en",
+        viewportHeightDp = 6200,
+        openCollapsed = true,
+        prefixOverride = "after420",
+    )
+
+    @Test
+    @Config(qualifiers = "de-rDE-w411dp-h891dp-420dpi")
+    fun settingsOpen420De() = captureSettings(
+        "settings_open_de",
+        "de",
+        viewportHeightDp = 6200,
+        openCollapsed = true,
+        prefixOverride = "after420",
     )
 
     @Test
