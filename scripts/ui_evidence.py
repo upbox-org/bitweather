@@ -10,6 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import crash_check
+
 APP_PACKAGE = "org.upbox.weatherwidget"
 FOCUS_RE = re.compile(
     r"mCurrentFocus|mFocusedApp|mTopFocusedDisplayId|mFocusedWindow|mInputMethodTarget"
@@ -110,19 +112,29 @@ def collect(
     _write_cmd(target / "dumpsys_window.txt", adb, serial, ["dumpsys", "window"])
     _write_cmd(target / "dumpsys_activity_activities.txt", adb, serial, ["dumpsys", "activity", "activities"])
     exit_lines = ["# dumpsys activity exit-info"]
-    for label, package in (("launcher", launcher), ("app", APP_PACKAGE)):
+    crash_lines: list[str] = []
+    packages = [("launcher", launcher)]
+    for package in crash_check.APP_PACKAGES:
+        packages.append(("app" if package == APP_PACKAGE else package, package))
+    for label, package in packages:
         if not package:
             exit_lines.append(f"## {label}: unknown package")
             continue
-        rc, stdout, stderr = _run(
-            adb, serial, ["shell", "dumpsys", "activity", "exit-info", package]
-        )
+        rc, stdout, stderr = _run(adb, serial, crash_check.exit_info_command(package))
+        text = stdout.decode("utf-8", "replace")
         exit_lines.append(f"## {label}: {package} (rc={rc})")
-        exit_lines.append(stdout.decode("utf-8", "replace"))
+        exit_lines.append(text)
         if stderr:
             exit_lines.append(f"# stderr: {stderr.strip()}")
+        crash_lines.extend(
+            f"{package}: {line}" for line in crash_check.parse_exit_info(text, 0.0)
+        )
     (target / "dumpsys_activity_exit_info.txt").write_text(
         "\n".join(exit_lines) + "\n", encoding="utf-8"
+    )
+    (target / "exit_info_crashes.txt").write_text(
+        ("\n".join(crash_lines) if crash_lines else "none") + "\n",
+        encoding="utf-8",
     )
     _write_cmd(target / "dumpsys_activity_oom.txt", adb, serial, ["dumpsys", "activity", "oom"])
     _write_cmd(target / "proc_meminfo.txt", adb, serial, ["cat", "/proc/meminfo"])
