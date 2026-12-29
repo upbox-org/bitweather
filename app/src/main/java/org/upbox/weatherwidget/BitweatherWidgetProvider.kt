@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.widget.RemoteViews
@@ -18,6 +19,7 @@ import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.Staleness
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Standalone bitweather home-screen widget.
@@ -126,15 +128,29 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
             is24Hour = DateFormat.is24HourFormat(app),
             stale = snapshot != null && Staleness.isStale(snapshot, now),
         )
-        val render = WidgetBitmapRenderer.render(
+        fun render(size: WidgetPixelSize) = WidgetBitmapRenderer.render(
             context = app,
             state = state,
-            widthPx = pixelSize.widthPx,
-            heightPx = pixelSize.heightPx,
+            widthPx = size.widthPx,
+            heightPx = size.heightPx,
             density = density,
         )
-        val views = buildRemoteViews(app, state, render, now)
-        manager.updateAppWidget(appWidgetId, views)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && WidgetSizing.isUnknown(sizeOptions)) {
+            val display = WidgetUnknownSize.displaySize(app)
+            WidgetUnknownSize.send(
+                sizes = WidgetUnknownSize.candidates(
+                    display.widthPx / density,
+                    display.heightPx / density,
+                ),
+                render = {
+                    render(WidgetPixelSize((it.width * density).roundToInt(), (it.height * density).roundToInt()))
+                },
+                build = { buildRemoteViews(app, state, it, now) },
+                update = { manager.updateAppWidget(appWidgetId, it) },
+            )
+        } else {
+            manager.updateAppWidget(appWidgetId, buildRemoteViews(app, state, render(pixelSize), now))
+        }
     }
 
     internal fun buildRemoteViews(

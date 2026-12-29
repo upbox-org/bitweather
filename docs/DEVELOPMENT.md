@@ -56,6 +56,14 @@ directly and does not depend on the provider.
   (Feels like, Humidity, Wind, Precipitation, Pressure, UV index, None).
   Defaults: all rows on, 5 forecast days, weekday date, system time, hPa, km/h,
   Standard, slots Feels like, Humidity, Wind, Precipitation, Pressure.
+- **Detail row:** every value gets the width it needs, and digits are never lower
+  than 5.1 dp (0.81 mm). If space is short, the fifth value goes first, then the
+  percentage in front of a time, then the text gets smaller down to the minimum,
+  then whole values go from the right. Precipitation reads `until 22:00` while it
+  lasts and `60% from 23:00` when it is expected, and it stays visible then.
+- **Unknown widget size:** some launchers do not report the size of a widget
+  pinned from the app until they restart. On Android 12 and later bitweather
+  then sends several sizes and the launcher picks the one that fits.
 - **Colours and outline:** text colour presets (white, black, amber, green,
   cyan, pink) plus validated `#RRGGBB`; icon colour original or same as text;
   text outline Off, Shadow or Outline. The default is Outline. Shadow and
