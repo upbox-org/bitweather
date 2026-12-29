@@ -728,6 +728,7 @@ class FakeBreezyProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor? {
+        queryError?.let { throw it }
         return when (uri.path?.removePrefix("/")) {
             "version" -> MatrixCursor(arrayOf("major", "minor")).apply {
                 addRow(arrayOf(versionMajor, 2))
@@ -788,6 +789,7 @@ class FakeBreezyProvider : ContentProvider() {
         var weatherGate: CountDownLatch? = null
         var weatherCursorNull = false
         var weatherRowNull = false
+        var queryError: RuntimeException? = null
         var queriedLocations = 0
         val queriedWeatherSelections = mutableListOf<String?>()
 
@@ -800,6 +802,7 @@ class FakeBreezyProvider : ContentProvider() {
             weatherGate = null
             weatherCursorNull = false
             weatherRowNull = false
+            queryError = null
             queriedLocations = 0
             queriedWeatherSelections.clear()
         }
