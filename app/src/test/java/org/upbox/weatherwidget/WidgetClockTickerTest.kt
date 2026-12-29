@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
@@ -26,6 +27,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
@@ -62,14 +64,15 @@ class WidgetClockTickerTest {
     fun tearDown() {
         WidgetClockTicker.cancel(context)
         WidgetClockTicker.wallClock = System::currentTimeMillis
+        WidgetClockTicker.permissionCanBeTakenAway = { false }
     }
 
     private fun screen(on: Boolean) =
         shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(on)
 
-    private fun tick() = BitweatherWidgetProvider().onReceive(
+    private fun tick(action: String = WidgetClockTicker.ACTION_MINUTE_TICK) = BitweatherWidgetProvider().onReceive(
         context,
-        Intent(WidgetClockTicker.ACTION_MINUTE_TICK)
+        Intent(action)
             .setClass(context, BitweatherWidgetProvider::class.java),
     )
 
@@ -208,6 +211,172 @@ class WidgetClockTickerTest {
         assertFalse(shadowOf(alarmManager).scheduledAlarms.isEmpty())
         WidgetClockTicker.cancel(context)
         assertTrue(shadowOf(alarmManager).scheduledAlarms.isEmpty())
+    }
+
+    // With the permission for exact alarms (Android 12 and later).
+
+    private fun allowExact(allowed: Boolean) = ShadowAlarmManager.setCanScheduleExactAlarms(allowed)
+
+    private fun alarms(action: String) = shadowOf(alarmManager).scheduledAlarms
+        .filter { shadowOf(it.operation).savedIntent.action == action }
+
+    private fun exactAlarms() = alarms(WidgetClockTicker.ACTION_FULL_MINUTE)
+
+    private fun inexactAlarms() = alarms(WidgetClockTicker.ACTION_MINUTE_TICK)
+
+    private fun delayOf(alarm: ShadowAlarmManager.ScheduledAlarm) =
+        alarm.triggerAtMs - SystemClock.elapsedRealtime()
+
+    @Test
+    fun `with the permission one exact alarm at the full minute is the only one`() {
+        tick() // Leaves an inexact alarm, like the version before an update.
+        allowExact(true)
+        advanceToSecond(2.0)
+        tick()
+        assertEquals(58_000L, alarmDelay())
+        assertEquals(AlarmManager.ELAPSED_REALTIME, alarm().type)
+        assertEquals("exact", 0L, alarm().windowLengthMs)
+        assertTrue("also in battery saver", alarm().isAllowWhileIdle)
+        assertNull(alarm().alarmClockInfo)
+
+        val before = drawnView()
+        advanceToSecond(0.1)
+        tick(WidgetClockTicker.ACTION_FULL_MINUTE)
+        assertTrue("drawn at the full minute", before !== drawnView())
+        assertEquals(59_900L, alarmDelay())
+    }
+
+    @Test
+    fun `an exact alarm delivered a millisecond early does not break the chain`() {
+        allowExact(true)
+        advanceToSecond(2.0)
+        tick()
+        val before = drawnView()
+        val delivered = alarm()
+        advanceToSecond(-0.001)
+        alarmManager.cancel(delivered.operation!!) // Delivered, so no longer waiting.
+        tick(WidgetClockTicker.ACTION_FULL_MINUTE)
+        assertEquals("set again at once", 1, exactAlarms().size)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        assertTrue(before !== drawnView())
+        assertEquals(60_000L, alarmDelay())
+    }
+
+    @Test
+    fun `permission taken away and given back while running`() {
+        WidgetClockTicker.permissionCanBeTakenAway = { true }
+        allowExact(true)
+        advanceToSecond(2.0)
+        tick()
+        assertEquals(1, exactAlarms().size)
+        // Android 12 deletes the exact alarm; this one has to bring the clock back.
+        assertEquals(WidgetClockTicker.RESCUE_ALARM_MILLIS, delayOf(inexactAlarms().single()))
+        assertFalse("does not count", inexactAlarms().single().isAllowWhileIdle)
+
+        alarmManager.cancel(exactAlarms().single().operation!!)
+        allowExact(false)
+        advanceToSecond(32.0)
+        tick()
+        assertTrue(exactAlarms().isEmpty())
+        advanceToSecond(2.0)
+        val before = drawnView()
+        tick()
+        assertTrue("goes on without the permission", before !== drawnView())
+        assertEquals(55_000L * 4 / 7, alarmDelay())
+
+        allowExact(true)
+        tick(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)
+        assertEquals(58_000L, delayOf(exactAlarms().single()))
+    }
+
+    @Test
+    fun `with the permission nothing is drawn while the screen is off`() {
+        allowExact(true)
+        advanceToSecond(5.0)
+        tick()
+        val before = drawnView()
+        screen(on = false)
+        repeat(5) {
+            advanceToSecond(0.1)
+            tick(WidgetClockTicker.ACTION_FULL_MINUTE)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+            assertEquals(before, drawnView())
+            // The exact alarm is up to a minute away. The second one is due when
+            // the screen comes on, also in battery saver, and is counted apart.
+            val due = inexactAlarms().single()
+            assertTrue(delayOf(due) <= WidgetClockTicker.SHORTEST_ALARM_MILLIS)
+            assertTrue(due.isAllowWhileIdle)
+            assertTrue("not an exact one", due.windowLengthMs != 0L)
+            assertTrue(shadowOf(alarmManager).scheduledAlarms.all { it.type == AlarmManager.ELAPSED_REALTIME })
+        }
+        screen(on = true)
+        tick()
+        assertTrue("drawn at once after switching on", before !== drawnView())
+        assertEquals("only the exact alarm is left", 1, shadowOf(alarmManager).scheduledAlarms.size)
+    }
+
+    @Test
+    fun `a busy hour needs at most 60 of the 72 exact alarms`() {
+        allowExact(true)
+        advanceToSecond(2.0)
+        tick()
+        // Every few seconds something redraws the widget or asks for the next
+        // tick. Worst case: an alarm is always delivered the moment it is due.
+        var delivered = 0
+        val end = SystemClock.elapsedRealtime() + 60 * WidgetClockTicker.MINUTE_MILLIS
+        var step = 0
+        while (SystemClock.elapsedRealtime() < end) {
+            val next = shadowOf(alarmManager).scheduledAlarms.minOf { it.triggerAtMs }
+            val wait = (next - SystemClock.elapsedRealtime()).coerceIn(0L, 7_300L)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(wait))
+            val due = shadowOf(alarmManager).scheduledAlarms
+                .filter { it.triggerAtMs <= SystemClock.elapsedRealtime() }
+            for (alarm in due) {
+                alarmManager.cancel(alarm.operation!!)
+                if (alarm.windowLengthMs == 0L && alarm.isAllowWhileIdle) delivered++
+                tick(shadowOf(alarm.operation).savedIntent.action!!)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            when (step++ % 12) {
+                1 -> BitweatherWidgetProvider.updateAllWidgets(context)
+                2 -> tick()
+                3 -> tick(Intent.ACTION_TIMEZONE_CHANGED)
+                4 -> tick(Intent.ACTION_TIME_CHANGED)
+                5 -> screen(on = false)
+                10 -> screen(on = true)
+                11 -> WidgetClockTicker.onTick(context) // ACTION_SCREEN_ON, ACTION_TIME_TICK
+            }
+        }
+        assertTrue("$delivered exact alarms in an hour", delivered in 50..60)
+    }
+
+    @Test
+    fun `the clock goes on by itself after the limit was used up`() {
+        allowExact(true)
+        advanceToSecond(2.0)
+        tick()
+        // Only the exact alarm runs here, so nothing else can restart the chain.
+        val delivered = ArrayList<Long>()
+        val hour = 60 * WidgetClockTicker.MINUTE_MILLIS
+        repeat(150) {
+            val waiting = exactAlarms().single()
+            var at = waiting.triggerAtMs
+            if (delivered.size >= 20) at = maxOf(at, delivered[delivered.size - 20] + hour)
+            ShadowSystemClock.advanceBy(Duration.ofMillis(at - SystemClock.elapsedRealtime()))
+            alarmManager.cancel(waiting.operation!!)
+            delivered += at
+            tick(WidgetClockTicker.ACTION_FULL_MINUTE)
+        }
+        val pauses = delivered.zipWithNext { a, b -> b - a }
+        assertTrue("the limit was reached", pauses.max() > 10 * WidgetClockTicker.MINUTE_MILLIS)
+        assertEquals("back to every minute", 60_000L, pauses.last())
+    }
+
+    @Test
+    fun `the permission of Android 13 and later is declared`() {
+        val info = context.packageManager
+            .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        assertTrue("android.permission.USE_EXACT_ALARM" in info.requestedPermissions!!)
     }
 
     private companion object {

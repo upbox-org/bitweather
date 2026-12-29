@@ -37,17 +37,18 @@ fail() {
 
 usage() {
     cat <<'EOF'
-usage: scripts/ui-test.sh [flow]
+usage: scripts/ui-test.sh [flow ...]
 
 Runs the Maestro UI flows in maestro/ against the bitweather-ui emulator.
-It boots the AVD, installs a fresh debug APK per flow with a debug-only
+It boots the AVD once, installs a fresh debug APK per flow with a debug-only
 deterministic weather fixture, runs the flows, writes JUnit XML and screenshots
 to out/maestro/ and prints PASS or FAIL per flow. It keeps going after a flow
 failure and stops the emulator on exit.
 
 Flows: settings_en_de, fonts_and_packs, style_settings, rows_and_formats,
        widget_pin, widget_taps, widget_tap_cold, offline
-       (a flow name may be passed with or without .yaml; no argument runs all)
+       (any number of flow names may be passed, with or without .yaml;
+       no argument runs all flows in the listed order)
 
 Output:
   out/maestro/junit-<flow>.xml          Maestro JUnit XML per flow
@@ -69,7 +70,7 @@ intentionally not part of scripts/check.sh because it takes several minutes.
 EOF
 }
 
-flow_arg=
+FLOW_ARGS=()
 while (( $# > 0 )); do
     case $1 in
         -h | --help)
@@ -80,22 +81,26 @@ while (( $# > 0 )); do
             fail "unknown option: $1"
             ;;
         *)
-            [[ -z $flow_arg ]] || fail "only one flow can be selected"
             flow_arg=${1%.yaml}
             flow_arg=${flow_arg##*/}
+            FLOW_ARGS+=("$flow_arg")
             shift
             ;;
     esac
 done
 
 [[ -x $MAESTRO_BIN ]] || fail "Maestro CLI not found at $MAESTRO_BIN (install it into ~/.maestro)"
-if [[ -n $flow_arg ]]; then
-    found=0
-    for candidate in "${FLOWS[@]}"; do
-        [[ $candidate == "$flow_arg" ]] && found=1
+if (( ${#FLOW_ARGS[@]} > 0 )); then
+    selected=()
+    for flow_arg in "${FLOW_ARGS[@]}"; do
+        found=0
+        for candidate in "${FLOWS[@]}"; do
+            [[ $candidate == "$flow_arg" ]] && found=1
+        done
+        (( found )) || fail "unknown flow '$flow_arg' (available: ${FLOWS[*]})"
+        selected+=("$flow_arg")
     done
-    (( found )) || fail "unknown flow '$flow_arg' (available: ${FLOWS[*]})"
-    FLOWS=("$flow_arg")
+    FLOWS=("${selected[@]}")
 fi
 for flow in "${FLOWS[@]}"; do
     [[ -f "$ROOT_DIR/maestro/$flow.yaml" ]] || fail "missing flow file: maestro/$flow.yaml"
@@ -456,6 +461,15 @@ post_check() {
                 return 1
             fi
         done
+        local color_detail= color_failed=0
+        if ! python3 "$ROOT_DIR/scripts/check_widget_colors.py" \
+            --source "$MAESTRO_OUT/screens" \
+            --bounds "$MAESTRO_OUT/bounds" \
+            "${expected[@]}" >"$MAESTRO_OUT/logs/${flow}_colors.log" 2>&1; then
+            color_failed=1
+            color_detail=$(grep -m1 '^FAIL' "$MAESTRO_OUT/logs/${flow}_colors.log" || true)
+            [[ -n $color_detail ]] || color_detail="blended widget colours; see ${MAESTRO_OUT#"$ROOT_DIR"/}/logs/${flow}_colors.log"
+        fi
         if ! python3 "$ROOT_DIR/scripts/screenshots_diff.py" verify \
             --goldens "$GOLDENS" \
             --source "$MAESTRO_OUT/screens" \
@@ -464,6 +478,10 @@ post_check() {
             "${expected[@]}" >"$MAESTRO_OUT/logs/${flow}_goldens.log" 2>&1; then
             POST_DETAIL=$(grep -m1 '^FAIL' "$MAESTRO_OUT/logs/${flow}_goldens.log" || true)
             [[ -n $POST_DETAIL ]] || POST_DETAIL="Maestro golden mismatch; see ${MAESTRO_OUT#"$ROOT_DIR"/}/logs/${flow}_goldens.log"
+            return 1
+        fi
+        if (( color_failed )); then
+            POST_DETAIL=$color_detail
             return 1
         fi
     fi

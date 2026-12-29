@@ -17,6 +17,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_fonts_and_packs_font_press_start_2p_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_font_press_start_2p
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -30,6 +31,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_fonts_and_packs_font_micro5_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_font_micro5
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -42,12 +44,14 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_fonts_and_packs_settings_font_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_settings_font
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
     visible: "BOUNDS_fonts_and_packs_font_jersey15_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_font_jersey15
 - runFlow: _resume_settings.yaml
 - runScript:
@@ -66,12 +70,14 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_fonts_and_packs_settings_packs_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_settings_packs
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
     visible: "BOUNDS_fonts_and_packs_pack_default_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_pack_default
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -83,6 +89,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_fonts_and_packs_pack_mono_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_pack_mono
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -94,4 +101,5 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_fonts_and_packs_pack_dark_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_pack_dark

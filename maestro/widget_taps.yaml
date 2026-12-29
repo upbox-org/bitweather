@@ -14,6 +14,7 @@ appId: org.upbox.weatherwidget
     env:
       NAME: "widget_taps_clock"
       EXPECT: "com.android.deskclock/.DeskClock"
+- runScript: settle_screen.js
 - takeScreenshot: widget_taps_clock
 - pressKey: HOME
 - runFlow: _ensure_widget_page.yaml
@@ -25,6 +26,7 @@ appId: org.upbox.weatherwidget
     env:
       NAME: "widget_taps_date"
       EXPECT: "com.android.calendar/.AllInOneActivity"
+- runScript: settle_screen.js
 - takeScreenshot: widget_taps_date
 - pressKey: HOME
 - runFlow: _ensure_widget_page.yaml
@@ -40,6 +42,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_widget_taps_place_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: widget_taps_place
 - pressKey: HOME
 - runFlow: _ensure_widget_page.yaml
@@ -60,6 +63,7 @@ appId: org.upbox.weatherwidget
     visible: "BREEZY_widget_taps_forecast_today_DAY_21_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: widget_taps_forecast
 - pressKey: HOME
 - runFlow: _ensure_widget_page.yaml
@@ -80,6 +84,7 @@ appId: org.upbox.weatherwidget
     visible: "BREEZY_widget_taps_forecast_column2_DAY_23_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: widget_taps_forecast_column2
 - pressKey: HOME
 - runFlow: _ensure_widget_page.yaml
@@ -104,6 +109,7 @@ appId: org.upbox.weatherwidget
     visible: "BREEZY_widget_taps_forecast_revoked_DAY_21_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: widget_taps_forecast_revoked
 - runScript: no_crash.js
 - pressKey: HOME
