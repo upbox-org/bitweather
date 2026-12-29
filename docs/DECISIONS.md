@@ -1034,8 +1034,9 @@ the AOSP sources of Android 8, 11 and 12 to 16:
   of the system does not take others along.
 - An alarm delivered while the screen was still off only set the next one.
 
-**Clock now.** `WidgetClockTicker` aims a plain non-wakeup `AlarmManager.set`
-so early that even its latest delivery is 3 s before the minute. Alarms less
+**Clock without a permission.** This way is used on Android 8 to 11 and when
+the permission below was taken away. `WidgetClockTicker` aims a plain non-wakeup
+`AlarmManager.set` so early that even its latest delivery is 3 s before the minute. Alarms less
 than 10 s away have no window, so an early delivery is followed by a second,
 exact one. The receiver keeps its broadcast open (`goAsync`) for the last
 seconds, at most 8, and redraws at the minute. While the screen is off nothing
@@ -1043,16 +1044,63 @@ is drawn; the alarm stays due, and Android delivers it when the screen comes
 on. The same measurement then gave 0.48, 0.36, 0.41, 0.16 and 0.40 s, and
 0.65 s after switching the screen on.
 
-**Rejected.** `USE_EXACT_ALARM` and `SCHEDULE_EXACT_ALARM` are visible to users
-and not needed for this. A foreground service would show a notification.
-`TextClock` cannot use the bundled pixel font.
+**Battery saver, and why the app has an alarm permission after all.** The first
+decision was against `USE_EXACT_ALARM` and `SCHEDULE_EXACT_ALARM`: they are
+visible in the permission list, and with battery saver off the way above is just
+as exact. Then three versions were measured side by side on Android 16 with
+battery saver on and no exemption: 0.8.2, the way above, and one exact alarm per
+minute (`setExactAndAllowWhileIdle`). Seconds after each full minute until the
+redraw:
 
-**Cost.** With the screen on one to three alarms per minute instead of one, and one
-redraw as before. The process is kept running for at most 8 s per minute, almost
-all of it idle: 16.5 s of open broadcasts and 7 alarms in ten measured minutes. With the screen off no redraw and no wakeup (0 wakeups measured).
+| Situation | 0.8.2 | Without permission | Exact alarm |
+|---|---|---|---|
+| Battery saver, home screen, 4 min | never | never | 0.27, 0.23, 0.85, 0.67 |
+| Battery saver, other app, 3 min | never | never | 0.74, 0.46, 0.41 |
+| Battery saver, app exempt, 5 min | 5.75 to 6.06 | 0.21 to 1.26 | 0.21 to 1.26 |
+| App frozen, 5 min | 14.63 to 42.34 | 0.29 to 0.71 | 0.29 to 0.71 |
+| Process killed, 2 min | 21.67, 30.21 | 0.17, 0.30 | 2.19, 0.63 |
 
-**Known limit.** Battery saver holds back alarms of apps without an exemption,
-so the clock can be late while it is on.
+Without the permission the clock is not late in battery saver, it stands still.
+Many phones switch battery saver on by themselves every evening, and then a
+clock that stands still looks like a broken app. An exemption would need a
+question to the user. So the permission is the smaller price:
+
+- Android 13 and later: `USE_EXACT_ALARM`, granted at installation, cannot be
+  taken away. Google Play allows it only for alarm clocks and calendars; the app
+  is not offered there, so lint's `ExactAlarm` is ignored at that one line.
+- Android 12 and 12L: `SCHEDULE_EXACT_ALARM` (`maxSdkVersion` 32), granted at
+  installation. The user can take it away under "Alarms & reminders", therefore
+  `canScheduleExactAlarms()` is asked before every alarm. Android then deletes
+  the exact alarm and ends the process; an inexact alarm 90 s ahead, moved on
+  every minute, brings the clock back without the permission.
+- Android 8 to 11 need no permission, but allow only one such alarm in about
+  nine minutes in battery saver. Nothing is gained there, so they stay with the
+  way above, and the README tells users about the exemption.
+
+**Limit of 72 per hour.** In battery saver Android 12 to 16 delivers at most 72
+exact alarms per hour. The clock needs 60: there is one alarm per full minute,
+and settings, time zone, refresh or screen changes do not set another one for the
+same minute. If the limit were reached, Android keeps the waiting alarm and
+delivers it later, and that delivery sets the next one. While the screen is off a
+second, inexact alarm (`setAndAllowWhileIdle`) stays due, so that switching on
+shows the right time at once. Android counts those separately from the 72.
+
+**Rejected.** A foreground service would show a notification. `TextClock` cannot
+use the bundled pixel font. A hint in the app that asks for an exemption is not
+needed any more.
+
+**Cost.** Measured for five minutes with the screen on and the app frozen between
+the minutes; the hourly values are calculated from it. CPU time is that of the
+app process.
+
+| | 0.8.2 | Without permission | Exact alarm |
+|---|---|---|---|
+| Alarms, measured and per hour | 5, about 60 | 8, about 95 | 5, about 60 |
+| CPU time, measured and per hour | 503 ms, about 6 s | 221 ms, about 3 s | 289 ms, about 3 s |
+| Wakeups | 0 | 0 | 0 |
+
+The way without the permission also keeps the process running, idle, for up to
+8 s per minute. With the screen off there is no redraw and no wakeup.
 
 **Day tap.** `BreezyForecastTapActivity` waited up to 1000 ms on the main thread
 and then opened today. On the emulator under load, starting Breezy took 2.3 to
@@ -1103,7 +1151,11 @@ permission), Breezy standard/debug `READ_PROVIDER` (optional read-only Breezy
 integration), WAKE_LOCK and ACCESS_NETWORK_STATE (merged by WorkManager for
 worker execution and the Open-Meteo-only network constraint), AndroidX Core
 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (signature-protected dynamic
-receivers), and the exported provider's `READ_WEATHER` permission.
+receivers), and the exported provider's `READ_WEATHER` permission. Added after
+the rehearsal: `USE_EXACT_ALARM` (Android 13 and later) and
+`SCHEDULE_EXACT_ALARM` (Android 12 and 12L only), so that the widget clock
+changes at every full minute, also in battery saver; the app sets no alarm that
+rings or wakes the phone.
 
 **Workflow.** `release.yml` and `build.yml` pin actions to commit SHAs with
 version comments (checkout v7.0.1, setup-java v6.3.0, setup-android v4.0.4,

@@ -85,13 +85,21 @@ directly and does not depend on the provider.
   Unresolvable system targets fall back to the settings screen.
 - **Clock freshness and battery:** immediate updates on `TIME_SET`,
   `TIMEZONE_CHANGED`, `DATE_CHANGED`, `LOCALE_CHANGED`, `SCREEN_ON`, resize and
-  every settings/pack/font/refresh change. While the screen is on, a one-shot
-  non-wakeup alarm restarts or unfreezes the app a few seconds before each full
-  minute, and the widget is redrawn at the minute (`WidgetClockTicker`). This
-  needs no permission and no foreground service. While the screen is off nothing
-  is drawn and the device is never woken; the alarm stays due, so Android
-  delivers it as soon as the screen is on. Battery saver holds these alarms back
-  unless the app is exempt from battery optimisation. Reasons and measurements
+  every settings/pack/font/refresh change. For the full minute
+  `WidgetClockTicker` sets one-shot non-wakeup alarms, which restart or unfreeze
+  the app. There are two ways, chosen anew for every minute:
+  - With the permission for exact alarms (`SCHEDULE_EXACT_ALARM` on Android 12
+    and 12L, `USE_EXACT_ALARM` from Android 13 on; both are granted at
+    installation and used for nothing else): one exact alarm at each full
+    minute. It also comes in battery saver, where Android allows 72 per hour, so
+    never set another exact alarm anywhere in the app.
+  - Without it (Android 8 to 11, or taken away on Android 12): an inexact alarm
+    a few seconds ahead, then the process waits for the minute. Battery saver
+    holds it back unless the app is exempt from battery optimisation.
+
+  While the screen is off nothing is drawn and the device is never woken; an
+  alarm stays due, so Android delivers it as soon as the screen is on. There is
+  no foreground service. Reasons and measurements
   are in [`DECISIONS.md`](DECISIONS.md), the measuring script is described in
   [`TESTING.md`](TESTING.md). A configuration-change hook also redraws on
   app-specific locale changes.
