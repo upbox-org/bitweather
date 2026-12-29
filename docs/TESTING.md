@@ -298,9 +298,9 @@ no clock masks):
   24 h, inHg vs mmHg, 3 vs 5 days, every font pair and every pack pair; and
   compares every pair of committed goldens, failing unless they are DIFFERENT
   or belong to an explicit equal group listed in the script with a reason
-  (for example reset = default, invalid hex keeps amber, Outline is already
-  the default, language restored to English, default pack while Jersey 15 is
-  active, or the same default ConfigActivity screen). For every committed
+  (for example the default display state, invalid hex keeping amber, or the
+  English main screen in the default fixture with fixed 9:02 PM preview).
+  For every committed
   widget reference (all Maestro widget goldens and all Roborazzi widget
   goldens) it also builds and requires DIFFERENT for: erasing the last 20 px
   of a text line, erasing one single character, changing one pixel, shifting

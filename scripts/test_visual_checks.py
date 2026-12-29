@@ -49,6 +49,7 @@ GOLDEN_NAMES = [
     "settings_en_de/settings_en_de_settings_de.png",
     "settings_en_de/settings_en_de_main_restored.png",
     "widget_pin/widget_pin_home.png",
+    "widget_pin/widget_pin_main.png",
     "fonts_and_packs/fonts_and_packs_font_press_start_2p.png",
     "fonts_and_packs/fonts_and_packs_font_micro5.png",
     "fonts_and_packs/fonts_and_packs_font_jersey15.png",
@@ -78,6 +79,8 @@ GOLDEN_NAMES = [
     "widget_taps/widget_taps_place.png",
     "offline/offline_stale_home.png",
     "offline/offline_refresh_failed.png",
+    "diagnostics/diagnostics_closed.png",
+    "diagnostics/diagnostics_open.png",
 ]
 
 # Pairs/groups whose images are intentionally equal even though they are
@@ -96,25 +99,10 @@ EQUAL_GROUPS = {
         "style_settings/style_settings_preset_amber.png",
         "style_settings/style_settings_invalid_kept.png",
     ],
-    "Outline is already the default outline mode": [
-        "style_settings/style_settings_hex_123abc.png",
-        "style_settings/style_settings_outline.png",
-    ],
-    "app language restored to English": [
+    "English main screen in the default fixture with fixed 9:02 PM preview (restored language and pin page)": [
         "settings_en_de/settings_en_de_main_en.png",
         "settings_en_de/settings_en_de_main_restored.png",
-    ],
-    "icon pack default selected while Jersey 15 font remains active": [
-        "fonts_and_packs/fonts_and_packs_font_jersey15.png",
-        "fonts_and_packs/fonts_and_packs_pack_default.png",
-    ],
-    "ConfigActivity default screen opened from settings or widget place tap": [
-        "settings_en_de/settings_en_de_settings_en.png",
-        "widget_taps/widget_taps_place.png",
-    ],
-    "settings font and pack captures show the same Jersey 15 + default pack state in the deterministic 5-swipe viewport": [
-        "fonts_and_packs/fonts_and_packs_settings_font.png",
-        "fonts_and_packs/fonts_and_packs_settings_packs.png",
+        "widget_pin/widget_pin_main.png",
     ],
 }
 

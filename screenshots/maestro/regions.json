@@ -1,4 +1,18 @@
 {
+  "diagnostics/diagnostics_closed.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  },
+  "diagnostics/diagnostics_open.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
+    ]
+  },
   "fonts_and_packs/fonts_and_packs_font_jersey15.png": {
     "forecast_columns": [
       [
@@ -1153,6 +1167,13 @@
     "size": [
       796,
       492
+    ]
+  },
+  "widget_pin/widget_pin_main.png": {
+    "kind": "settings",
+    "size": [
+      1080,
+      2138
     ]
   },
   "widget_taps/widget_taps_place.png": {
