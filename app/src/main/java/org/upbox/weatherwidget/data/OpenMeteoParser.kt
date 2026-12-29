@@ -43,6 +43,11 @@ data class OpenMeteoDailyDto(
     @SerialName("weather_code") val weatherCode: List<Int?>? = null,
 )
 
+/**
+ * Both values describe the preceding hour ("Preceding hour sum",
+ * "of the preceding hour" in Open-Meteo's documentation): the one stamped
+ * 14:00 covers 13:00 to 14:00.
+ */
 @Serializable
 data class OpenMeteoHourlyDto(
     val time: List<JsonElement?>? = null,
@@ -60,6 +65,7 @@ object OpenMeteoParser {
     }
 
     const val MIN_DAILY_DAYS = 5
+    private const val HOUR_MILLIS = 3_600_000L
 
     fun parse(
         jsonText: String,
@@ -168,9 +174,9 @@ object OpenMeteoParser {
         if (times.isEmpty()) return null
         val probability = hourly.precipitationProbability
         val slots = times.indices.mapNotNull { i ->
-            val timeMillis = parseHourMillis(times.getOrNull(i), zone) ?: return@mapNotNull null
+            val endMillis = parseHourMillis(times.getOrNull(i), zone) ?: return@mapNotNull null
             HourlyPrecipitation(
-                timeMillis = timeMillis,
+                timeMillis = endMillis - HOUR_MILLIS,
                 precipitationMm = precipitation.getOrNull(i),
                 probabilityPercent = probability?.getOrNull(i),
             )
