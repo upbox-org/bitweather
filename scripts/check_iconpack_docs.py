@@ -135,7 +135,8 @@ def main() -> int:
         )[0]
         listed_metrics = {
             name[:-4]
-            for name in re.findall(r"(?<![A-Za-z0-9_.])[a-z][a-z0-9_]*\.png(?![A-Za-z0-9_.])", metric_part)
+            # The last name ends a sentence, so one dot may follow it.
+            for name in re.findall(r"(?<![A-Za-z0-9_.])[a-z][a-z0-9_]*\.png(?!\.?[A-Za-z0-9_])", metric_part)
         }
         if listed_metrics != set(expected_metric_stems):
             fail(f"{HOWTO_DOC.relative_to(ROOT)} prompt metric names differ from example pack")
