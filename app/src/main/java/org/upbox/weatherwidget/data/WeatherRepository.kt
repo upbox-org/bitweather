@@ -47,6 +47,7 @@ class WeatherRepository(
         }
 
         val errors = mutableListOf<String>()
+        var notLocated = false
         for (dataSource in chain) {
             val requestedPlace = if (dataSource.source == WeatherSource.OPEN_METEO) {
                 settings.placeForOpenMeteo()
@@ -60,7 +61,9 @@ class WeatherRepository(
                     settings.lastBreezyPlace = snapshot.place
                 }
                 cache.write(snapshot)
-                val errorText = errors.joinToString(ERROR_SEPARATOR).takeIf { it.isNotEmpty() }
+                // Nothing to do for the user while Open-Meteo stands in for a missing location.
+                val errorText = errors.joinToString(ERROR_SEPARATOR)
+                    .takeIf { it.isNotEmpty() && !notLocated }
                 settings.lastError = ErrorPrivacy.cutUrlQueries(errorText)
                 return RefreshResult.Success(
                     snapshot = snapshot,
@@ -72,6 +75,7 @@ class WeatherRepository(
                 if (dataSource.source == WeatherSource.BREEZY && e is WeatherSourceException) {
                     e.place?.let { settings.lastBreezyPlace = PlaceResolver.sanitizePlace(it) }
                 }
+                if (e is BreezyNotLocatedException) notLocated = true
                 val label = e.javaClass.simpleName.takeIf { it.isNotBlank() } ?: "Error"
                 val message = e.message?.takeIf { it.isNotBlank() } ?: label
                 errors += "${dataSource.source.name}: $message"

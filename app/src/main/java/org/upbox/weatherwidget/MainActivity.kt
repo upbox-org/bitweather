@@ -24,12 +24,11 @@ import org.upbox.weatherwidget.data.WeatherDataProvider
 import org.upbox.weatherwidget.data.WeatherRepository
 import org.upbox.weatherwidget.data.WeatherSource
 import java.util.Locale
-import java.util.concurrent.Executors
 
 /** Main screen: name, real widget preview, actions and one plain status line. */
 class MainActivity : Activity() {
 
-    private lateinit var repository: WeatherRepository
+    internal lateinit var repository: WeatherRepository
     private lateinit var settings: SharedPrefsWeatherSettings
     internal lateinit var previewController: WidgetPreviewController
     private lateinit var weatherStatus: TextView
@@ -41,13 +40,14 @@ class MainActivity : Activity() {
     private lateinit var placeHint: TextView
     private var pinWidgetBaseline: Int? = null
     private var pinWidgetArrived = false
-    private val refreshExecutor = Executors.newSingleThreadExecutor()
+    private lateinit var refresher: WeatherRefresher
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         repository = WeatherRepository.create(this)
+        refresher = WeatherRefresher(applicationContext) { repository }
         settings = SharedPrefsWeatherSettings(this)
         pinWidgetBaseline = savedInstanceState?.takeIf {
             it.containsKey(KEY_PENDING_PIN_WIDGET_COUNT)
@@ -174,7 +174,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         previewController.shutdown()
-        refreshExecutor.shutdownNow()
+        refresher.shutdown()
         super.onDestroy()
     }
 
@@ -215,32 +215,27 @@ class MainActivity : Activity() {
     private fun refreshNow() {
         refreshButton.isEnabled = false
         refreshButton.text = getString(R.string.config_refreshing)
-        refreshExecutor.execute {
-            val result = repository.refresh()
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                refreshButton.isEnabled = true
-                refreshButton.text = getString(R.string.main_refresh_button)
-                render()
-                WeatherDataProvider.notifyChanged(this)
-                BitweatherWidgetProvider.updateAllWidgets(this)
-                previewController.render()
-                val message = when (result) {
-                    is RefreshResult.Success -> {
-                        val source = WeatherStatus.sourceLabel(this, result.snapshot.source)
-                        getString(R.string.config_refresh_success, source)
-                    }
-                    is RefreshResult.Failure -> WeatherStatus.failureSentence(
-                        this,
-                        WeatherStatus.effectiveError(
-                            settings.mode,
-                            settings.lastError,
-                            breezyConnected(),
-                        ),
-                    ) ?: getString(R.string.config_refresh_failed)
+        refresher.refresh { result ->
+            if (isFinishing || isDestroyed) return@refresh
+            refreshButton.isEnabled = true
+            refreshButton.text = getString(R.string.main_refresh_button)
+            render()
+            previewController.render()
+            val message = when (result) {
+                is RefreshResult.Success -> {
+                    val source = WeatherStatus.sourceLabel(this, result.snapshot.source)
+                    getString(R.string.config_refresh_success, source)
                 }
-                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                is RefreshResult.Failure -> WeatherStatus.failureSentence(
+                    this,
+                    WeatherStatus.effectiveError(
+                        settings.mode,
+                        settings.lastError,
+                        breezyConnected(),
+                    ),
+                ) ?: getString(R.string.config_refresh_failed)
             }
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         }
     }
 

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Runs the full local quality gate: lint, unit tests and debug APK assembly.
-# Prints PASS on success or FAIL on failure, and exits with Gradle's status.
+# Runs the full local quality gate: static checks, lint, unit tests and debug
+# APK assembly. Prints PASS on success or FAIL on failure, and exits with
+# Gradle's status. On PASS in a clean Git worktree it records the checked
+# commit in build/check-gate-commit.txt.
 
 set -euo pipefail
 
@@ -15,6 +17,13 @@ if ! source "$ROOT_DIR/scripts/env.sh"; then
 fi
 
 cd "$ROOT_DIR"
+rm -f "$ROOT_DIR/build/check-gate-commit.txt"
+
+# Python-only checks shared with the release workflow.
+if ! bash "$ROOT_DIR/scripts/check_static.sh"; then
+    echo "FAIL"
+    exit 1
+fi
 
 # Icon packs are pure data; validate the built-in default pack and the
 # committed example pack with the same rules the app uses.
@@ -41,42 +50,6 @@ for pack in app/src/main/assets/iconpack app/src/main/assets/iconpack-mono app/s
     fi
 done
 
-# Every file named in the AI-facing format doc must exist in the example pack.
-if ! "$PYTHON_BIN" scripts/check_iconpack_docs.py; then
-    echo "FAIL"
-    exit 1
-fi
-
-# The app icon matches its script and fits every launcher shape.
-if ! python3 "$ROOT_DIR/scripts/check_app_icon.py"; then
-    echo "FAIL"
-    exit 1
-fi
-
-# Every local Markdown link, image and heading anchor in the repository resolves.
-if ! python3 "$ROOT_DIR/scripts/check_links.py"; then
-    echo "FAIL"
-    exit 1
-fi
-
-# README First steps, ICONPACK_HOWTO app steps and issue-form source options use app names.
-if ! python3 "$ROOT_DIR/scripts/check_app_names.py"; then
-    echo "FAIL"
-    exit 1
-fi
-
-# The project URL lives in one translatable=false string; README, issue link and app agree.
-if ! python3 "$ROOT_DIR/scripts/check_project_url.py"; then
-    echo "FAIL"
-    exit 1
-fi
-
-# Maestro flow ids, texts and golden names match layouts, strings and goldens.
-if ! python3 "$ROOT_DIR/scripts/check_maestro_flows.py"; then
-    echo "FAIL"
-    exit 1
-fi
-
 # The committed README pictures match the committed generator output.
 if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/build_readme_images.py" --check; then
     echo "FAIL"
@@ -97,43 +70,6 @@ if ! "$FONT_PYTHON" scripts/check_fonts.py; then
     exit 1
 fi
 
-# Release tag/versionCode gate self-test (throwaway git repos, stdlib only).
-if ! python3 "$ROOT_DIR/scripts/test_check_release_tag.py"; then
-    echo "FAIL"
-    exit 1
-fi
-
-# Privacy guard for tracked text/binary files and the SQLite test database.
-if ! python3 "$ROOT_DIR/scripts/check_private_data.py"; then
-    echo "FAIL"
-    exit 1
-fi
-
-# Widget references must contain only flat palette colours (no blended pixels
-# from an animation or a scaled bitmap). Self-tests check a scaled capture too.
-if ! python3 "$ROOT_DIR/scripts/check_widget_colors.py"; then
-    echo "FAIL"
-    exit 1
-fi
-if ! python3 "$ROOT_DIR/scripts/test_widget_colors.py"; then
-    echo "FAIL"
-    exit 1
-fi
-
-# Offline tests for the Maestro helper (home-widget retries and settle loop).
-if ! python3 "$ROOT_DIR/scripts/test_maestro_helper.py"; then
-    echo "FAIL"
-    exit 1
-fi
-if ! python3 "$ROOT_DIR/scripts/test_ui_evidence.py"; then
-    echo "FAIL"
-    exit 1
-fi
-if ! python3 "$ROOT_DIR/scripts/test_ui_flow_logic.py"; then
-    echo "FAIL"
-    exit 1
-fi
-
 # Robot-generated screenshot goldens (widget bitmaps and settings screens).
 if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then
     echo "FAIL"
@@ -143,21 +79,6 @@ fi
 # The committed launcher widget previews match the renderer references
 # (verified by ExampleWeatherImagesTest) and stay below the size budget.
 if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/build_widget_previews.py" --check; then
-    echo "FAIL"
-    exit 1
-fi
-
-# Self-tests for the full-resolution Maestro golden comparison (mutations and
-# every pair of committed golden states), standard library only.
-if ! python3 "$ROOT_DIR/scripts/test_visual_checks.py"; then
-    echo "FAIL"
-    exit 1
-fi
-
-# Hard edge readability gate: every text run and icon must reach WCAG
-# contrast 3.0 on at least 95 percent of its ink border sides in every
-# committed widget golden.
-if ! "$PYTHON_BIN" scripts/readability_report.py; then
     echo "FAIL"
     exit 1
 fi
@@ -175,6 +96,23 @@ status=$?
 set -e
 
 if [ "$status" -eq 0 ]; then
+    if ! dirty=$(git status --porcelain 2>/dev/null); then
+        echo "FAIL"
+        echo "Cannot check that the working tree is clean; no check stamp written." >&2
+        exit 1
+    fi
+    if [ -n "$dirty" ]; then
+        echo "FAIL"
+        echo "Quality gate passed, but the working tree is not clean; no check stamp written." >&2
+        exit 1
+    fi
+    if ! commit=$(git rev-parse --verify HEAD 2>/dev/null); then
+        echo "FAIL"
+        echo "Cannot read HEAD; no check stamp written." >&2
+        exit 1
+    fi
+    mkdir -p "$ROOT_DIR/build"
+    printf '%s\n' "$commit" >"$ROOT_DIR/build/check-gate-commit.txt"
     echo "PASS"
 else
     echo "FAIL"

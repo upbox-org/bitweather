@@ -29,6 +29,9 @@ jobs:
       - name: Check release tag against version and previous release
         run: python3 scripts/check_release_tag.py "${GITHUB_REF_NAME}"
 
+      - name: Run Python static checks
+        run: bash scripts/check_static.sh
+
       - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:

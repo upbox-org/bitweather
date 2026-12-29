@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.widget.ImageView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -18,6 +21,7 @@ import android.view.View
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowAppWidgetManager
 import org.robolectric.shadows.ShadowPackageManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +53,8 @@ import org.upbox.weatherwidget.data.WeatherRepository
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -433,6 +439,71 @@ class ConfigActivityTest {
         assertEquals(View.VISIBLE, error.visibility)
         assertEquals("Breezy Weather is not installed.", error.text.toString())
         controller.pause().stop().destroy()
+    }
+
+    private class BlockingSource(override val source: WeatherSource) : WeatherDataSource {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        lateinit var result: WeatherSnapshot
+
+        override fun fetch(place: Place?): WeatherSnapshot {
+            started.countDown()
+            try {
+                release.await()
+                return result
+            } finally {
+                finished.countDown()
+            }
+        }
+    }
+
+    @Test
+    fun `leaving settings during refresh keeps result and updates widgets`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val providerInfo = AppWidgetProviderInfo().apply {
+            provider = android.content.ComponentName(context, BitweatherWidgetProvider::class.java)
+        }
+        val shadowManager = Shadows.shadowOf(AppWidgetManager.getInstance(context))
+            as ShadowAppWidgetManager
+        shadowManager.addBoundWidget(43, providerInfo)
+        FileWeatherCache.forContext(context).write(
+            snapshot(WeatherSource.OPEN_METEO, Place("Berlin", 52.52, 13.41)),
+        )
+        BitweatherWidgetProvider.updateAllWidgets(context)
+        val source = BlockingSource(WeatherSource.OPEN_METEO)
+        source.result = snapshot(WeatherSource.OPEN_METEO, Place("München", 48.1372, 11.5756))
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        activity.repository = WeatherRepository(
+            source,
+            source,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        activity.findViewById<Button>(R.id.refresh_now_button).performClick()
+        assertTrue("refresh did not start", source.started.await(5, TimeUnit.SECONDS))
+        controller.pause().stop().destroy()
+        source.release.countDown()
+        assertTrue("refresh did not finish", source.finished.await(5, TimeUnit.SECONDS))
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            (FileWeatherCache.forContext(context).read()?.place?.name != "München" ||
+                !shadowManager.getViewFor(43)?.findViewById<ImageView>(R.id.widget_bitmap)
+                    ?.contentDescription?.toString().orEmpty().contains("München"))
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertNull("leaving the screen stored an error", settings.lastError)
+        assertEquals(
+            "München",
+            FileWeatherCache.forContext(context).read()?.place?.name,
+        )
+        val description = shadowManager.getViewFor(43)
+            ?.findViewById<ImageView>(R.id.widget_bitmap)?.contentDescription?.toString()
+        assertTrue(description.orEmpty().contains("München"))
     }
 
 }
