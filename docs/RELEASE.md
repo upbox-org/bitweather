@@ -164,14 +164,16 @@ git push origin "v${VERSION}"
 
 The tag must be `v<versionName>`, and its commit must be on `origin/main`
 (`git merge-base --is-ancestor <commit> origin/main`). The workflow checks out
-full history and all branch refs (`fetch-depth: 0`), then checks the tag against
-`versionName`, the exact release date and text of the `CHANGELOG.md` section,
-the previous `v*` tag's `versionCode`, and membership on `origin/main`. Then it
-runs the static Python checks (`scripts/check_static.sh`), lint, unit tests and
-`assembleRelease` with the four secrets. It names the APK `bitweather-<version>.apk`, extracts the
-matching `CHANGELOG.md` section and creates a draft GitHub release. If something
-fails, fix it and bump the version for a new tag; do not reuse a published
-tag/version.
+full history and all branch refs (`fetch-depth: 0`), refuses to run if a draft
+or published GitHub release for the tag already exists, then checks the tag
+against `versionName`, the exact release date and text of the `CHANGELOG.md`
+section, the previous `v*` tag's `versionCode`, and membership on `origin/main`.
+Then it runs the static Python checks (`scripts/check_static.sh`), lint, unit
+tests and `assembleRelease` with the four secrets. It names the APK
+`bitweather-<version>.apk`, extracts the matching `CHANGELOG.md` section and
+creates a draft GitHub release. If something fails, fix it and bump the version
+for a new tag; do not reuse a published tag/version or create a second draft
+for the same tag.
 
 ## 7. Check the draft
 
