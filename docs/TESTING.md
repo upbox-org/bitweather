@@ -2,6 +2,8 @@
 
 `ManifestSecurityTest` checks backup, cleartext traffic, permissions and exported components of the merged manifest through the package manager.
 
+All Robolectric tests run under `BitweatherTestApplication` (`app/src/test/resources/robolectric.properties`): WorkManager is initialized with an executor that never runs a worker, and requests to hosts other than localhost fail at once with a message saying tests must not use the internet.
+
 ## Maestro UI tests
 
 Maestro CLI 2.14.0 is installed outside the repository at

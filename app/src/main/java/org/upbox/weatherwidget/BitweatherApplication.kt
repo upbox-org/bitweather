@@ -11,7 +11,7 @@ import android.content.res.Configuration
  * changes. Widget broadcasts also update directly; this closes the gap for
  * configuration-only changes delivered to the application process.
  */
-class BitweatherApplication : Application() {
+open class BitweatherApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         refreshWidgetsIfPresent()
