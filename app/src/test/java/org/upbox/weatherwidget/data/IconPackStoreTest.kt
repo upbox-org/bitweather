@@ -6,7 +6,9 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import java.io.ByteArrayInputStream
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -186,6 +188,58 @@ class IconPackStoreTest {
             provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
         )
         assertTrue(servedCustom.contentEquals(customRain))
+    }
+
+    @Test
+    fun `endless licence stream is stopped at the text limit`() {
+        val tree = FakePackTree.fromAssetPack(context)
+        val endless = EndlessInputStream()
+        tree.file("LICENSE", { endless })
+        val result = store.installFromTree(tree.install(context))
+        assertTrue(result is IconPackInstallResult.Failure)
+        val issue = (result as IconPackInstallResult.Failure).issues.singleOrNull {
+            it.path == "LICENSE"
+        }
+        assertNotNull(issue)
+        assertEquals("file-size", issue!!.rule)
+        assertTrue(issue.message.contains("65536"))
+        assertTrue(issue.fix.isNotBlank())
+        assertTrue("read ${endless.bytesRead} bytes", endless.bytesRead <= 65537)
+        assertFalse(store.isCustomActive())
+    }
+
+    @Test
+    fun `endless png stream is stopped at 4096 bytes`() {
+        val tree = FakePackTree.fromAssetPack(context)
+        val endless = EndlessInputStream()
+        tree.file("weather/CLEAR_day.png", { endless })
+        val result = store.installFromTree(tree.install(context))
+        assertTrue(result is IconPackInstallResult.Failure)
+        val issue = (result as IconPackInstallResult.Failure).issues.singleOrNull {
+            it.path == "weather/CLEAR_day.png"
+        }
+        assertNotNull(issue)
+        assertEquals("file-size", issue!!.rule)
+        assertTrue(issue.message.contains("4096"))
+        assertTrue(issue.fix.isNotBlank())
+        assertTrue("read ${endless.bytesRead} bytes", endless.bytesRead <= 4096)
+        assertFalse(store.isCustomActive())
+    }
+
+    @Test
+    fun `files that are not allowed are never opened`() {
+        val tree = FakePackTree.fromAssetPack(context)
+        var opened = 0
+        tree.file("script.sh", {
+            opened++
+            ByteArrayInputStream("echo hi".toByteArray())
+        })
+        val result = store.installFromTree(tree.install(context))
+        assertTrue(result is IconPackInstallResult.Failure)
+        assertTrue((result as IconPackInstallResult.Failure).issues.any {
+            it.path == "script.sh" && it.rule == "files"
+        })
+        assertEquals(0, opened)
     }
 
     @Test

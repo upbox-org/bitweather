@@ -71,6 +71,7 @@ WEATHER_SIZE = 16
 METRIC_SIZE = 8
 MAX_COLOURS = 32
 MAX_FILE_BYTES = 4096  # "under 4 KB" means strictly less than 4096 bytes
+MAX_TEXT_BYTES = 65536  # inclusive
 MAX_TEXT_CHARS = 60
 ALLOWED_OPTIONAL_ROOT_FILES = frozenset(
     {"README", "README.md", "README.txt", "LICENSE", "LICENSE.txt"}
@@ -201,6 +202,16 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
     path = PACK_JSON
     if data is None:
         return
+    if len(data) > MAX_TEXT_BYTES:
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            "pack.json is larger than the limit of 65536 bytes (64 KB).",
+            "shorten pack.json to a small JSON object with the keys format, "
+            "version, name, author and license.",
+        )
+        return
     try:
         parsed = json.loads(data.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -277,7 +288,8 @@ def validate_png_file(
     data: bytes,
     expected_size: int,
 ) -> None:
-    validate_file_size(reporter, relative_path, data)
+    if not validate_file_size(reporter, relative_path, data):
+        return
 
     ihdr = read_ihdr(data)
     if ihdr is None:
@@ -410,7 +422,7 @@ def validate_png_file(
     )
 
 
-def validate_file_size(reporter: Reporter, path: str, data: bytes) -> None:
+def validate_file_size(reporter: Reporter, path: str, data: bytes) -> bool:
     if len(data) >= MAX_FILE_BYTES:
         reporter.check(
             False,
@@ -420,13 +432,14 @@ def validate_file_size(reporter: Reporter, path: str, data: bytes) -> None:
             "reduce the palette/details or re-export the PNG without extra "
             "metadata so the file is at most 4095 bytes.",
         )
-    else:
-        reporter.check(
-            True,
-            "file-size",
-            path,
-            f"{len(data)} bytes (under 4096).",
-        )
+        return False
+    reporter.check(
+        True,
+        "file-size",
+        path,
+        f"{len(data)} bytes (under 4096).",
+    )
+    return True
 
 
 def validate_folder(folder: Path) -> int:
@@ -518,11 +531,49 @@ def validate_folder(folder: Path) -> int:
             "all required files are present.",
         )
 
+    for path in actual_files:
+        if path not in ALLOWED_OPTIONAL_ROOT_FILES:
+            continue
+        try:
+            size = (folder / path).stat().st_size
+        except OSError as error:
+            reporter.check(
+                False,
+                "file-size",
+                path,
+                f"cannot read file ({error}).",
+                "make sure the file is readable and try again.",
+            )
+            continue
+        if size > MAX_TEXT_BYTES:
+            reporter.check(
+                False,
+                "file-size",
+                path,
+                "file is larger than the limit of 65536 bytes (64 KB).",
+                "shorten it or remove it; a readme or licence file only needs "
+                "the short text.",
+            )
+        else:
+            reporter.check(True, "file-size", path, f"{size} bytes (at most 65536).")
+
     # pack.json content
     pack_data = None
     if PACK_JSON in actual_files:
         try:
-            pack_data = (folder / PACK_JSON).read_bytes()
+            size = (folder / PACK_JSON).stat().st_size
+            if size > MAX_TEXT_BYTES:
+                reporter.check(
+                    False,
+                    "pack.json",
+                    PACK_JSON,
+                    "pack.json is larger than the limit of 65536 bytes (64 KB).",
+                    "shorten pack.json to a small JSON object with the keys format, "
+                    "version, name, author and license.",
+                )
+            else:
+                with (folder / PACK_JSON).open("rb") as handle:
+                    pack_data = handle.read(MAX_TEXT_BYTES + 1)
         except OSError as error:
             reporter.check(
                 False,
@@ -532,14 +583,28 @@ def validate_folder(folder: Path) -> int:
                 "make sure the file is readable and try again.",
             )
         else:
-            validate_pack_json(reporter, pack_data)
+            if pack_data is not None:
+                validate_pack_json(reporter, pack_data)
 
     # Every present required PNG is checked even if other files are missing.
     for path, size in sorted(required.items()):
         if path == PACK_JSON or path not in actual_files:
             continue
         try:
-            data = (folder / path).read_bytes()
+            file_path = folder / path
+            file_size = file_path.stat().st_size
+            if file_size >= MAX_FILE_BYTES:
+                reporter.check(
+                    False,
+                    "file-size",
+                    path,
+                    f"file is {file_size} bytes, which is not under 4 KB (4096 bytes).",
+                    "reduce the palette/details or re-export the PNG without extra "
+                    "metadata so the file is at most 4095 bytes.",
+                )
+                continue
+            with file_path.open("rb") as handle:
+                data = handle.read(MAX_FILE_BYTES)
         except OSError as error:
             reporter.check(
                 False,

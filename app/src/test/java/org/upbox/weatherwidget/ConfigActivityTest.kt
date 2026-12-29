@@ -38,6 +38,8 @@ import org.robolectric.annotation.Config
 import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
+import org.upbox.weatherwidget.data.FakePackTree
+import org.upbox.weatherwidget.data.EndlessInputStream
 import org.upbox.weatherwidget.data.FileWeatherCache
 import org.upbox.weatherwidget.data.GeocodingResult
 import org.upbox.weatherwidget.data.HttpException
@@ -250,11 +252,8 @@ class ConfigActivityTest {
         }
         context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString("active", "custom").commit()
-        val start = System.nanoTime()
         val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
-        val elapsedMs = (System.nanoTime() - start) / 1_000_000
         val activity = controller.get()
-        assertTrue("settings took $elapsedMs ms", elapsedMs < 30_000)
         val status = activity.findViewById<TextView>(R.id.icon_pack_status)
         assertEquals("The icon pack could not be read.", status.text.toString())
         val customOption = activity.findViewById<RadioButton>(R.id.icon_pack_custom)
@@ -263,7 +262,60 @@ class ConfigActivityTest {
             "radio label kept the long name: ${customOption.text.length} chars",
             customOption.text.length <= 30,
         )
+        val iconPath = "weather/RAIN_day.png"
+        val served = IconPackStore(context).readActiveFile(iconPath)
+        val defaultBytes = PackTestSupport.loadAssetPack(context).getValue(iconPath)
+        assertNotNull("widget icon must fall back to the built-in default pack", served)
+        assertTrue(served!!.contentEquals(defaultBytes))
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `config activity survives an endless licence stream and reports the limit`() {
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(context, Configuration.Builder().build())
+        }
+        val tree = FakePackTree.fromAssetPack(context)
+        val endless = EndlessInputStream()
+        tree.file("LICENSE", { endless })
+        val treeUri = tree.install(context)
+        val activity = Robolectric.buildActivity(ConfigActivity::class.java).setup().get()
+        val uncaught = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught.set(error) }
+        try {
+            val method = ConfigActivity::class.java.getDeclaredMethod(
+                "onActivityResult",
+                Int::class.java,
+                Int::class.java,
+                android.content.Intent::class.java,
+            ).apply { isAccessible = true }
+            method.invoke(
+                activity,
+                4202,
+                android.app.Activity.RESULT_OK,
+                android.content.Intent().setData(treeUri),
+            )
+            val errors = activity.findViewById<TextView>(R.id.icon_pack_errors)
+            val button = activity.findViewById<Button>(R.id.choose_icon_pack_button)
+            val deadline = System.currentTimeMillis() + 20_000
+            while (System.currentTimeMillis() < deadline &&
+                !button.isEnabled && uncaught.get() == null
+            ) {
+                Thread.sleep(20)
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+            }
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
+        assertEquals(null, uncaught.get())
+        assertTrue(activity.findViewById<Button>(R.id.choose_icon_pack_button).isEnabled)
+        val errors = activity.findViewById<TextView>(R.id.icon_pack_errors)
+        assertEquals(View.VISIBLE, errors.visibility)
+        assertTrue(errors.text.toString().contains("LICENSE"))
+        assertTrue(errors.text.toString().contains("65536"))
+        assertTrue("read ${endless.bytesRead} bytes", endless.bytesRead <= 65537)
     }
 
     private class FakeSource(

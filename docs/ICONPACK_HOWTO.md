@@ -29,7 +29,7 @@ Licence: CC-BY-4.0
 
 Follow the bitweather icon pack format v1 exactly:
 - One folder containing pack.json directly inside it (not another subfolder).
-- pack.json is UTF-8 JSON with exactly these required keys:
+- pack.json is UTF-8 JSON (at most 64 KB) with exactly these required keys:
   "format": "bitweather-iconpack", "version": 1 (integer),
   "name": "...", "author": "...", "license": "CC-BY-4.0".
   name, author and license must each be one line of at most 60 characters
@@ -118,6 +118,9 @@ it. Common messages:
   has too many colours. Reduce it to 32 flat colours or fewer and export again.
 - **file is ... bytes, which is not under 4 KB (4096 bytes)** — the PNG is too
   large. Simplify it, reduce colours and export without extra metadata.
+- **file is larger than the limit of 65536 bytes (64 KB)** — `pack.json`, the
+  readme or the licence is too large. Keep `pack.json` to the short five keys
+  and shorten the readme/licence file.
 - **PNG header has bit depth ... colour type ... requires 8-bit RGBA** — the
   PNG is not a normal RGBA image (for example it is indexed/palette or RGB
   without transparency). Export as 8-bit RGBA PNG, not interlaced.

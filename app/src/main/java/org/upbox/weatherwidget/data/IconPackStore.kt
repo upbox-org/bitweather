@@ -59,59 +59,74 @@ class IconPackStore(context: Context) {
     fun isCustomActive(): Boolean = activeSelection() == ACTIVE_CUSTOM
 
     fun activeMetadata(): IconPackMetadata? {
-        val bytes = readActiveFile(IconPackFormat.PACK_JSON) ?: return null
-        return IconPackValidator.validatePackJson(bytes).first
+        if (isCustomActive()) return installedMetadata()
+        return builtinMetadata(activeBuiltinId() ?: BuiltinIconPacks.DEFAULT_ID)
     }
 
     fun builtinMetadata(id: String): IconPackMetadata? {
         val builtin = BuiltinIconPacks.byId(id) ?: return null
-        val bytes = try {
-            appContext.assets.open("${builtin.assetDir}/${IconPackFormat.PACK_JSON}")
-                .use { it.readBytes() }
-        } catch (_: IOException) {
-            return null
-        }
+        val bytes = readBoundedAsset("${builtin.assetDir}/${IconPackFormat.PACK_JSON}", IconPackFormat.PACK_JSON)
+            ?: return null
         return IconPackValidator.validatePackJson(bytes).first
     }
 
     fun installedMetadata(): IconPackMetadata? {
         if (!hasInstalledPack()) return null
-        val bytes = runCatching {
-            File(customDir, IconPackFormat.PACK_JSON).readBytes()
-        }.getOrNull() ?: return null
+        val bytes = readBoundedFile(File(customDir, IconPackFormat.PACK_JSON), IconPackFormat.PACK_JSON)
+            ?: return null
         return IconPackValidator.validatePackJson(bytes).first
     }
 
     /** Reads an allowed file from the active pack, falling back to the default asset pack. */
     fun readActiveFile(relativePath: String): ByteArray? {
         if (!IconPackFormat.isAllowedPath(relativePath)) return null
-        if (isCustomActive()) {
-            val file = File(customDir, relativePath)
-            if (file.isFile) {
-                return runCatching { file.readBytes() }.getOrNull()
-            }
+        val customActive = isCustomActive()
+        if (customActive && installedMetadata() != null) {
+            readBoundedFile(File(customDir, relativePath), relativePath)?.let { return it }
         }
-        val assetDir = BuiltinIconPacks.byId(activeBuiltinId())?.assetDir ?: ASSET_PACK_DIR
-        return try {
-            appContext.assets.open("$assetDir/$relativePath").use { it.readBytes() }
-        } catch (_: IOException) {
-            null
-        }
+        val selection = if (customActive) BuiltinIconPacks.DEFAULT_ID else activeBuiltinId()
+        val assetDir = BuiltinIconPacks.byId(selection)?.assetDir ?: ASSET_PACK_DIR
+        return readBoundedAsset("$assetDir/$relativePath", relativePath)
     }
 
     /** Reads an allowed file from a specific selection without changing the active pack. */
     fun readFileForSelection(selection: String, relativePath: String): ByteArray? {
         if (!IconPackFormat.isAllowedPath(relativePath)) return null
         if (selection == ACTIVE_CUSTOM) {
-            val file = File(customDir, relativePath)
-            if (file.isFile) {
-                return runCatching { file.readBytes() }.getOrNull()
-            }
-            return null
+            return readBoundedFile(File(customDir, relativePath), relativePath)
         }
         val assetDir = BuiltinIconPacks.byId(selection)?.assetDir ?: return null
+        return readBoundedAsset("$assetDir/$relativePath", relativePath)
+    }
+
+    private fun readBoundedFile(file: File, relativePath: String): ByteArray? {
+        if (!file.isFile) return null
         return try {
-            appContext.assets.open("$assetDir/$relativePath").use { it.readBytes() }
+            file.inputStream().use { input ->
+                val png = IconPackFormat.isPngPath(relativePath)
+                val result = BoundedRead.read(
+                    input,
+                    if (png) IconPackFormat.MAX_PNG_BYTES else IconPackFormat.MAX_TEXT_BYTES,
+                    allowExactLimit = !png,
+                )
+                if (result.overflow) null else result.bytes
+            }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private fun readBoundedAsset(assetPath: String, relativePath: String): ByteArray? {
+        return try {
+            appContext.assets.open(assetPath).use { input ->
+                val png = IconPackFormat.isPngPath(relativePath)
+                val result = BoundedRead.read(
+                    input,
+                    if (png) IconPackFormat.MAX_PNG_BYTES else IconPackFormat.MAX_TEXT_BYTES,
+                    allowExactLimit = !png,
+                )
+                if (result.overflow) null else result.bytes
+            }
         } catch (_: IOException) {
             null
         }
@@ -142,7 +157,7 @@ class IconPackStore(context: Context) {
     }
 
     fun installFromTree(treeUri: Uri): IconPackInstallResult {
-        val files = try {
+        val contents = try {
             SafTreeReader.read(appContext.contentResolver, treeUri)
         } catch (e: Exception) {
             return IconPackInstallResult.Failure(
@@ -157,12 +172,18 @@ class IconPackStore(context: Context) {
                 ),
             )
         }
-        return install(files)
+        return install(contents.files, contents.oversized)
     }
 
     /** Validates and installs a pack from an in-memory file map (paths use '/'). */
-    fun install(files: Map<String, ByteArray>): IconPackInstallResult {
-        val validation = IconPackValidator.validate(files)
+    fun install(files: Map<String, ByteArray>): IconPackInstallResult =
+        install(files, emptySet())
+
+    internal fun install(
+        files: Map<String, ByteArray>,
+        oversized: Set<String>,
+    ): IconPackInstallResult {
+        val validation = IconPackValidator.validate(files, oversized)
         val metadata = validation.metadata
         if (!validation.valid || metadata == null) {
             val issues = validation.issues.ifEmpty {
@@ -238,14 +259,20 @@ class IconPackStore(context: Context) {
         org.upbox.weatherwidget.BitweatherWidgetProvider.updateAllWidgets(appContext)
     }
 
+    internal data class SafTreeContents(
+        val files: Map<String, ByteArray>,
+        val oversized: Set<String>,
+    )
+
     private object SafTreeReader {
         private const val MAX_DEPTH = 8
         private const val MAX_FILES = 1000
 
-        fun read(resolver: ContentResolver, treeUri: Uri): Map<String, ByteArray> {
+        fun read(resolver: ContentResolver, treeUri: Uri): SafTreeContents {
             val rootId = DocumentsContract.getTreeDocumentId(treeUri)
                 ?: throw IOException("the selected folder has no document id")
             val files = LinkedHashMap<String, ByteArray>()
+            val oversized = LinkedHashSet<String>()
             val visited = HashSet<String>()
 
             fun visit(documentId: String, prefix: String, depth: Int) {
@@ -280,14 +307,25 @@ class IconPackStore(context: Context) {
                             if (files.size >= MAX_FILES) {
                                 throw IOException("folder contains more than $MAX_FILES files")
                             }
-                            files[relativePath] = if (IconPackFormat.isAllowedPath(relativePath)) {
+                            if (IconPackFormat.isAllowedPath(relativePath)) {
                                 val documentUri =
                                     DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
-                                resolver.openInputStream(documentUri)?.use { input ->
-                                    input.readBytes()
+                                val png = IconPackFormat.isPngPath(relativePath)
+                                val result = resolver.openInputStream(documentUri)?.use { input ->
+                                    BoundedRead.read(
+                                        input,
+                                        if (png) IconPackFormat.MAX_PNG_BYTES else IconPackFormat.MAX_TEXT_BYTES,
+                                        allowExactLimit = !png,
+                                    )
                                 } ?: throw IOException("cannot open $relativePath")
+                                if (result.overflow) {
+                                    oversized += relativePath
+                                    files[relativePath] = ByteArray(0)
+                                } else {
+                                    files[relativePath] = result.bytes
+                                }
                             } else {
-                                ByteArray(0)
+                                files[relativePath] = ByteArray(0)
                             }
                         }
                     }
@@ -295,7 +333,7 @@ class IconPackStore(context: Context) {
             }
 
             visit(rootId, "", 0)
-            return files
+            return SafTreeContents(files, oversized)
         }
     }
 

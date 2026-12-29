@@ -80,7 +80,8 @@ readme/licence name or a `.txt` extension for these two optional files.
 
 ## `pack.json`
 
-`pack.json` is a UTF-8 JSON object with these five required keys:
+`pack.json` is a UTF-8 JSON object of at most 65,536 bytes (64 KB) with these
+five required keys:
 
 ```json
 {
@@ -160,6 +161,8 @@ conditions fall back to their day icon.
 - **File size:** each PNG must be strictly under 4096 bytes (at most 4095
   bytes). Export without unnecessary metadata, reduce the palette or simplify
   the sprite if it is too large.
+- **Text file size:** `pack.json`, the readme and the licence may each be at
+  most 65,536 bytes (64 KB). A larger file is refused without loading it.
 - **No extra files:** only `pack.json`, the 26 weather PNGs, the 13 metric
   PNGs, and the optional root `README.md`/`LICENSE` files are allowed. The
   checker also accepts plain readme/licence names or a `.txt` extension for
@@ -176,7 +179,8 @@ conditions fall back to their day icon.
 - [ ] every PNG is 8-bit RGBA (colour type 6), non-interlaced
 - [ ] alpha is only 0 or 255 everywhere (hard edges, no anti-aliasing)
 - [ ] each file has at most 32 distinct opaque colours
-- [ ] each PNG is under 4096 bytes
+- [ ] each PNG is under 4096 bytes and `pack.json`, readme and licence are at
+      most 65,536 bytes
 - [ ] no extra files or folders (no code, scripts, hidden files or extra PNGs)
 - [ ] `python3 scripts/validate_iconpack.py <folder>` prints `PASS`
 - [ ] if it prints `FAIL`, fix the pack and run it again; do not report done
