@@ -1536,13 +1536,22 @@ class ConfigActivity : Activity() {
         }
     }
 
-    private fun diagnosticsSnapshot(snapshot: WeatherSnapshot): WeatherSnapshot =
-        snapshot.copy(
+    private fun diagnosticsSnapshot(snapshot: WeatherSnapshot): WeatherSnapshot {
+        val lat = roundOneDecimal(snapshot.place.lat)
+        val lon = roundOneDecimal(snapshot.place.lon)
+        val name = if (PlaceDisplay.isValidName(snapshot.place.name)) {
+            snapshot.place.name
+        } else {
+            String.format(Locale.US, "%.1f, %.1f", lat, lon)
+        }
+        return snapshot.copy(
             place = snapshot.place.copy(
-                lat = roundOneDecimal(snapshot.place.lat),
-                lon = roundOneDecimal(snapshot.place.lon),
+                name = name,
+                lat = lat,
+                lon = lon,
             ),
         )
+    }
 
     private fun roundOneDecimal(value: Double): Double {
         val rounded = kotlin.math.round(value * 10.0) / 10.0
