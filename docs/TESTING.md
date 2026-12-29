@@ -160,13 +160,27 @@ no clock masks):
   (crop rect plus widget tap-zone rects for the regions manifest). The same
   mechanism records Breezy selected-day evidence from `BREEZY_<name>_DAY_<n>`
   markers.
-- Comparison is **pixel-exact**: every RGB channel of every pixel must match
-  the committed golden. A pixel counts as changed when any channel differs by
-  any amount, and one changed pixel makes the crop FAIL. There is no area
-  tolerance and no per-channel colour tolerance, for widget and settings
-  screenshots alike. The `different` subcommand accepts `--threshold` only as
-  `0`; any non-zero value is rejected explicitly. The old tolerances (0.1
-  percent of the crop area and a per-channel delta of 16) are gone.
+- **Widget pictures** are snapped to their state palette before the exact
+  comparison, in the reference and in the capture: a pixel that is at most 8
+  per channel away from a palette colour is replaced by that colour (the
+  nearest one if several match). The palette is the wallpaper colour, text
+  colour, text/icon outline contrast colours and the opaque colours of the
+  active icon pack PNGs. This absorbs the emulator software GPU's invisible
+  rounding (max 6 observed) when the launcher draws the page with a matrix
+  that is not a plain whole-number shift; there are two resting states and it
+  can switch between runs. After snapping, comparison is exact: every
+  remaining RGB channel difference makes a pixel changed and one changed
+  pixel fails. **Settings screenshots stay exact without snapping.**
+  `scripts/screenshots_diff.py different` accepts `--threshold` only as `0`;
+  any non-zero value is rejected explicitly.
+- **Known limit:** a text colour change of up to 8 in one channel snaps back
+  to the palette and therefore still passes the Maestro emulator comparison.
+  A change of 10 in one channel fails. Exact colours are checked by the
+  Roborazzi references, which stay exact with `maxDistance = 0`. Palette
+  colours closer than 16 per channel are reported by
+  `scripts/test_widget_colors.py`; currently the default pack has close pairs
+  (for example `(11,21,31)`/`(11,21,32)`, distance 1), so a wrong colour in
+  that overlap could snap to either.
 - Every reference state was captured at least three times and the captures
   were compared with each other to measure noise. The per-state noise table
   is in the report for this change; no global tolerance is allowed if a state
@@ -194,15 +208,17 @@ no clock masks):
   exactly. It repeats until two consecutive screenshots match; after about 15 s
   it fails with `screen did not settle` (logged in `screen_settle.log`).
 - `scripts/check_widget_colors.py` verifies that every pixel in a widget area
-  is exactly one of the wallpaper colour (the dominant crop colour), the state
-  text colour, the text or icon outline colour, or an opaque colour of the
-  active icon pack PNGs. Any other colour fails with `FAIL: blended colours,
-  captured during an animation or scaled`, because blending means the capture
-  happened during a launcher animation or the launcher scaled the pixel
-  bitmap. `scripts/check.sh` runs it for the committed widget references
-  (without emulator) and `scripts/ui-test.sh` runs it for each captured widget
-  area. `scripts/test_widget_colors.py` proves a clean reference passes and a
-  capture scaled by 0.999 fails.
+  is within 8 per channel of the state palette (wallpaper, text, text/icon
+  outline contrast colours, or an opaque colour of the active icon pack PNGs).
+  Any colour further away fails with `FAIL: mixed colours: the picture was
+  scaled or shifted by part of a pixel`; this covers GPU rounding up to 8 and
+  rejects a scaled or fractionally shifted capture. `scripts/check.sh` runs it
+  for the committed widget references (without emulator) and
+  `scripts/ui-test.sh` runs it for each captured widget area.
+  `scripts/test_widget_colors.py` proves all 26 references pass, a clean
+  reference passes, a 0.999 scaled capture and a quarter-pixel shifted capture
+  fail, one removed 3x3 letter cell fails, a text colour change of 8 passes
+  (known limit) and a change of 10 fails; it also reports palette close pairs.
 - `scripts/test_maestro_helper.py` tests the helper offline with a fake adb
   and screenshot layer: retries always start with HOME, a missing widget fails
   after 4 attempts with its own text, settle ignores status-bar changes, waits
