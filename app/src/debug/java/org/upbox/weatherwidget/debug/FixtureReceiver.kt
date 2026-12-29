@@ -28,21 +28,24 @@ import java.time.OffsetDateTime
  * snapshot and fixed place into the normal cache/settings and immediately
  * redraws placed widgets. The fixture clock is fixed at Mon 2026-12-21 21:02
  * Europe/Berlin and the forecast/precipitation dates match that day, so the
- * UI tests do not depend on the calendar date. By default it selects
- * OPEN_METEO_ONLY with source OPEN_METEO and leaves the files directory
- * writable; the UI test script switches airplane mode on for those flows so
- * WorkManager waits for a network and no refresh replaces the fixture.
- * [EXTRA_BREEZY] selects BREEZY_ONLY with source BREEZY and makes the files
- * directory read-only after writing the cache so the Breezy tap flows keep
- * the fixture despite their read-only storage. [EXTRA_REDRAW] only re-renders
- * placed widgets from the existing cache. The receiver and fixed data exist
- * only in the debug source set and debug manifest.
+ * UI tests do not depend on the calendar date. It always selects
+ * OPEN_METEO_ONLY and leaves the files directory writable; the UI test script
+ * switches airplane mode on for every flow, so WorkManager's network
+ * constraint waits for a network and no refresh replaces the fixture.
+ * [EXTRA_BREEZY] only selects source BREEZY in the snapshot for the Breezy
+ * tap flows; those flows still use OPEN_METEO_ONLY in airplane mode, so no
+ * refresh runs, while the day tap follows the snapshot source and Breezy's
+ * own database in airplane mode. [EXTRA_REDRAW] re-renders placed widgets
+ * and notifies WeatherDataProvider so an open activity re-renders its app
+ * preview from the existing cache. The receiver and fixed data exist only in
+ * the debug source set and debug manifest.
  */
 class FixtureReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_FIXTURE) return
         val app = context.applicationContext
         if (intent.getBooleanExtra(EXTRA_REDRAW, false)) {
+            WeatherDataProvider.notifyChanged(app)
             BitweatherWidgetProvider.updateAllWidgets(app)
             return
         }
@@ -91,31 +94,17 @@ class FixtureReceiver : BroadcastReceiver() {
             ),
         )
         val settings = SharedPrefsWeatherSettings(app)
-        settings.mode = if (breezy) SourceMode.BREEZY_ONLY else SourceMode.OPEN_METEO_ONLY
+        settings.mode = SourceMode.OPEN_METEO_ONLY
         settings.manualName = "Berlin"
         settings.manualLat = 52.52
         settings.manualLon = 13.41
         settings.manualAdminArea = "State of Berlin"
         settings.manualCountry = "Germany"
-        // Maestro grants declared runtime permissions on launch, so a Breezy
-        // refresh can succeed even in BREEZY_ONLY mode. For the Breezy tap
-        // flows make the files directory read-only after writing the fixture
-        // so WeatherRepository cannot replace the cached snapshot (cache.write
-        // then fails inside its try block and the fixture is kept). The
-        // Open-Meteo-only flows rely on airplane mode plus the WorkManager
-        // network constraint instead, so they keep the directory writable
-        // (the offline flow needs that for its later successful refresh).
-        val filesDir = app.filesDir
-        filesDir.setWritable(true, false)
-        if (breezy) {
-            try {
-                FileWeatherCache.forContext(app).write(snapshot)
-            } finally {
-                filesDir.setWritable(false, false)
-            }
-        } else {
-            FileWeatherCache.forContext(app).write(snapshot)
-        }
+        // Every flow runs in OPEN_METEO_ONLY with airplane mode on, so
+        // WorkManager waits for a network and cannot replace the fixture.
+        // Keep the files directory writable; no refresh writes and no error
+        // is stored. Breezy day taps follow the snapshot source instead.
+        FileWeatherCache.forContext(app).write(snapshot)
         settings.lastError = null
         WeatherDataProvider.notifyChanged(app)
         BitweatherWidgetProvider.updateAllWidgets(app)

@@ -4,7 +4,8 @@
 Endpoints:
   GET /health
   GET /resume-config
-  GET /home-widget                     set AVD clock, redraw widget, press HOME only
+  GET /home-widget                     set AVD clock, redraw widgets/preview, press HOME only
+  GET /app-page                        set AVD clock and redraw widgets/preview, keep screen
   GET /settle-screen                   wait until two exact screenshots 300 ms apart match
   GET /scroll-config?swipes=N          reopen ConfigActivity at top and swipe N times
   GET /activity?name=LABEL&expect=SUBSTRING&wait=MS
@@ -101,7 +102,7 @@ def _log_event(filename: str, message: str) -> None:
     print(f"{filename}: {message}", flush=True)
 
 
-def home_widget() -> None:
+def redraw_widgets() -> None:
     fix_clock()
     proc = _shell(
         "am",
@@ -119,6 +120,10 @@ def home_widget() -> None:
     output = _text(proc)
     if proc.returncode != 0 or "Broadcast completed" not in output:
         raise RuntimeError(f"fixture redraw broadcast failed: {output.strip()}")
+
+
+def home_widget() -> None:
+    redraw_widgets()
     _shell("input", "keyevent", "KEYCODE_HOME", timeout=30)
 
 
@@ -578,6 +583,10 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/home-widget":
                 home_widget()
                 self.send_text(200, "home widget")
+                return
+            if url.path == "/app-page":
+                redraw_widgets()
+                self.send_text(200, "app preview redrawn")
                 return
             if url.path == "/settle-screen":
                 try:

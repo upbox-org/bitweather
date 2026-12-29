@@ -26,11 +26,21 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_diagnostics_closed_NOT_PRESENT"
     timeout: 200
     optional: true
+- runFlow: _app_page.yaml
 - runScript: settle_screen.js
 - takeScreenshot: diagnostics_closed
 - tapOn:
     id: "org.upbox.weatherwidget:id/diagnostics_toggle"
     waitToSettleTimeoutMs: 100
+# Every asserted element gets its own scroll target, top to bottom.
+- scrollUntilVisible:
+    element:
+      id: "org.upbox.weatherwidget:id/diagnostics_privacy_note"
+    direction: DOWN
+    timeout: 120000
+    speed: 40
+    waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible:
     id: "org.upbox.weatherwidget:id/diagnostics_privacy_note"
 # Scroll to the bottom clamp before taking the open screenshot. This is stable
@@ -44,15 +54,18 @@ appId: org.upbox.weatherwidget
     waitToSettleTimeoutMs: 100
     centerElement: true
 - assertVisible:
-    id: "org.upbox.weatherwidget:id/diagnostics_panel"
-- assertVisible: ".*\"lat\": 52\\.5.*"
-- assertVisible: ".*\"lon\": 13\\.4.*"
+    id: "org.upbox.weatherwidget:id/raw_values"
+    text: ".*\"lat\": 52\\.5.*"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/raw_values"
+    text: ".*\"lon\": 13\\.4.*"
 - assertNotVisible: ".*\"lat\": 52\\.52.*"
 - assertNotVisible: ".*\"lon\": 13\\.41.*"
 - extendedWaitUntil:
     visible: "BOUNDS_diagnostics_open_NOT_PRESENT"
     timeout: 200
     optional: true
+- runFlow: _app_page.yaml
 - runScript: settle_screen.js
 - takeScreenshot: diagnostics_open
 - scrollUntilVisible:

@@ -11,6 +11,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_widget_pin_main_NOT_PRESENT"
     timeout: 200
     optional: true
+- runFlow: _app_page.yaml
 - runScript: settle_screen.js
 - takeScreenshot: widget_pin_main
 - runFlow: _pin_widget.yaml

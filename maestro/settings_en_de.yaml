@@ -12,6 +12,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_settings_en_de_main_en_NOT_PRESENT"
     timeout: 200
     optional: true
+- runFlow: _app_page.yaml
 - runScript: settle_screen.js
 - takeScreenshot: settings_en_de_main_en
 - tapOn:
@@ -32,6 +33,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_settings_en_de_settings_en_NOT_PRESENT"
     timeout: 200
     optional: true
+- runFlow: _app_page.yaml
 - runScript: settle_screen.js
 - takeScreenshot: settings_en_de_settings_en
 - launchApp:
@@ -78,6 +80,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_settings_en_de_main_de_NOT_PRESENT"
     timeout: 200
     optional: true
+- runFlow: _app_page.yaml
 - runScript: settle_screen.js
 - takeScreenshot: settings_en_de_main_de
 - tapOn:
@@ -98,6 +101,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_settings_en_de_settings_de_NOT_PRESENT"
     timeout: 200
     optional: true
+- runFlow: _app_page.yaml
 - runScript: settle_screen.js
 - takeScreenshot: settings_en_de_settings_de
 - launchApp:
@@ -144,5 +148,6 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_settings_en_de_main_restored_NOT_PRESENT"
     timeout: 200
     optional: true
+- runFlow: _app_page.yaml
 - runScript: settle_screen.js
 - takeScreenshot: settings_en_de_main_restored
