@@ -5,6 +5,7 @@ Endpoints:
   GET /health
   GET /resume-config
   GET /home-widget                     fix AVD clock, redraw widget, show home page
+  GET /settle-screen                   wait until two exact screenshots 300 ms apart match
   GET /scroll-config?swipes=N          reopen ConfigActivity at top and swipe N times
   GET /activity?name=LABEL&expect=SUBSTRING&wait=MS
   GET /breezy-daily                    log first dates of Breezy's raw daily list
@@ -25,13 +26,17 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import sqlite3
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+import screenshots_diff as diff
 
 CONFIG: dict[str, object] = {}
 PACKAGE = "org.upbox.weatherwidget"
@@ -41,6 +46,10 @@ BREEZY_DEBUG_PERMISSION = "org.breezyweather.debug.READ_PROVIDER"
 FIXED_CLOCK_COMMAND = "122121022026.00"
 FIXED_DATE = dt.date(2026, 12, 21)
 EXPECTED_BREEZY_YESTERDAY = FIXED_DATE - dt.timedelta(days=1)
+HOME_WIDGET_ATTEMPTS = 4
+SETTLE_INTERVAL = 0.3
+SETTLE_TIMEOUT = 15.0
+BOUNDS_RE = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
 
 
 def _adb_prefix() -> list[str]:
@@ -82,7 +91,84 @@ def fix_clock() -> None:
         )
 
 
-def home_widget() -> None:
+def _log_event(filename: str, message: str) -> None:
+    line = f"{dt.datetime.now().isoformat(timespec='seconds')} {message}\n"
+    try:
+        with (log_dir() / filename).open("a", encoding="utf-8") as log:
+            log.write(line)
+    except Exception:  # noqa: BLE001
+        pass
+    print(f"{filename}: {message}", flush=True)
+
+
+def _screen_size() -> tuple[int, int]:
+    cached = CONFIG.get("screen_size")
+    if isinstance(cached, tuple) and len(cached) == 2:
+        return cached  # type: ignore[return-value]
+    width = height = 0
+    output = _text(_shell("wm", "size", timeout=30))
+    for line in output.splitlines():
+        match = re.search(r"(?:Physical|Override) size:\s*(\d+)x(\d+)", line)
+        if match:
+            width, height = (int(match.group(1)), int(match.group(2)))
+            break
+    CONFIG["screen_size"] = (width, height)
+    return width, height
+
+
+def _ui_hierarchy_xml() -> str:
+    remote = "/data/local/tmp/bitweather-window.xml"
+    proc = _shell("uiautomator", "dump", remote, timeout=30)
+    if proc.returncode != 0:
+        return ""
+    raw = _run([*_adb_prefix(), "exec-out", "cat", remote], timeout=30)
+    if raw.returncode != 0 or not raw.stdout:
+        return ""
+    return (
+        raw.stdout.decode("utf-8", "replace")
+        if isinstance(raw.stdout, bytes)
+        else str(raw.stdout)
+    )
+
+
+def widget_root_visible(xml_text: str | None = None) -> bool:
+    text = _ui_hierarchy_xml() if xml_text is None else xml_text
+    if not text:
+        return False
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return False
+    screen_w, screen_h = _screen_size()
+    for node in root.iter("node"):
+        attrs = node.attrib
+        if attrs.get("resource-id") != f"{PACKAGE}:id/widget_root":
+            continue
+        if attrs.get("visible-to-user") == "false":
+            continue
+        match = BOUNDS_RE.fullmatch(attrs.get("bounds", "").strip())
+        if not match:
+            continue
+        x1, y1, x2, y2 = (int(v) for v in match.groups())
+        if x2 <= x1 or y2 <= y1 or x2 <= 0 or y2 <= 0:
+            continue
+        if screen_w and screen_h and (x1 >= screen_w or y1 >= screen_h):
+            continue
+        return True
+    return False
+
+
+def _wait_for_widget(timeout: float = 2.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while True:
+        if widget_root_visible():
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.2)
+
+
+def home_widget() -> int:
     fix_clock()
     proc = _shell(
         "am",
@@ -100,13 +186,52 @@ def home_widget() -> None:
     output = _text(proc)
     if proc.returncode != 0 or "Broadcast completed" not in output:
         raise RuntimeError(f"fixture redraw broadcast failed: {output.strip()}")
-    time.sleep(0.2)
-    _shell("input", "keyevent", "KEYCODE_HOME")
-    time.sleep(1.0)
-    # The widget is pinned on home page 1. A left swipe moves page 0 -> page 1
-    # and is a no-op on the last page.
-    _shell("input", "swipe", "972", "1200", "108", "1200", "300")
-    time.sleep(0.5)
+    for attempt in range(1, HOME_WIDGET_ATTEMPTS + 1):
+        if attempt > 1:
+            _log_event(
+                "home_widget_attempts.log",
+                f"retry attempt {attempt}/{HOME_WIDGET_ATTEMPTS}: "
+                f"widget_root was not visible after attempt {attempt - 1}",
+            )
+        else:
+            _log_event(
+                "home_widget_attempts.log",
+                f"attempt {attempt}/{HOME_WIDGET_ATTEMPTS}: HOME then look",
+            )
+        _shell("input", "keyevent", "KEYCODE_HOME", timeout=30)
+        if _wait_for_widget(timeout=2.0):
+            _log_event(
+                "home_widget_attempts.log",
+                f"widget_root visible on attempt {attempt} after HOME",
+            )
+            return attempt
+        _log_event(
+            "home_widget_attempts.log",
+            f"attempt {attempt}/{HOME_WIDGET_ATTEMPTS}: "
+            "widget_root not visible after HOME; swipe left",
+        )
+        _shell(
+            "input", "swipe", "972", "1200", "108", "1200", "300", timeout=30
+        )
+        if _wait_for_widget(timeout=2.5):
+            _log_event(
+                "home_widget_attempts.log",
+                f"widget_root visible on attempt {attempt} after swipe",
+            )
+            return attempt
+        _log_event(
+            "home_widget_attempts.log",
+            f"attempt {attempt}/{HOME_WIDGET_ATTEMPTS}: "
+            "widget_root not visible after swipe",
+        )
+    _log_event(
+        "home_widget_attempts.log",
+        f"FAIL: widget_root missing after {HOME_WIDGET_ATTEMPTS} attempts",
+    )
+    raise RuntimeError(
+        f"widget_root {PACKAGE}:id/widget_root missing on home screen "
+        f"after {HOME_WIDGET_ATTEMPTS} attempts"
+    )
 
 
 def _screencap_png() -> bytes:
@@ -114,6 +239,103 @@ def _screencap_png() -> bytes:
     if proc.returncode != 0 or not proc.stdout:
         raise RuntimeError("screencap failed")
     return proc.stdout if isinstance(proc.stdout, bytes) else bytes(proc.stdout)
+
+
+def _status_bar_height() -> int:
+    cached = CONFIG.get("status_bar_height")
+    if isinstance(cached, int):
+        return cached
+    height = 0
+    dump = _text(_shell("dumpsys", "window", "windows", timeout=30))
+    lines = dump.splitlines()
+    for index, line in enumerate(lines):
+        if "Window #" in line and "StatusBar" in line:
+            for sub in lines[index + 1:index + 100]:
+                if "Window #" in sub:
+                    break
+                match = re.search(
+                    r"mFrame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", sub
+                )
+                if match:
+                    top, bottom = int(match.group(2)), int(match.group(4))
+                    if top == 0 and bottom > 0:
+                        height = bottom
+                        break
+            if height:
+                break
+    if height == 0:
+        xml = _ui_hierarchy_xml()
+        if xml:
+            try:
+                root = ET.fromstring(xml)
+            except ET.ParseError:
+                root = None
+            if root is not None:
+                for node in root.iter("node"):
+                    rid = node.attrib.get("resource-id", "")
+                    if rid in (
+                        "com.android.systemui:id/status_bar",
+                        "com.android.systemui:id/status_bar_container",
+                    ):
+                        match = BOUNDS_RE.fullmatch(
+                            node.attrib.get("bounds", "").strip()
+                        )
+                        if match:
+                            top, bottom = int(match.group(2)), int(match.group(4))
+                            if top == 0 and bottom > 0:
+                                height = bottom
+                                break
+    CONFIG["status_bar_height"] = height
+    return height
+
+
+def _screen_without_status_bar() -> tuple[int, int, bytes]:
+    png = _screencap_png()
+    width, height, rgb = diff.read_png_bytes(png, "screencap")
+    top = max(0, min(height, _status_bar_height()))
+    if top >= height:
+        raise RuntimeError("status bar covers the whole screenshot")
+    return width, height - top, rgb[top * width * 3:]
+
+
+def wait_until_still(timeout: float = SETTLE_TIMEOUT) -> int:
+    """Wait until two exact screenshots at least SETTLE_INTERVAL apart match."""
+    started = time.monotonic()
+    deadline = started + timeout
+    previous: tuple[int, int, bytes] | None = None
+    previous_at = 0.0
+    comparisons = 0
+    while time.monotonic() < deadline:
+        if previous is not None:
+            wait = previous_at + SETTLE_INTERVAL - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+        try:
+            current = _screen_without_status_bar()
+        except Exception as exc:  # noqa: BLE001
+            _log_event("screen_settle.log", f"screencap failed, retrying: {exc}")
+            previous = None
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.1)
+            continue
+        now = time.monotonic()
+        comparisons += 1
+        if (
+            previous is not None
+            and now - previous_at >= SETTLE_INTERVAL
+            and current == previous
+        ):
+            elapsed = now - started
+            _log_event(
+                "screen_settle.log",
+                f"settled after {comparisons} screencaps in {elapsed:.2f}s",
+            )
+            return comparisons
+        previous = current
+        previous_at = now
+    _log_event("screen_settle.log", f"FAIL: screen did not settle after {timeout:.1f}s")
+    raise RuntimeError("screen did not settle")
 
 
 def scroll_config(swipes: int) -> None:
@@ -385,8 +607,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if url.path == "/home-widget":
-                home_widget()
-                self.send_text(200, "home widget")
+                attempts = home_widget()
+                self.send_text(200, f"home widget (attempts={attempts})")
+                return
+            if url.path == "/settle-screen":
+                try:
+                    comparisons = wait_until_still()
+                except Exception as exc:  # noqa: BLE001
+                    self.send_text(500, f"FAIL: {exc}")
+                    return
+                self.send_text(200, f"screen settled ({comparisons} screencaps)")
                 return
             if url.path == "/scroll-config":
                 swipes = int((query.get("swipes") or ["5"])[0] or "0")

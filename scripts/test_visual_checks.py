@@ -35,6 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import screenshots_diff as diff  # noqa: E402
+import widget_palette as palette  # noqa: E402
 
 GOLDENS = ROOT / "screenshots" / "maestro"
 REGIONS = GOLDENS / "regions.json"
@@ -386,7 +387,8 @@ def _shift_rect(
 
 
 def _bump(value: int) -> int:
-    return value - 4 if value > 250 else value + 4
+    # Above the 8/255 GPU-rounding snap limit, so the mutation stays visible.
+    return value - 10 if value > 250 else value + 10
 
 
 def _mutate_colour(
@@ -396,15 +398,13 @@ def _mutate_colour(
     for x, y in pixels:
         i = (y * width + x) * 3
         out[i] = _bump(out[i])
-        out[i + 1] = _bump(out[i + 1])
-        out[i + 2] = _bump(out[i + 2])
     return bytes(out)
 
 
 def _mutate_one_pixel(width: int, rgb: bytes, x: int, y: int) -> bytes:
     out = bytearray(rgb)
     i = (y * width + x) * 3
-    out[i] = out[i] - 5 if out[i] > 250 else out[i] + 5
+    out[i] = out[i] - 10 if out[i] > 250 else out[i] + 10
     return bytes(out)
 
 
@@ -572,7 +572,10 @@ def main() -> int:
         if not (GOLDENS / name).is_file():
             fail(f"missing golden {name}")
             continue
-        images[name] = load_golden(name)
+        width, height, rgb = load_golden(name)
+        if regions.get(name, {}).get("kind") == "widget":
+            rgb = palette.snap_image(name, width, height, rgb)
+        images[name] = (width, height, rgb)
 
     # 1. Every golden equals itself and an unchanged copy of itself.
     for name, image in images.items():
@@ -609,7 +612,7 @@ def main() -> int:
         check_different(
             image,
             (width, height, one),
-            f"one pixel changed by 5 in background: {name}",
+            f"one pixel changed by 10 in background: {name}",
         )
 
     # 1c. Mutations for every committed Maestro widget reference.
