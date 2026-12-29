@@ -23,6 +23,7 @@ FLOWS=(
     rows_and_formats
     widget_pin
     widget_taps
+    widget_tap_cold
     offline
 )
 
@@ -45,7 +46,7 @@ to out/maestro/ and prints PASS or FAIL per flow. It keeps going after a flow
 failure and stops the emulator on exit.
 
 Flows: settings_en_de, fonts_and_packs, style_settings, rows_and_formats,
-       widget_pin, widget_taps, offline
+       widget_pin, widget_taps, widget_tap_cold, offline
        (a flow name may be passed with or without .yaml; no argument runs all)
 
 Output:
@@ -344,7 +345,7 @@ prepare_flow() {
         "$ADB" -s "$SERIAL" shell am force-stop com.android.settings >/dev/null 2>&1 || true
         "$ADB" -s "$SERIAL" shell am force-stop com.android.settings.intelligence >/dev/null 2>&1 || true
     fi
-    if [[ $flow == widget_taps ]]; then
+    if [[ $flow == widget_taps || $flow == widget_tap_cold ]]; then
         # Restore the recorded Breezy Weather 6.2.3 database whose raw daily
         # list starts with 2026-12-20 (yesterday under the fixed clock). Boot
         # may refresh Breezy from the live API with the host date otherwise.
@@ -419,7 +420,7 @@ check_different() {
 post_check() {
     local flow=$1
     POST_DETAIL=
-    local expected=() line
+    local expected=() line log
     while IFS= read -r line; do
         expected+=("$line")
     done < <(flow_goldens "$flow")
@@ -468,7 +469,7 @@ post_check() {
             check_different "$flow" rows_and_formats_pressure_inhg.png rows_and_formats_pressure_mmhg.png || return 1
             ;;
         widget_taps)
-            local entry name expect log
+            local entry name expect
             for entry in \
                 "clock:com.android.deskclock/.DeskClock" \
                 "date:com.android.calendar/.AllInOneActivity" \
@@ -515,6 +516,13 @@ post_check() {
                 return 1
             fi
             ;;
+        widget_tap_cold)
+            log="$MAESTRO_OUT/logs/widget_tap_cold_proof.log"
+            if [[ $(grep -c "^PASS: the tap started Breezy" "$log" 2>/dev/null) != 2 ]]; then
+                POST_DETAIL="no proof that both taps met a stopped, slowly starting Breezy: $log"
+                return 1
+            fi
+            ;;
     esac
     return 0
 }
@@ -530,6 +538,9 @@ run_flow() {
     rm -rf -- "$flow_art" "$screen_dir" "$junit" "$log"
     if [[ $flow == widget_taps ]]; then
         rm -f -- "$MAESTRO_OUT/logs/widget_taps_"*.dumpsys.txt
+    fi
+    if [[ $flow == widget_tap_cold ]]; then
+        rm -f -- "$MAESTRO_OUT/logs/widget_tap_cold_proof.log"
     fi
     mkdir -p "$flow_art" "$screen_dir"
     local rc=0 detail=

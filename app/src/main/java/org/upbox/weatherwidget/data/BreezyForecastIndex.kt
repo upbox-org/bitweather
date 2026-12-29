@@ -10,9 +10,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 
 @Serializable
 private data class RawBreezyWeatherDatesDto(
@@ -34,50 +31,44 @@ data class BreezyForecastResolution(
  * daily array at tap time.
  *
  * The raw provider JSON is read directly (no BreezyParser filtering): daily
- * entries that lack temperatures still occupy their index. Any unreadable,
- * incompatible or slow (> [TIMEOUT_MILLIS]) provider or a missing date yields
- * -1, which Breezy's DetailsViewModel maps to its today index.
+ * entries that lack temperatures still occupy their index. Any unreadable or
+ * incompatible provider or a missing date yields [TODAY], which Breezy's
+ * DetailsViewModel maps to its today index.
  */
 object BreezyForecastResolver {
-    const val TIMEOUT_MILLIS = 1000L
+    const val TODAY = -1
 
+    /**
+     * Blocks until Breezy's provider answers, which includes starting Breezy;
+     * never call it on the main thread. Returns null if Breezy is not installed.
+     */
     fun resolve(
         context: Context,
         targetDate: String,
-        timeoutMillis: Long = TIMEOUT_MILLIS,
+        variants: List<BreezyVariant> = BreezyContract.VARIANTS,
+    ): BreezyForecastResolution? {
+        val app = context.applicationContext
+        val today = today(app, variants) ?: return null
+        // The provider is unreadable without its dangerous read permission.
+        if (!BreezyProviderAccess.hasPermission(app, today.variant)) return today
+        return try {
+            today.copy(dailyIndex = resolveNow(app, today.variant, targetDate))
+        } catch (_: Exception) {
+            today
+        }
+    }
+
+    /** Opens today without asking the provider; null if Breezy is not installed. */
+    fun today(
+        context: Context,
         variants: List<BreezyVariant> = BreezyContract.VARIANTS,
     ): BreezyForecastResolution? {
         val app = context.applicationContext
         val installed = BreezyProviderAccess.installedVariants(app, variants)
-        if (installed.isEmpty()) return null
         val variant = installed.firstOrNull { BreezyProviderAccess.hasPermission(app, it) }
-            ?: installed.first()
-        if (!BreezyProviderAccess.hasPermission(app, variant)) {
-            // Provider unreadable without its dangerous read permission.
-            return BreezyForecastResolution(variant, -1)
-        }
-
-        val executor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "breezy-forecast-index").apply { isDaemon = true }
-        }
-        val future = executor.submit<Int> {
-            try {
-                resolveNow(app, variant, targetDate)
-            } catch (_: Exception) {
-                -1
-            }
-        }
-        val index = try {
-            future.get(timeoutMillis.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
-        } catch (_: TimeoutException) {
-            future.cancel(true)
-            -1
-        } catch (_: Exception) {
-            -1
-        } finally {
-            executor.shutdownNow()
-        }
-        return BreezyForecastResolution(variant, index)
+            ?: installed.firstOrNull()
+            ?: return null
+        return BreezyForecastResolution(variant, TODAY)
     }
 
     private fun resolveNow(
@@ -101,14 +92,14 @@ object BreezyForecastResolver {
         .orEmpty()
         .map { it?.date }
 
-    /** Returns the first raw daily index whose local date is [targetDate], else -1. */
+    /** Returns the first raw daily index whose local date is [targetDate], else [TODAY]. */
     fun indexForDate(
         rawDailyDates: List<Long?>,
         targetDate: String,
         timeZoneId: String,
     ): Int {
         val target = runCatching { LocalDate.parse(targetDate.trim()) }.getOrNull()
-            ?: return -1
+            ?: return TODAY
         val zone = zoneFor(timeZoneId)
         return rawDailyDates.indexOfFirst { millis ->
             millis != null &&

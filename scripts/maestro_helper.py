@@ -9,6 +9,9 @@ Endpoints:
   GET /activity?name=LABEL&expect=SUBSTRING&wait=MS
   GET /breezy-daily                    log first dates of Breezy's raw daily list
   GET /breezy-permission?mode=grant|revoke
+  GET /breezy-cold?delay=MS            stop Breezy and hold its next start for MS
+  GET /breezy-cold-check               prove that the tap started Breezy and was held
+  GET /stays-home?time=MS              fail if anything covers the launcher in MS
   GET /no-crash                       scan logcat for app crashes since clear
   GET /clear-logcat
 
@@ -261,6 +264,72 @@ def breezy_permission(mode: str) -> str:
     return "\n".join(outputs)
 
 
+def breezy_cold(delay_ms: int) -> None:
+    """Stop Breezy and hold its next start for delay_ms.
+
+    A loop on the device waits for the new process and stops it with SIGSTOP
+    before its ContentProvider can answer. This gives any app version the same
+    slow start without a hook in the app. Needs root.
+    """
+    _shell("am", "force-stop", BREEZY_PACKAGE)
+    time.sleep(0.5)
+    if _text(_shell("pidof", BREEZY_PACKAGE)).strip():
+        raise RuntimeError("Breezy is still running after force-stop")
+    _run([*_adb_prefix(), "logcat", "-b", "events", "-c"])
+    script = (
+        "i=0; until p=$(pidof {package}); do i=$((i+1)); "
+        "[ $i -gt 2000 ] && {{ echo TIMEOUT; exit 1; }}; sleep 0.02; done; "
+        "kill -STOP $p && echo STOP $EPOCHREALTIME; sleep {seconds}; "
+        "kill -CONT $p && echo CONT $EPOCHREALTIME"
+    ).format(package=BREEZY_PACKAGE, seconds=delay_ms / 1000)
+    with (log_dir() / "breezy_cold.log").open("wb") as log:
+        process = subprocess.Popen([*_adb_prefix(), "shell", script], stdout=log, stderr=log)
+    CONFIG["breezy_cold"] = (process, delay_ms)
+    # adb needs a moment before the loop on the device runs.
+    time.sleep(1.0)
+    if process.poll() is not None:
+        raise RuntimeError("the loop that delays Breezy did not start")
+
+
+def breezy_cold_check() -> str:
+    process, delay_ms = CONFIG["breezy_cold"]  # type: ignore[misc]
+    process.wait(timeout=60)
+    times = dict(
+        line.split() for line in (log_dir() / "breezy_cold.log").read_text().splitlines()
+        if len(line.split()) == 2
+    )
+    if "STOP" not in times or "CONT" not in times:
+        raise RuntimeError(f"Breezy was not held: {times}")
+    held = round((float(times["CONT"]) - float(times["STOP"])) * 1000)
+    events = _text(_shell("logcat", "-b", "events", "-d"))
+    starts = [
+        line for line in events.splitlines()
+        if "am_proc_start" in line and f",{BREEZY_PACKAGE}," in line
+    ]
+    if held < delay_ms or not starts or "content provider" not in starts[0]:
+        raise RuntimeError(f"tap did not start Breezy with a delay: held {held} ms, {starts}")
+    line = f"PASS: the tap started Breezy, start held for {held} ms\n{starts[0]}\n"
+    with (log_dir() / "widget_tap_cold_proof.log").open("a", encoding="utf-8") as log:
+        log.write(line)
+    return line
+
+
+def stays_home(time_ms: int) -> str:
+    # With two installed launchers resolve-activity only names the chooser.
+    launcher = _text(_shell("cmd", "role", "get-role-holders", "android.app.role.HOME")).strip()
+    if not launcher:
+        raise RuntimeError("no home app is set")
+    deadline = time.monotonic() + time_ms / 1000
+    samples = 0
+    while time.monotonic() < deadline:
+        top = _top_activity_lines()
+        if not top or f" {launcher}/" not in top[0]:
+            raise RuntimeError(f"launcher {launcher} was covered: {top}")
+        samples += 1
+        time.sleep(0.3)
+    return f"launcher in front in all {samples} samples"
+
+
 def no_crash() -> dict:
     proc = _run([*_adb_prefix(), "logcat", "-d", "-t", "3000"], timeout=30)
     output = proc.stdout.decode("utf-8", "replace") if isinstance(proc.stdout, bytes) else proc.stdout or ""
@@ -336,6 +405,16 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_text(500, f"FAIL permission {mode}: {exc}")
                     return
                 self.send_text(200, f"Breezy permission {mode}: {output}")
+                return
+            if url.path == "/breezy-cold":
+                breezy_cold(int((query.get("delay") or ["3000"])[0]))
+                self.send_text(200, "Breezy stopped, next start is held")
+                return
+            if url.path == "/breezy-cold-check":
+                self.send_text(200, breezy_cold_check())
+                return
+            if url.path == "/stays-home":
+                self.send_text(200, stays_home(int((query.get("time") or ["5000"])[0])))
                 return
             if url.path == "/no-crash":
                 result = no_crash()

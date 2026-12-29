@@ -5,18 +5,37 @@ package org.upbox.weatherwidget
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
+import org.upbox.weatherwidget.data.BreezyForecastResolution
 import org.upbox.weatherwidget.data.BreezyForecastResolver
+import kotlin.concurrent.thread
 
 /**
- * Non-exported, UI-less resolver for a forecast column tap.
+ * Non-exported, invisible resolver for a forecast column tap.
  *
- * Receives the column's ISO date, resolves it against the raw daily dates of
- * Breezy's ContentProvider at tap time (at most one second), and forwards the
- * resulting DAILY_INDEX to Breezy. Provider failures and missing dates send
- * -1 (Breezy's today index); no guessed index is ever sent.
+ * Receives the column's ISO date, looks it up in Breezy's own daily list and
+ * opens Breezy on exactly that day. If Breezy is not running, Android has to
+ * start it before its ContentProvider answers, which takes noticeably longer
+ * than a second on a busy phone. The lookup therefore runs on its own thread
+ * and the home screen stays visible behind this transparent activity.
+ *
+ * Breezy is only opened while this activity is in front: leaving it with Back
+ * or Home, switching the screen off or tapping another day drops the lookup.
+ * Without an answer within [MAX_WAIT_MILLIS], and for an unreadable provider
+ * or a missing date, Breezy opens on today (index -1). An index is never
+ * guessed.
  */
 class BreezyForecastTapActivity : Activity() {
+
+    /** Connects the lookup thread to the activity without leaking it. */
+    private class Lookup(var activity: BreezyForecastTapActivity?)
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var lookup: Lookup? = null
+    private var inFront = false
+    private var openWhenInFront: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,27 +44,64 @@ class BreezyForecastTapActivity : Activity() {
             finish()
             return
         }
-        val resolution = BreezyForecastResolver.resolve(applicationContext, date)
-        if (resolution == null) {
-            // Breezy was uninstalled after the widget was rendered: preserve
-            // the missing-Breezy toast and settings fallback.
-            Toast.makeText(
-                applicationContext,
-                R.string.widget_breezy_missing,
-                Toast.LENGTH_SHORT,
-            ).show()
-            try {
-                startActivity(
-                    WidgetTapIntents.configIntent(this).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    },
-                )
-            } catch (_: Exception) {
-                // Do not crash a widget tap if no activity can be launched.
-            }
-            finish()
-            return
+        val app = applicationContext
+        val current = Lookup(this)
+        lookup = current
+        val main = handler
+        main.postDelayed(
+            { current.activity?.onAnswer(BreezyForecastResolver.today(app)) },
+            MAX_WAIT_MILLIS,
+        )
+        thread(isDaemon = true, name = "breezy-forecast-index") {
+            val resolution = BreezyForecastResolver.resolve(app, date)
+            main.post { current.activity?.onAnswer(resolution) }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        inFront = true
+        openWhenInFront?.invoke()
+    }
+
+    override fun onPause() {
+        inFront = false
+        super.onPause()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // The user went somewhere else; Breezy must not pop up there later.
+        if (!isChangingConfigurations) {
+            dropLookup()
+            finish()
+        }
+    }
+
+    override fun onDestroy() {
+        dropLookup()
+        super.onDestroy()
+    }
+
+    private fun dropLookup() {
+        handler.removeCallbacksAndMessages(null)
+        lookup?.activity = null
+        lookup = null
+        openWhenInFront = null
+    }
+
+    private fun onAnswer(resolution: BreezyForecastResolution?) {
+        if (isFinishing) return
+        dropLookup()
+        val open = {
+            openWhenInFront = null
+            if (resolution == null) openSettings() else openBreezy(resolution)
+            finish()
+        }
+        if (inFront) open() else openWhenInFront = open
+    }
+
+    private fun openBreezy(resolution: BreezyForecastResolution) {
         val launch = Intent(BreezyForecastIntents.actionFor(resolution.variant.packageName)).apply {
             setPackage(resolution.variant.packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -56,6 +112,28 @@ class BreezyForecastTapActivity : Activity() {
         } catch (_: Exception) {
             // The provider resolved but Breezy cannot be launched; never crash.
         }
-        finish()
+    }
+
+    /** Breezy was uninstalled after the widget was drawn. */
+    private fun openSettings() {
+        Toast.makeText(
+            applicationContext,
+            R.string.widget_breezy_missing,
+            Toast.LENGTH_SHORT,
+        ).show()
+        try {
+            startActivity(
+                WidgetTapIntents.configIntent(this).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                },
+            )
+        } catch (_: Exception) {
+            // Do not crash a widget tap if no activity can be launched.
+        }
+    }
+
+    companion object {
+        /** Android itself gives up on an app whose provider does not start within 10 s. */
+        const val MAX_WAIT_MILLIS = 10_000L
     }
 }

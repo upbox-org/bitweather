@@ -8,4 +8,15 @@
         <item name="android:colorAccent">@color/app_accent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+
+    <!-- Nothing of an activity with this theme can be seen, not even an animation. -->
+    <style name="Theme.BitWeather.Invisible" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

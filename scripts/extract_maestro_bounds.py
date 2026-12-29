@@ -284,7 +284,7 @@ def extract(artifact_dir: Path, out_dir: Path, log_dir: Path) -> int:
     if failures:
         print(f"FAIL: {failures} extraction failure(s)")
         return 1
-    if found == 0:
+    if found == 0 and breezy_found == 0:
         print(f"FAIL: no {PREFIX}...{SUFFIX} markers found in {commands_path}")
         return 1
     print(
