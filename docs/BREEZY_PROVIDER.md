@@ -192,9 +192,15 @@ text means that nothing is shifted.
 | `brightsky` | `Bright Sky` | 13:00 to 14:00 | [Bright Sky](https://api.brightsky.dev/openapi.json): `precipitation` "Total precipitation during previous 60 minutes", `precipitation_probability` "Probability of more than 0.1 mm of precipitation in the previous hour" | yes |
 | `smhi` | `SMHI` | 13:00 to 14:00 | [SMHI](https://opendata.smhi.se/metfcst/snow1gv1): every entry has a `time` and an `intervalParametersStartTime` one hour earlier (3 and 6 hours from the third day on) | yes |
 | `geosphereat` | `GeoSphere Austria` | 13:00 to 14:00 | Breezy's `GeoSphereAtService.kt` subtracts the sum up to 13:00 from the sum up to 14:00 | yes |
+| `openweather` | `OpenWeather` | 11:00 to 14:00, one value every 3 hours | [OpenWeather](https://openweathermap.org/forecast5): `rain.3h` "Rain volume for last 3 hours" | yes, as three hours |
 | `metno` | `MET Norway` | 14:00 to 15:00 | [MET Norway](https://docs.api.met.no/doc/ForecastJSON): "the next hour starting with time" | no, already the start |
 | `nws` | | 14:00 to 15:00 | [NWS](https://weather-gov.github.io/api/gridpoints): "an interval starting on" the stamp | no, already the start |
 | all others | | not proven | | no |
+
+A shifted value covers the time since the stamp before it, at most 3 hours. For
+the other services an hour missing from the list counts like the last hour before
+it, at most 3 hours back. An hour that is in the list without an amount is dry:
+OpenWeather, for example, leaves out the zero.
 
 ### Opening a day in Breezy
 

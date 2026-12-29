@@ -30,6 +30,22 @@ data class HourlyPrecipitation(
 
 const val WET_HOUR_THRESHOLD_MM = 0.1
 const val PRECIP_WINDOW_HOURS = 12L
+private const val MAX_GAP_HOURS = 3
+private const val HOUR_MILLIS = 3_600_000L
+
+/**
+ * Turns values stamped with the end of the time they cover into hours stamped with
+ * their start. A value covers the time since the stamp before it, at most
+ * [MAX_GAP_HOURS], so the value of a 3-hour step becomes three hours.
+ */
+fun hoursBeforeStamp(stamped: List<HourlyPrecipitation>): List<HourlyPrecipitation> {
+    val sorted = stamped.sortedBy { it.timeMillis }
+    val steps = sorted.zipWithNext { a, b -> ((b.timeMillis - a.timeMillis) / HOUR_MILLIS).toInt() }
+    return sorted.flatMapIndexed { index, value ->
+        val step = steps.getOrNull(maxOf(index - 1, 0)) ?: 1
+        (step.coerceIn(1, MAX_GAP_HOURS) downTo 1).map { value.copy(timeMillis = value.timeMillis - it * HOUR_MILLIS) }
+    }
+}
 
 private val ISO_OFFSET_SECONDS: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")
@@ -38,10 +54,12 @@ private val ISO_OFFSET_SECONDS: DateTimeFormatter =
  * Pure precipitation-window rule (no Android types).
  *
  * Looks at the 12 hourly buckets starting with the hour containing [nowMillis]
- * in [zone]. An hour is wet when its precipitation is >= 0.1 mm. Missing
- * precipitation values are treated as not wet. The precipitation window is
- * evaluated over that window only; a wet run that reaches the window edge has
- * an unknown end (null).
+ * in [zone]. An hour is wet when its precipitation is >= 0.1 mm. An hour without
+ * a precipitation value is dry, because some services leave out the zero. An
+ * hour that is not in the list at all, as with 3-hour steps, counts like the last
+ * hour before it, at most [MAX_GAP_HOURS] back; further away it is unknown. A wet
+ * run ends with the first hour known to be dry. If there is none in the window,
+ * its end is unknown (null).
  */
 fun precipitationWindow(
     hourly: List<HourlyPrecipitation>,
@@ -69,31 +87,29 @@ fun precipitationWindow(
         byHour[hourStart] = slot
     }
 
-    val wet = slotStartMillis.map { start ->
-        val precipitation = byHour[start]?.precipitationMm
-        precipitation != null && precipitation >= WET_HOUR_THRESHOLD_MM
+    val slots = slotStartMillis.map { start ->
+        (0..MAX_GAP_HOURS).firstNotNullOfOrNull { byHour[start - it * HOUR_MILLIS] }
     }
+    val wet = slots.map { slot -> slot?.let { (it.precipitationMm ?: 0.0) >= WET_HOUR_THRESHOLD_MM } }
 
-    val probabilities = slotStartMillis.mapNotNull { start ->
-        byHour[start]?.probabilityPercent
-    }
+    val probabilities = slots.mapNotNull { it?.probabilityPercent }
     val probMax = probabilities.maxOrNull()?.roundToInt()
 
-    val ongoing = wet[0]
+    val ongoing = wet[0] == true
     val startsAt: String?
     val endsAt: String?
     if (ongoing) {
         startsAt = null
-        val firstDry = (1 until wet.size).firstOrNull { !wet[it] }
+        val firstDry = (1 until wet.size).firstOrNull { wet[it] == false }
         endsAt = firstDry?.let { format(slotStarts[it]) }
     } else {
-        val firstWet = wet.indexOfFirst { it }
+        val firstWet = wet.indexOfFirst { it == true }
         if (firstWet < 0) {
             startsAt = null
             endsAt = null
         } else {
             startsAt = format(slotStarts[firstWet])
-            val firstDryAfter = (firstWet + 1 until wet.size).firstOrNull { !wet[it] }
+            val firstDryAfter = (firstWet + 1 until wet.size).firstOrNull { wet[it] == false }
             endsAt = firstDryAfter?.let { format(slotStarts[it]) }
         }
     }

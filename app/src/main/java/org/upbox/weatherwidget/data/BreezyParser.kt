@@ -163,14 +163,13 @@ object BreezyParser {
         }
 
         val hourly = dto.hourly.orEmpty()
-        val stampToStart = if (stampsEndOfHour(locationId, dto.sources)) HOUR_MILLIS else 0L
         val slots = hourly.map { hour ->
             HourlyPrecipitation(
-                timeMillis = hour.date - stampToStart,
+                timeMillis = hour.date,
                 precipitationMm = precipitationToMm(hour.precipitation?.total),
                 probabilityPercent = percentValue(hour.precipitationProbability?.total),
             )
-        }
+        }.let { if (stampsEndOfHour(locationId, dto.sources)) hoursBeforeStamp(it) else it }
         val precip = if (slots.any { it.precipitationMm != null }) {
             precipitationWindow(slots, nowMillis, zone)
         } else {
@@ -271,7 +270,6 @@ object BreezyParser {
     }
 
     const val MIN_DAILY_DAYS = 5
-    private const val HOUR_MILLIS = 3_600_000L
 
     /**
      * Weather services proven to stamp an hour with its end: Breezy's source id and the
@@ -282,5 +280,7 @@ object BreezyParser {
         "brightsky" to "Bright Sky",
         "smhi" to "SMHI",
         "geosphereat" to "GeoSphere Austria",
+        // One value every 3 hours, for the 3 hours before the stamp.
+        "openweather" to "OpenWeather",
     )
 }

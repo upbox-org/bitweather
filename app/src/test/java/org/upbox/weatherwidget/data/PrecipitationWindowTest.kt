@@ -204,4 +204,54 @@ class PrecipitationWindowTest {
             start.plusHours(11).toInstant().toEpochMilli(),
         )
     }
+
+    /** One value every three hours from 09:00 on, [wetHours] with rain. */
+    private fun threeHourSteps(nowTime: String, vararg wetHours: Int): PrecipWindow {
+        val hours = (9..33 step 3).map { hour ->
+            HourlyPrecipitation(
+                timeMillis = now("00:00") + hour * 3_600_000L,
+                precipitationMm = if (hour in wetHours) 1.0 else 0.0,
+                probabilityPercent = if (hour in wetHours) 80.0 else 10.0,
+            )
+        }
+        return precipitationWindow(hours, now(nowTime), berlin)
+    }
+
+    @Test
+    fun `hours missing between three hour steps continue the rain`() {
+        val from12 = threeHourSteps("12:30", 12, 15)
+        assertTrue(from12.ongoing)
+        assertEquals("2026-12-17T18:00:00+01:00", from12.endsAt)
+        // Between two values the current hour is missing as well.
+        for (time in listOf("13:10", "14:50")) {
+            val between = threeHourSteps(time, 12, 15)
+            assertTrue(time, between.ongoing)
+            assertEquals(time, "2026-12-17T18:00:00+01:00", between.endsAt)
+            assertEquals(time, 80, between.probMax)
+        }
+        val later = threeHourSteps("13:10", 18)
+        assertFalse(later.ongoing)
+        assertEquals("2026-12-17T18:00:00+01:00", later.startsAt)
+        assertEquals("2026-12-17T21:00:00+01:00", later.endsAt)
+    }
+
+    @Test
+    fun `a gap of more than three hours is unknown and does not end the rain`() {
+        fun at(hour: Int, mm: Double) = HourlyPrecipitation(now("00:00") + hour * 3_600_000L, mm)
+        val untilKnownDry = precipitationWindow(listOf(at(12, 1.0), at(20, 0.0)), now("12:30"), berlin)
+        assertEquals("2026-12-17T20:00:00+01:00", untilKnownDry.endsAt)
+        val neverDry = precipitationWindow(listOf(at(12, 1.0)), now("12:30"), berlin)
+        assertTrue(neverDry.ongoing)
+        assertNull(neverDry.endsAt)
+        val tooOld = precipitationWindow(listOf(at(8, 1.0)), now("12:30"), berlin)
+        assertFalse(tooOld.ongoing)
+        assertNull(tooOld.startsAt)
+    }
+
+    @Test
+    fun `an hour in the list without an amount stays dry`() {
+        val result = window(startHour = 12, precipitation = mapOf(0 to 0.5))
+        assertTrue(result.ongoing)
+        assertEquals("2026-12-17T13:00:00+01:00", result.endsAt)
+    }
 }

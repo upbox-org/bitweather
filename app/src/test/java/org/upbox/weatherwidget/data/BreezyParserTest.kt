@@ -355,4 +355,38 @@ class BreezyParserTest {
             assertEquals(id, "2026-12-21T14:00:00Z", rainStamped14(openMeteo, "52.520000&13.410000&$id").startsAt)
         }
     }
+
+    /** [stamps] in UTC hours of 21 December with their rain, null where the service leaves out the zero. */
+    private fun rain(locationId: String, nowHour: Double, stamps: Map<Int, Double?>): PrecipWindow {
+        val midnight = Instant.parse("2026-12-21T00:00:00Z").toEpochMilli()
+        val daily = (0 until 5).joinToString(",") {
+            """{"date": ${midnight + it * 86_400_000L}, "day": {"temperature": {"temperature": {"value": 1.0, "unit": "c"}}}}"""
+        }
+        val hourly = stamps.entries.joinToString(",") { (hour, mm) ->
+            val total = mm?.let { """{"value": $it, "unit": "mm"}""" }
+            """{"date": ${midnight + hour * 3_600_000L}, "precipitation": {"total": $total}}"""
+        }
+        val json = """{"current":{"temperature":{"temperature":{"value":1.0,"unit":"c"}}},"daily":[$daily],"hourly":[$hourly]}"""
+        val now = midnight + (nowHour * 3_600_000L).toLong()
+        return BreezyParser.parse(json, Place("X", 0.0, 0.0), "UTC", now, locationId = locationId).precip!!
+    }
+
+    @Test
+    fun `OpenWeather values cover the three hours before their stamp`() {
+        val stamps = mapOf(15 to 0.9, 18 to 2.0, 21 to null, 24 to null, 27 to null)
+        val rain = rain("52.520000&13.410000&openweather", 13.2, stamps)
+        assertTrue(rain.ongoing)
+        assertEquals("2026-12-21T18:00:00Z", rain.endsAt)
+        val before = rain("52.520000&13.410000&openweather", 13.2, stamps + (15 to null))
+        assertFalse(before.ongoing)
+        assertEquals("2026-12-21T15:00:00Z", before.startsAt)
+        assertEquals("2026-12-21T18:00:00Z", before.endsAt)
+    }
+
+    @Test
+    fun `three hour steps of a service without proof continue from their stamp`() {
+        val rain = rain("52.520000&13.410000&other", 13.2, mapOf(12 to 0.9, 15 to 2.0, 18 to 0.0, 21 to 0.0))
+        assertTrue(rain.ongoing)
+        assertEquals("2026-12-21T18:00:00Z", rain.endsAt)
+    }
 }
