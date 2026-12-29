@@ -1460,3 +1460,7 @@ it. The settings place line shows the resulting place, and a sentence explains
 that the place comes from Breezy when that source is Breezy-only or automatic
 with connected access. The main-screen default-place hint only appears when
 neither a manual choice nor a Breezy place is remembered.
+
+A Breezy place at exactly 0/0 is not a place: Breezy lists its current position like
+that until it has found the phone. It is never stored, a stored one reads as none, and
+the last good place stays. A manual 0/0 is allowed.

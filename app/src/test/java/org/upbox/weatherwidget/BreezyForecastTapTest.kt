@@ -489,6 +489,16 @@ class BreezyForecastTapTest {
     }
 
     @Test
+    fun `place that Breezy has not located yet is not a near place`() {
+        twoPlaces(here.copy(lat = 0.0, lon = 0.0), city)
+        // A place typed as 0/0, or one in the sea next to it.
+        for (lat in listOf(0.0, 0.1)) {
+            widgetShows(WeatherSource.OPEN_METEO, lat, 0.0)
+            assertStartPage("$lat", tapAndOpen("2026-12-23"))
+        }
+    }
+
+    @Test
     fun `Open-Meteo weather opens the start page when Breezy gives no answer`() {
         widgetShows(WeatherSource.OPEN_METEO, 52.52, 13.41)
         val never = slowBreezy()
@@ -688,8 +698,8 @@ class BreezyForecastTapTest {
 class FakeBreezyProvider : ContentProvider() {
     data class FakeLocation(
         val id: String?,
-        val lat: Double,
-        val lon: Double,
+        val lat: Double?,
+        val lon: Double?,
         val isCurrent: Boolean,
         val timeZone: String,
     )

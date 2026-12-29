@@ -19,6 +19,8 @@ interface WeatherSettings {
     var manualName: String
     var manualAdminArea: String?
     var manualCountry: String?
+
+    /** Null until Breezy has named a real position; setting any other place changes nothing. */
     var lastBreezyPlace: Place?
     var lastError: String?
     var temperatureUnit: TemperatureUnit
@@ -140,8 +142,10 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
     override var lastBreezyPlace: Place?
         get() = prefs.getString(KEY_LAST_BREEZY_PLACE, null)
             ?.let { runCatching { json.decodeFromString<Place>(it) }.getOrNull() }
+            ?.takeIf { PlaceResolver.isLocated(it.lat, it.lon) }
             ?.let(PlaceResolver::sanitizePlace)
         set(value) {
+            if (value != null && !PlaceResolver.isLocated(value.lat, value.lon)) return
             val editor = prefs.edit()
             if (value == null) {
                 editor.remove(KEY_LAST_BREEZY_PLACE)

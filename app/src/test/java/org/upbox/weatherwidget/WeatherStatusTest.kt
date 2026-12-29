@@ -97,6 +97,7 @@ class WeatherStatusTest {
             "BREEZY: PermissionMissingException: Breezy permission org.breezyweather.READ_PROVIDER is not granted" to "Access to Breezy Weather is not allowed.",
             "BREEZY: BreezyDataSharingDisabledException: Breezy Weather data sharing is disabled" to "Data sharing is turned off in Breezy Weather.",
             "BREEZY: BreezyIncompatibleException: Breezy provider version 1.0 is not compatible" to "This version of Breezy Weather is not supported.",
+            "BREEZY: Breezy Weather has not located this place yet" to "Breezy Weather has not found your location yet. Open Breezy Weather once.",
             "BREEZY: EmptyDataException: Failed to read Breezy Weather data" to "Could not read Breezy Weather.",
             "something else" to "Refresh failed.",
         )
