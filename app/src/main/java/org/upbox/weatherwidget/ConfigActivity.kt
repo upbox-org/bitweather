@@ -49,7 +49,9 @@ import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.GeocodingClient
 import org.upbox.weatherwidget.data.GeocodingResult
 import org.upbox.weatherwidget.data.IconColorMode
+import org.upbox.weatherwidget.data.IconPackFormat
 import org.upbox.weatherwidget.data.IconPackInstallResult
+import org.upbox.weatherwidget.data.IconPackIssue
 import org.upbox.weatherwidget.data.IconPackStore
 import org.upbox.weatherwidget.data.OutlineMode
 import org.upbox.weatherwidget.data.PlaceDisplay
@@ -1049,18 +1051,7 @@ class ConfigActivity : Activity() {
                     }
                     is IconPackInstallResult.Failure -> {
                         render()
-                        iconPackErrors.text = buildString {
-                            appendLine(getString(R.string.config_icon_pack_failed))
-                            result.issues.forEach { issue ->
-                                append("• ")
-                                append(issue.path)
-                                append(": ")
-                                append(issue.message)
-                                append(" Fix: ")
-                                append(issue.fix)
-                                append('\n')
-                            }
-                        }.trimEnd()
+                        iconPackErrors.text = formatIconPackFailure(result.issues)
                         iconPackErrors.visibility = View.VISIBLE
                         Toast.makeText(
                             this,
@@ -1072,6 +1063,34 @@ class ConfigActivity : Activity() {
             }
         }
     }
+
+    private fun formatIconPackFailure(issues: List<IconPackIssue>): String = buildString {
+        appendLine(getString(R.string.config_icon_pack_failed))
+        appendLine(getString(R.string.config_icon_pack_details_english))
+        issues.take(MAX_ICON_PACK_PROBLEMS).forEach { issue ->
+            append("• ")
+            if (issue.rule == "wrong-folder") {
+                appendLine(getString(R.string.config_icon_pack_wrong_folder))
+            } else {
+                append(IconPackFormat.shortenForMessage(issue.path))
+                append(": ")
+                append(issue.message)
+                if (issue.fix.isNotBlank()) {
+                    append(" Fix: ")
+                    append(issue.fix)
+                }
+                append('\n')
+            }
+        }
+        if (issues.size > MAX_ICON_PACK_PROBLEMS) {
+            appendLine(
+                getString(
+                    R.string.config_icon_pack_more,
+                    issues.size - MAX_ICON_PACK_PROBLEMS,
+                ),
+            )
+        }
+    }.trimEnd()
 
     private fun setIconPackBusy(busy: Boolean) {
         chooseIconPackButton.isEnabled = !busy
@@ -1660,5 +1679,6 @@ class ConfigActivity : Activity() {
         const val EXTRA_FOCUS_PLACE_SEARCH = "focus_place_search"
         private const val REQUEST_BREEZY_PERMISSION = 4201
         private const val REQUEST_ICON_PACK_TREE = 4202
+        private const val MAX_ICON_PACK_PROBLEMS = 10
     }
 }

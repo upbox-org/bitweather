@@ -50,11 +50,42 @@ def set_pack_json(folder: Path, **overrides: object) -> None:
     path.write_text(json.dumps(data), encoding="utf-8")
 
 
+def run_validator(
+    name: str,
+    folder: Path,
+    expected_rc: int,
+    expected_text: str,
+    forbidden_text: str | None = None,
+    expected_fail_lines: int | None = None,
+) -> None:
+    proc = subprocess.run(
+        [PYTHON or sys.executable, str(VALIDATOR), str(folder)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    output = proc.stdout + proc.stderr
+    fail_lines = sum(1 for line in output.splitlines() if line.startswith("FAIL ["))
+    ok = (
+        proc.returncode == expected_rc
+        and expected_text in output
+        and (forbidden_text is None or forbidden_text not in output)
+        and (expected_fail_lines is None or fail_lines == expected_fail_lines)
+    )
+    if not ok:
+        print(f"FAIL {name}: rc={proc.returncode} (expected {expected_rc})")
+        print(output)
+        raise SystemExit(1)
+    print(f"PASS {name}")
+
+
 def run_case(
     name: str,
     expected_rc: int,
     expected_text: str,
     mutate: Callable[[Path], None] | None = None,
+    forbidden_text: str | None = None,
+    expected_fail_lines: int | None = None,
 ) -> None:
     if SELECTED and name not in SELECTED:
         return
@@ -63,18 +94,38 @@ def run_case(
         shutil.copytree(EXAMPLE, folder)
         if mutate is not None:
             mutate(folder)
-        proc = subprocess.run(
-            [PYTHON or sys.executable, str(VALIDATOR), str(folder)],
-            capture_output=True,
-            text=True,
-            check=False,
+        run_validator(
+            name,
+            folder,
+            expected_rc,
+            expected_text,
+            forbidden_text,
+            expected_fail_lines,
         )
-        output = proc.stdout + proc.stderr
-        if proc.returncode != expected_rc or expected_text not in output:
-            print(f"FAIL {name}: rc={proc.returncode} (expected {expected_rc})")
-            print(output)
-            raise SystemExit(1)
-        print(f"PASS {name}")
+
+
+def run_custom_folder(
+    name: str,
+    expected_rc: int,
+    expected_text: str,
+    build: Callable[[Path], None],
+    forbidden_text: str | None = None,
+    expected_fail_lines: int | None = None,
+) -> None:
+    if SELECTED and name not in SELECTED:
+        return
+    with tempfile.TemporaryDirectory(prefix="bitweather-pack-test-") as tmp:
+        folder = Path(tmp) / "pack"
+        folder.mkdir()
+        build(folder)
+        run_validator(
+            name,
+            folder,
+            expected_rc,
+            expected_text,
+            forbidden_text,
+            expected_fail_lines,
+        )
 
 
 def main() -> int:
@@ -264,6 +315,106 @@ def main() -> int:
             (folder / "docs").mkdir(),
             (folder / "docs/readme.md").write_text("x", encoding="utf-8"),
         ),
+    )
+
+    def ignored_files(folder: Path) -> None:
+        (folder / ".DS_Store").write_text("x", encoding="utf-8")
+        (folder / ".nomedia").write_text("x", encoding="utf-8")
+        (folder / "weather/._CLEAR_day.png").write_text("x", encoding="utf-8")
+        (folder / "Thumbs.db").write_text("x", encoding="utf-8")
+        (folder / "desktop.ini").write_text("x", encoding="utf-8")
+        (folder / "__MACOSX/x/y.png").parent.mkdir(parents=True, exist_ok=True)
+        (folder / "__MACOSX/x/y.png").write_text("x", encoding="utf-8")
+
+    run_case("ignored_computer_files", 0, "PASS", ignored_files)
+
+    wrong_folder_text = (
+        "This folder has no pack.json. Choose the folder that contains pack.json directly."
+    )
+    run_custom_folder(
+        "wrong_folder_empty",
+        1,
+        wrong_folder_text,
+        lambda folder: None,
+        expected_fail_lines=1,
+    )
+
+    def parent_folder(folder: Path) -> None:
+        shutil.copytree(EXAMPLE, folder / "My pack")
+
+    run_custom_folder(
+        "wrong_folder_parent",
+        1,
+        wrong_folder_text,
+        parent_folder,
+        expected_fail_lines=1,
+    )
+
+    def photo_folder(folder: Path) -> None:
+        for index in range(900):
+            (folder / f"IMG_{index:04}.jpg").write_bytes(b"x")
+
+    run_custom_folder(
+        "wrong_folder_photos",
+        1,
+        wrong_folder_text,
+        photo_folder,
+        expected_fail_lines=1,
+    )
+
+    def too_many_files(folder: Path) -> None:
+        for item in EXAMPLE.iterdir():
+            if item.is_dir():
+                shutil.copytree(item, folder / item.name)
+            else:
+                shutil.copy2(item, folder / item.name)
+        junk = folder / "junk"
+        junk.mkdir()
+        for index in range(959):
+            (junk / f"{index}.txt").write_bytes(b"x")
+
+    run_custom_folder(
+        "too_many_files",
+        1,
+        "folder contains 1001 files; an icon pack may have at most 1000 files.",
+        too_many_files,
+        expected_fail_lines=1,
+    )
+    run_case(
+        "json_trailing_comma_plain",
+        1,
+        "pack.json is not valid JSON (line 1, column",
+        lambda folder: (folder / "pack.json").write_text(
+            '{"format":"bitweather-iconpack","version":1,"name":"N",'
+            '"author":"A","license":"MIT",}',
+            encoding="utf-8",
+        ),
+        forbidden_text="allowTrailingComma",
+    )
+    run_case(
+        "json_comment_plain",
+        1,
+        "pack.json is not valid JSON (line",
+        lambda folder: (folder / "pack.json").write_text(
+            '{// comment\n"format":"bitweather-iconpack","version":1,'
+            '"name":"N","author":"A","license":"MIT"}',
+            encoding="utf-8",
+        ),
+    )
+    long_name = "x" * 120 + ".txt"
+    run_case(
+        "long_file_name_shortened",
+        1,
+        "x" * 80 + "…",
+        lambda folder: (folder / long_name).write_text("x", encoding="utf-8"),
+        forbidden_text="x" * 81,
+    )
+    run_case(
+        "long_format_value_shortened",
+        1,
+        "A" * 80 + "…",
+        lambda folder: set_pack_json(folder, format="A" * 200),
+        forbidden_text="A" * 81,
     )
     print("PASS all icon pack validator tests")
     return 0

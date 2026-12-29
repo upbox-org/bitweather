@@ -25,6 +25,8 @@ object IconPackFormat {
     const val MAX_TEXT_BYTES = 65_536
     const val MAX_JSON_DEPTH = 16
     const val MAX_TEXT_CHARS = 60
+    const val MAX_MESSAGE_CHARS = 80
+    const val MAX_FILES = 1000
 
     val METRIC_NAMES: List<String> = listOf(
         "feels",
@@ -68,6 +70,24 @@ object IconPackFormat {
 
     fun isOptionalRootFile(path: String): Boolean =
         !path.contains('/') && OPTIONAL_ROOT_FILE.matches(path)
+
+    fun shortenForMessage(value: String): String {
+        val count = value.codePointCount(0, value.length)
+        if (count <= MAX_MESSAGE_CHARS) return value
+        val end = value.offsetByCodePoints(0, MAX_MESSAGE_CHARS)
+        return value.substring(0, end) + "…"
+    }
+
+    fun isIgnoredName(name: String): Boolean {
+        if (name.isEmpty() || name == "." || name == "..") return false
+        if (name.startsWith(".")) return true
+        return name.equals("Thumbs.db", ignoreCase = true) ||
+            name.equals("desktop.ini", ignoreCase = true) ||
+            name.equals("__MACOSX", ignoreCase = true)
+    }
+
+    fun isIgnoredPath(path: String): Boolean =
+        path.isNotEmpty() && path.split('/').any(::isIgnoredName)
 }
 
 /** Bounded reads for files picked from a stranger's folder. */
@@ -114,7 +134,8 @@ data class IconPackIssue(
     val message: String,
     val fix: String,
 ) {
-    fun describe(): String = "$path: $message Fix: $fix"
+    fun describe(): String =
+        "${IconPackFormat.shortenForMessage(path)}: $message Fix: $fix"
 }
 
 data class IconPackValidation(
@@ -366,6 +387,7 @@ object IconPackValidator {
         val required = IconPackFormat.REQUIRED_FILES
 
         files.keys.sorted().forEach { path ->
+            if (IconPackFormat.isIgnoredPath(path)) return@forEach
             if (!IconPackFormat.isAllowedPath(path)) {
                 issues += IconPackIssue(
                     path = path,
@@ -396,8 +418,8 @@ object IconPackValidator {
         }
 
         files.keys.sorted().forEach { path ->
+            if (IconPackFormat.isIgnoredPath(path)) return@forEach
             if (!IconPackFormat.isOptionalRootFile(path)) return@forEach
-            if (path !in files) return@forEach
             if (path in oversized || files.getValue(path).size > IconPackFormat.MAX_TEXT_BYTES) {
                 issues += oversizedTextIssue(path)
             }
@@ -499,9 +521,10 @@ object IconPackValidator {
             json.parseToJsonElement(text)
         } catch (e: Exception) {
             fail(
-                "pack.json is not valid UTF-8 JSON (${e.message ?: e.javaClass.simpleName}).",
-                "write pack.json as a UTF-8 JSON object with the keys format, " +
-                    "version, name, author and license.",
+                "pack.json is not valid JSON.",
+                "check the usual causes: a comma after the last entry, a missing " +
+                    "quotation mark, or a comment. A valid pack.json needs the five " +
+                    "keys in double quotes.",
             )
             return null to issues
         }
@@ -521,7 +544,8 @@ object IconPackValidator {
                 if (actual == null) {
                     "format is missing."
                 } else {
-                    "format is \"$actual\" (expected \"${IconPackFormat.FORMAT}\")."
+                    "format is \"${IconPackFormat.shortenForMessage(actual)}\" " +
+                        "(expected \"${IconPackFormat.FORMAT}\")."
                 },
                 "set \"format\" to \"${IconPackFormat.FORMAT}\".",
             )
@@ -571,7 +595,8 @@ object IconPackValidator {
             if (!textOk) return null
             if (checkSpdx && SPDX_ID.matches(textValue).not()) {
                 fail(
-                    "license \"$textValue\" is not a single SPDX identifier.",
+                    "license \"${IconPackFormat.shortenForMessage(textValue)}\" is not a " +
+                        "single SPDX identifier.",
                     "use one SPDX id without spaces, for example \"GPL-3.0-or-later\", " +
                         "\"MIT\" or \"CC-BY-4.0\".",
                 )

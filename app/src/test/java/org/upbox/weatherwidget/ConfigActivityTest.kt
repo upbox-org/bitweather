@@ -273,52 +273,180 @@ class ConfigActivityTest {
         controller.pause().stop().destroy()
     }
 
+    private fun pickTree(
+        activity: ConfigActivity,
+        treeUri: android.net.Uri,
+        uncaught: java.util.concurrent.atomic.AtomicReference<Throwable?>,
+    ): TextView {
+        val method = ConfigActivity::class.java.getDeclaredMethod(
+            "onActivityResult",
+            Int::class.java,
+            Int::class.java,
+            android.content.Intent::class.java,
+        ).apply { isAccessible = true }
+        method.invoke(
+            activity,
+            4202,
+            android.app.Activity.RESULT_OK,
+            android.content.Intent().setData(treeUri),
+        )
+        val button = activity.findViewById<Button>(R.id.choose_icon_pack_button)
+        val deadline = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < deadline &&
+            !button.isEnabled && uncaught.get() == null
+        ) {
+            Thread.sleep(20)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        return activity.findViewById(R.id.icon_pack_errors)
+    }
+
     @Test
-    fun `config activity survives an endless licence stream and reports the limit`() {
+    fun `config activity survives endless stream, nested json and wrong folder`() {
         if (!WorkManager.isInitialized()) {
             WorkManager.initialize(context, Configuration.Builder().build())
         }
-        val tree = FakePackTree.fromAssetPack(context)
-        val endless = EndlessInputStream()
-        tree.file("LICENSE", { endless })
-        val treeUri = tree.install(context)
         val activity = Robolectric.buildActivity(ConfigActivity::class.java).setup().get()
         val uncaught = java.util.concurrent.atomic.AtomicReference<Throwable?>()
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught.set(error) }
         try {
-            val method = ConfigActivity::class.java.getDeclaredMethod(
-                "onActivityResult",
-                Int::class.java,
-                Int::class.java,
-                android.content.Intent::class.java,
-            ).apply { isAccessible = true }
-            method.invoke(
-                activity,
-                4202,
-                android.app.Activity.RESULT_OK,
-                android.content.Intent().setData(treeUri),
-            )
-            val errors = activity.findViewById<TextView>(R.id.icon_pack_errors)
-            val button = activity.findViewById<Button>(R.id.choose_icon_pack_button)
-            val deadline = System.currentTimeMillis() + 20_000
-            while (System.currentTimeMillis() < deadline &&
-                !button.isEnabled && uncaught.get() == null
-            ) {
-                Thread.sleep(20)
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val endlessTree = FakePackTree.fromAssetPack(context)
+            val endless = EndlessInputStream()
+            endlessTree.file("LICENSE", { endless })
+            val endlessErrors = pickTree(activity, endlessTree.install(context), uncaught)
+            assertEquals(null, uncaught.get())
+            assertTrue(activity.findViewById<Button>(R.id.choose_icon_pack_button).isEnabled)
+            assertEquals(View.VISIBLE, endlessErrors.visibility)
+            assertTrue(endlessErrors.text.toString().contains("LICENSE"))
+            assertTrue(endlessErrors.text.toString().contains("65536"))
+            assertTrue("read ${endless.bytesRead} bytes", endless.bytesRead <= 65537)
+
+            val deepTree = FakePackTree.fromAssetPack(context)
+            deepTree.file("pack.json", "[".repeat(1000).toByteArray())
+            val deepErrors = pickTree(activity, deepTree.install(context), uncaught)
+            assertEquals(null, uncaught.get())
+            assertTrue(activity.findViewById<Button>(R.id.choose_icon_pack_button).isEnabled)
+            assertTrue(deepErrors.text.toString().contains("nested too deeply"))
+            assertTrue(deepErrors.text.toString().contains("16"))
+
+            val parentTree = FakePackTree()
+            for ((path, bytes) in PackTestSupport.loadAssetPack(context)) {
+                parentTree.file("My pack/$path", bytes)
             }
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val parentErrors = pickTree(activity, parentTree.install(context), uncaught)
+            assertEquals(null, uncaught.get())
+            assertTrue(activity.findViewById<Button>(R.id.choose_icon_pack_button).isEnabled)
+            val parentText = parentErrors.text.toString()
+            assertTrue(parentText.contains(
+                "This folder has no pack.json. Choose the folder that contains pack.json directly.",
+            ))
+            assertEquals(1, parentText.lines().count { it.startsWith("• ") })
+            assertEquals(listOf("root"), parentTree.queries)
         } finally {
             Thread.setDefaultUncaughtExceptionHandler(previous)
         }
         assertEquals(null, uncaught.get())
-        assertTrue(activity.findViewById<Button>(R.id.choose_icon_pack_button).isEnabled)
-        val errors = activity.findViewById<TextView>(R.id.icon_pack_errors)
+    }
+
+    @Test
+    fun `refused pack shows at most ten problems, more line and selectable text`() {
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(context, Configuration.Builder().build())
+        }
+        val tree = FakePackTree.fromAssetPack(context)
+        for (index in 0 until 12) {
+            tree.file("extra$index.txt", "x".toByteArray())
+        }
+        val activity = Robolectric.buildActivity(ConfigActivity::class.java).setup().get()
+        val uncaught = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught.set(error) }
+        val errors = try {
+            pickTree(activity, tree.install(context), uncaught)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
+        assertEquals(null, uncaught.get())
+        val text = errors.text.toString()
         assertEquals(View.VISIBLE, errors.visibility)
-        assertTrue(errors.text.toString().contains("LICENSE"))
-        assertTrue(errors.text.toString().contains("65536"))
-        assertTrue("read ${endless.bytesRead} bytes", endless.bytesRead <= 65537)
+        assertEquals(10, text.lines().count { it.startsWith("• ") })
+        assertTrue(text.contains("• extra0.txt:"))
+        assertTrue(text.contains("and 2 more"))
+        assertTrue(text.contains(
+            "The icon pack was not installed. The previous pack is still in use:",
+        ))
+        assertTrue(text.contains(
+            "The details are in English, so you can send them to the person or the AI that made the pack.",
+        ))
+        assertTrue("error text must be selectable", errors.isTextSelectable)
+    }
+
+    @Test
+    fun `long file name in refusal is shortened to 80 characters`() {
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(context, Configuration.Builder().build())
+        }
+        val longName = "x".repeat(120) + ".txt"
+        val tree = FakePackTree.fromAssetPack(context)
+        tree.file(longName, "x".toByteArray())
+        val activity = Robolectric.buildActivity(ConfigActivity::class.java).setup().get()
+        val uncaught = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught.set(error) }
+        val errors = try {
+            pickTree(activity, tree.install(context), uncaught)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
+        assertEquals(null, uncaught.get())
+        val text = errors.text.toString()
+        assertTrue(text.contains("x".repeat(80) + "…"))
+        assertFalse(text.contains("x".repeat(81)))
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `German refusal uses localized first lines, wrong folder and und weitere`() {
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(context, Configuration.Builder().build())
+        }
+        val activity = Robolectric.buildActivity(ConfigActivity::class.java).setup().get()
+        val uncaught = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught.set(error) }
+        try {
+            val manyTree = FakePackTree.fromAssetPack(context)
+            for (index in 0 until 12) {
+                manyTree.file("extra$index.txt", "x".toByteArray())
+            }
+            val manyErrors = pickTree(activity, manyTree.install(context), uncaught)
+            val manyText = manyErrors.text.toString()
+            assertTrue(manyText.contains(
+                "Das Symbolpaket wurde nicht installiert. Das vorherige Paket bleibt aktiv:",
+            ))
+            assertTrue(manyText.contains(
+                "Die Details sind auf Englisch, damit du sie der Person oder der KI schicken kannst, die das Paket gebaut hat.",
+            ))
+            assertTrue(manyText.contains("und 2 weitere"))
+            assertFalse(manyText.contains("and 2 more"))
+            assertEquals(10, manyText.lines().count { it.startsWith("• ") })
+
+            val parentTree = FakePackTree()
+            for ((path, bytes) in PackTestSupport.loadAssetPack(context)) {
+                parentTree.file("My pack/$path", bytes)
+            }
+            val parentErrors = pickTree(activity, parentTree.install(context), uncaught)
+            val parentText = parentErrors.text.toString()
+            assertTrue(parentText.contains(
+                "In diesem Ordner fehlt pack.json. Wähle den Ordner, in dem pack.json direkt liegt.",
+            ))
+            assertEquals(1, parentText.lines().count { it.startsWith("• ") })
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
+        assertEquals(null, uncaught.get())
     }
 
     private class FakeSource(

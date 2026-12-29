@@ -77,14 +77,22 @@ A readme and a licence file are optional (the example pack contains both). In
 the root folder `readme`, `license` and `licence` are accepted in any upper and
 lower case, without extension or with `.md` or `.txt` (for example
 `readme.md`, `LICENCE`, `License.txt`); no other readme/licence name or location
-is accepted. Do not add any other file or folder. Hidden files, scripts,
-source images, extra PNGs and backup files all fail validation.
+is accepted. Files that computers create themselves are ignored: every file
+or folder whose name starts with a dot (`.DS_Store`, `.nomedia`,
+`._CLEAR_day.png`), `Thumbs.db`, `desktop.ini` and the folder `__MACOSX`. They
+are never opened or copied and cause no error. Do not add any other file or
+folder. Scripts, source images, extra PNGs and backup files all fail
+validation. A pack may have at most 1000 files (including pack.json and the 39
+PNGs).
 
 ## `pack.json`
 
-`pack.json` is a UTF-8 JSON object of at most 65,536 bytes (64 KB) with these
-five required keys. A UTF-8 byte order mark at the start is accepted. Keep the
-JSON flat: nesting more than 16 levels deep is refused before parsing.
+`pack.json` is a strict UTF-8 JSON object of at most 65,536 bytes (64 KB) with
+these five required keys. A UTF-8 byte order mark at the start is accepted.
+Keep the JSON flat: nesting more than 16 levels deep is refused before parsing.
+No trailing comma after the last entry, no missing quotation marks and no
+comments. The folder must contain `pack.json` directly; bitweather does not
+search subfolders for it.
 
 ```json
 {
@@ -172,9 +180,9 @@ The wind file name is where the wind comes from; the arrow in the picture points
 - **Text file size:** `pack.json`, the readme and the licence may each be at
   most 65,536 bytes (64 KB). A larger file is refused without loading it.
 - **No extra files:** only `pack.json`, the 26 weather PNGs, the 13 metric
-  PNGs, and the optional root `README.md`/`LICENSE` files are allowed. The
-  checker also accepts plain readme/licence names or a `.txt` extension for
-  those two optional files.
+  PNGs, and the optional root readme/licence files are allowed. Computer files
+  starting with a dot, `Thumbs.db`, `desktop.ini` and `__MACOSX` are ignored.
+  The whole pack may have at most 1000 files.
 
 ## Checklist
 
@@ -191,7 +199,8 @@ The wind file name is where the wind comes from; the arrow in the picture points
 - [ ] each file has at most 32 distinct opaque colours
 - [ ] each PNG is under 4096 bytes and `pack.json`, readme and licence are at
       most 65,536 bytes
-- [ ] no extra files or folders (no code, scripts, hidden files or extra PNGs)
+- [ ] no extra files or folders (no code, scripts, extra PNGs or backup files)
+- [ ] at most 1000 files in the whole pack
 - [ ] `python3 scripts/validate_iconpack.py <folder>` prints `PASS`
 - [ ] if it prints `FAIL`, fix the pack and run it again; do not report done
       until it prints `PASS`
