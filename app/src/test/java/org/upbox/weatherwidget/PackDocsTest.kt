@@ -34,6 +34,17 @@ class PackDocsTest {
         }
     }
 
+    @Test
+    fun `example pack passes the Kotlin validator`() {
+        val example = File(repoRoot(), "docs/examples/iconpack-example")
+        val files = LinkedHashMap<String, ByteArray>()
+        example.walkTopDown().filter { it.isFile }.forEach { file ->
+            files[file.relativeTo(example).invariantSeparatorsPath] = file.readBytes()
+        }
+        val result = org.upbox.weatherwidget.data.IconPackValidator.validate(files)
+        assertTrue("example pack issues: ${result.issues}", result.valid)
+    }
+
     private fun repoRoot(): File {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {

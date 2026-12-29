@@ -191,6 +191,22 @@ class IconPackStoreTest {
     }
 
     @Test
+    fun `usual readme and licence names are installed into storage`() {
+        val files = customPack("Readme Pack")
+        files["readme.md"] = "Read me".toByteArray()
+        files["Licence.txt"] = "Licence text".toByteArray()
+        assertTrue(store.install(files) is IconPackInstallResult.Success)
+        assertEquals(
+            "Read me",
+            File(context.filesDir, "iconpacks/custom/readme.md").readText(),
+        )
+        assertEquals(
+            "Licence text",
+            File(context.filesDir, "iconpacks/custom/Licence.txt").readText(),
+        )
+    }
+
+    @Test
     fun `endless licence stream is stopped at the text limit`() {
         val tree = FakePackTree.fromAssetPack(context)
         val endless = EndlessInputStream()

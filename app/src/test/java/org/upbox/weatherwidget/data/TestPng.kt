@@ -76,6 +76,25 @@ object TestPng {
 
     fun solid(width: Int, height: Int, r: Int, g: Int, b: Int, a: Int = 255): ByteArray =
         rgba(width, height) { _, _ -> intArrayOf(r, g, b, a) }
+
+    fun corruptChunkCrc(bytes: ByteArray, chunkType: String): ByteArray {
+        val out = bytes.copyOf()
+        var pos = 8
+        while (pos + 12 <= out.size) {
+            val length = ((out[pos].toInt() and 0xFF) shl 24) or
+                ((out[pos + 1].toInt() and 0xFF) shl 16) or
+                ((out[pos + 2].toInt() and 0xFF) shl 8) or
+                (out[pos + 3].toInt() and 0xFF)
+            val type = String(out, pos + 4, 4, Charsets.US_ASCII)
+            if (type == chunkType) {
+                val crcLast = pos + 8 + length + 3
+                out[crcLast] = (out[crcLast].toInt() xor 0xFF).toByte()
+                return out
+            }
+            pos += 12 + length
+        }
+        error("chunk $chunkType not found")
+    }
 }
 
 /** Loads PNG/JSON test fixtures from app assets. */

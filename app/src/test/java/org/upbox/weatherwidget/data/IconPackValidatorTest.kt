@@ -260,6 +260,76 @@ class IconPackValidatorTest {
     }
 
     @Test
+    fun `damaged crc in any png chunk is refused`() {
+        for (chunk in listOf("IHDR", "IDAT", "IEND")) {
+            val files = defaultPack()
+            files["weather/RAIN_day.png"] =
+                TestPng.corruptChunkCrc(files.getValue("weather/RAIN_day.png"), chunk)
+            val result = IconPackValidator.validate(files)
+            assertFalse("damaged $chunk CRC should fail", result.valid)
+            val issue = result.issues.singleOrNull {
+                it.path == "weather/RAIN_day.png" && it.rule == "crc"
+            }
+            assertNotNull("expected crc issue for $chunk, got ${result.issues}", issue)
+            assertTrue(issue!!.message.contains(chunk))
+            assertTrue(issue.message.contains("CRC"))
+            assertTrue(issue.fix.isNotBlank())
+        }
+        assertTrue(IconPackValidator.validate(defaultPack()).valid)
+    }
+
+    @Test
+    fun `completely transparent icons are refused`() {
+        val files = defaultPack()
+        files["weather/RAIN_day.png"] = TestPng.solid(16, 16, 0, 0, 0, 0)
+        val result = IconPackValidator.validate(files)
+        assertFalse(result.valid)
+        val issue = result.issues.singleOrNull {
+            it.path == "weather/RAIN_day.png" && it.rule == "visible"
+        }
+        assertNotNull(issue)
+        assertTrue(issue!!.message.contains("completely transparent"))
+        assertTrue(issue.fix.isNotBlank())
+
+        val emptyPack = defaultPack()
+        for (path in emptyPack.keys.toList()) {
+            if (!path.endsWith(".png")) continue
+            val size = if (path.startsWith("weather/")) 16 else 8
+            emptyPack[path] = TestPng.solid(size, size, 0, 0, 0, 0)
+        }
+        val emptyResult = IconPackValidator.validate(emptyPack)
+        assertFalse(emptyResult.valid)
+        assertEquals(39, emptyResult.issues.count { it.rule == "visible" })
+    }
+
+    @Test
+    fun `usual readme and licence names are accepted only in the root`() {
+        val names = listOf(
+            "readme", "README", "ReadMe.md", "README.MD", "readme.txt",
+            "license", "LICENSE", "License.md", "LICENSE.TXT",
+            "licence", "LICENCE", "Licence.md", "licence.txt",
+        )
+        for (name in names) {
+            val files = defaultPack()
+            files[name] = "text".toByteArray()
+            val result = IconPackValidator.validate(files)
+            assertTrue("$name should be accepted: ${result.issues}", result.valid)
+        }
+        for (bad in listOf("docs/readme.md", "weather/LICENSE", "README.pdf", "LICENSE.rst")) {
+            val files = defaultPack()
+            files[bad] = "text".toByteArray()
+            val result = IconPackValidator.validate(files)
+            assertFalse("$bad should be refused", result.valid)
+            assertTrue(result.issues.any { it.path == bad && it.rule == "files" })
+        }
+        val bigLower = defaultPack()
+        bigLower["licence.txt"] = ByteArray(65537) { 'x'.code.toByte() }
+        val bigResult = IconPackValidator.validate(bigLower)
+        assertFalse(bigResult.valid)
+        assertTrue(bigResult.issues.any { it.path == "licence.txt" && it.rule == "file-size" })
+    }
+
+    @Test
     fun `missing license and unexpected files are reported`() {
         val files = defaultPack()
         files["pack.json"] = """{"format":"bitweather-iconpack","version":1,"name":"x","author":"y"}"""

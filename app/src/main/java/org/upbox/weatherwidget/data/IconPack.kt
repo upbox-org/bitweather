@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.util.zip.CRC32
 import java.util.zip.Inflater
 
 /** Icon pack format v1 constants shared by the validator, store and provider. */
@@ -41,13 +42,7 @@ object IconPackFormat {
         "wind_nw",
     )
 
-    val OPTIONAL_ROOT_FILES: Set<String> = setOf(
-        "README",
-        "README.md",
-        "README.txt",
-        "LICENSE",
-        "LICENSE.txt",
-    )
+    private val OPTIONAL_ROOT_FILE = Regex("(?i)^(readme|licen[cs]e)(\\.(md|txt))?$")
 
     /** Required relative path -> expected square edge length in pixels. */
     val REQUIRED_FILES: Map<String, Int> = buildMap {
@@ -67,11 +62,12 @@ object IconPackFormat {
     fun metricFile(name: String): String = "$METRIC_DIR/$name.png"
 
     fun isAllowedPath(path: String): Boolean =
-        path == PACK_JSON || path in REQUIRED_FILES || path in OPTIONAL_ROOT_FILES
+        path == PACK_JSON || path in REQUIRED_FILES || isOptionalRootFile(path)
 
     fun isPngPath(path: String): Boolean = path in REQUIRED_FILES && path != PACK_JSON
 
-    fun isOptionalRootFile(path: String): Boolean = path in OPTIONAL_ROOT_FILES
+    fun isOptionalRootFile(path: String): Boolean =
+        !path.contains('/') && OPTIONAL_ROOT_FILE.matches(path)
 }
 
 /** Bounded reads for files picked from a stranger's folder. */
@@ -181,6 +177,25 @@ internal object PngRgbaDecoder {
             throw PngDecodeException("PNG header has invalid dimensions ${width}x${height}.")
         }
         return PngHeader(width, height, bitDepth, colorType, interlace)
+    }
+
+    fun findDamagedChunkCrc(bytes: ByteArray): String? {
+        if (!hasSignature(bytes)) return null
+        val crc = CRC32()
+        var pos = 8
+        while (pos + 12 <= bytes.size) {
+            val length = readIntBE(bytes, pos)
+            if (length < 0 || pos + 12L + length > bytes.size.toLong()) return null
+            val type = String(bytes, pos + 4, 4, Charsets.US_ASCII)
+            val dataStart = pos + 8
+            crc.reset()
+            crc.update(bytes, pos + 4, 4 + length)
+            val stored = readIntBE(bytes, dataStart + length).toLong() and 0xFFFFFFFFL
+            if (crc.value != stored) return type
+            pos = dataStart + length + 4
+            if (type == "IEND") break
+        }
+        return null
     }
 
     fun decodeRgba(bytes: ByteArray, header: PngHeader): ByteArray {
@@ -625,6 +640,16 @@ object IconPackValidator {
             )
         }
 
+        val damagedChunk = PngRgbaDecoder.findDamagedChunkCrc(bytes)
+        if (damagedChunk != null) {
+            fail(
+                "crc",
+                "PNG chunk $damagedChunk has a damaged CRC checksum.",
+                "re-export the PNG from your editor; the file is damaged.",
+            )
+            return
+        }
+
         if (!formatOk) return
         val rgba = try {
             PngRgbaDecoder.decodeRgba(bytes, header)
@@ -638,6 +663,7 @@ object IconPackValidator {
         }
 
         var semiTransparentCount = 0
+        var opaquePixelCount = 0
         var firstX = 0
         var firstY = 0
         var firstAlpha = 0
@@ -656,6 +682,7 @@ object IconPackValidator {
                 }
                 semiTransparentCount++
             } else if (a == 255) {
+                opaquePixelCount++
                 opaqueColours += (r shl 16) or (g shl 8) or b
             }
         }
@@ -667,6 +694,13 @@ object IconPackValidator {
                     "255 (no anti-aliasing).",
                 "disable anti-aliasing in the editor, remove soft shadows/glow, and " +
                     "re-export with hard 0/255 alpha edges.",
+            )
+        }
+        if (semiTransparentCount == 0 && opaquePixelCount == 0) {
+            fail(
+                "visible",
+                "image is completely transparent; it has no visible pixels.",
+                "draw the icon with at least one opaque pixel (alpha 255).",
             )
         }
         if (opaqueColours.size > IconPackFormat.MAX_COLOURS) {

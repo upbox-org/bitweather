@@ -17,6 +17,7 @@ import re
 import struct
 import sys
 import unicodedata
+import zlib
 from pathlib import Path
 from typing import Dict, Iterable, List, Tuple
 
@@ -75,10 +76,14 @@ MAX_TEXT_BYTES = 65536  # inclusive
 MAX_JSON_DEPTH = 16
 MAX_TEXT_CHARS = 60
 UTF8_BOM = b"\xef\xbb\xbf"
-ALLOWED_OPTIONAL_ROOT_FILES = frozenset(
-    {"README", "README.md", "README.txt", "LICENSE", "LICENSE.txt"}
+OPTIONAL_ROOT_FILE_RE = re.compile(
+    r"^(readme|licen[cs]e)(\.(md|txt))?$", re.IGNORECASE
 )
 SPDX_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
+
+
+def is_optional_root_file(path: str) -> bool:
+    return "/" not in path and OPTIONAL_ROOT_FILE_RE.fullmatch(path) is not None
 FORBIDDEN_TEXT_CATEGORIES = frozenset({"Cc", "Zl", "Zp", "Cs"})
 
 
@@ -206,6 +211,25 @@ def list_files(root: Path) -> List[str]:
         for p in root.rglob("*")
         if p.is_file()
     )
+
+
+def damaged_png_chunk(data: bytes) -> str | None:
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    while pos + 12 <= len(data):
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        if pos + 12 + length > len(data):
+            return None
+        chunk_type = data[pos + 4:pos + 8]
+        stored = struct.unpack(">I", data[pos + 8 + length:pos + 12 + length])[0]
+        actual = zlib.crc32(data[pos + 4:pos + 8 + length]) & 0xFFFFFFFF
+        if actual != stored:
+            return chunk_type.decode("ascii", errors="replace")
+        pos += 12 + length
+        if chunk_type == b"IEND":
+            break
+    return None
 
 
 def read_ihdr(data: bytes) -> Tuple[int, int, int, int, int] | None:
@@ -381,6 +405,17 @@ def validate_png_file(
         f"resize/export the image at exactly {expected_size}x{expected_size} pixels.",
     )
 
+    damaged_chunk = damaged_png_chunk(data)
+    if damaged_chunk is not None:
+        reporter.check(
+            False,
+            "crc",
+            relative_path,
+            f"PNG chunk {damaged_chunk} has a damaged CRC checksum.",
+            "re-export the PNG from your editor; the file is damaged.",
+        )
+        return
+
     from io import BytesIO
 
     try:
@@ -424,6 +459,7 @@ def validate_png_file(
         return
 
     semi_transparent_count = 0
+    opaque_pixel_count = 0
     first_bad_alpha: Tuple[int, int, int] | None = None
     opaque_colours = set()
     for index in range(0, len(rgba_bytes), 4):
@@ -434,6 +470,7 @@ def validate_png_file(
                 first_bad_alpha = (pixel_index % image_width, pixel_index // image_width, a)
             semi_transparent_count += 1
         elif a == 255:
+            opaque_pixel_count += 1
             opaque_colours.add((r, g, b))
 
     if first_bad_alpha is not None:
@@ -455,6 +492,17 @@ def validate_png_file(
             relative_path,
             "alpha is hard 0 or 255 everywhere (no anti-aliasing).",
         )
+
+    if semi_transparent_count == 0 and opaque_pixel_count == 0:
+        reporter.check(
+            False,
+            "visible",
+            relative_path,
+            "image is completely transparent; it has no visible pixels.",
+            "draw the icon with at least one opaque pixel (alpha 255).",
+        )
+    else:
+        reporter.check(True, "visible", relative_path, "has visible pixels.")
 
     colour_count = len(opaque_colours)
     colours_ok = colour_count <= MAX_COLOURS
@@ -537,9 +585,11 @@ def validate_folder(folder: Path) -> int:
         return 1
 
     required = required_files()
-    allowed = set(required) | ALLOWED_OPTIONAL_ROOT_FILES
 
-    extra = [path for path in actual_files if path not in allowed]
+    extra = [
+        path for path in actual_files
+        if path not in required and not is_optional_root_file(path)
+    ]
     for path in extra:
         reporter.check(
             False,
@@ -581,7 +631,7 @@ def validate_folder(folder: Path) -> int:
         )
 
     for path in actual_files:
-        if path not in ALLOWED_OPTIONAL_ROOT_FILES:
+        if not is_optional_root_file(path):
             continue
         try:
             size = (folder / path).stat().st_size

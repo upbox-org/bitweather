@@ -7,9 +7,11 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 from typing import Callable
 
@@ -193,6 +195,74 @@ def main() -> int:
         "PASS",
         lambda folder: (folder / "pack.json").write_bytes(
             b"\xef\xbb\xbf" + (folder / "pack.json").read_bytes()
+        ),
+    )
+
+    def corrupt_crc(folder: Path, relative: str, chunk_type: str) -> None:
+        path = folder / relative
+        data = bytearray(path.read_bytes())
+        pos = 8
+        while pos + 12 <= len(data):
+            length = struct.unpack(">I", data[pos:pos + 4])[0]
+            kind = bytes(data[pos + 4:pos + 8])
+            if kind == chunk_type.encode("ascii"):
+                crc_pos = pos + 8 + length
+                data[crc_pos:crc_pos + 4] = struct.pack(
+                    ">I",
+                    (struct.unpack(">I", data[crc_pos:crc_pos + 4])[0] ^ 0xFFFFFFFF) & 0xFFFFFFFF,
+                )
+                path.write_bytes(bytes(data))
+                return
+            pos += 12 + length
+        raise AssertionError(f"chunk {chunk_type} not found in {relative}")
+
+    for chunk in ("IHDR", "IDAT", "IEND"):
+        run_case(
+            f"bad_crc_{chunk}",
+            1,
+            f"PNG chunk {chunk} has a damaged CRC checksum.",
+            lambda folder, chunk=chunk: corrupt_crc(folder, "weather/CLEAR_day.png", chunk),
+        )
+
+    def transparent_icon(folder: Path) -> None:
+        raw = b"".join(b"\0" + b"\0\0\0\0" * 16 for _ in range(16))
+        path = folder / "weather/CLEAR_day.png"
+        chunks = []
+
+        def chunk(kind: bytes, payload: bytes) -> bytes:
+            return struct.pack(">I", len(payload)) + kind + payload + struct.pack(
+                ">I", zlib.crc32(kind + payload) & 0xFFFFFFFF
+            )
+
+        chunks.append(chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0)))
+        chunks.append(chunk(b"IDAT", zlib.compress(raw)))
+        chunks.append(chunk(b"IEND", b""))
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"".join(chunks))
+
+    run_case(
+        "transparent_icon",
+        1,
+        "image is completely transparent; it has no visible pixels.",
+        transparent_icon,
+    )
+
+    for name in (
+        "readme", "README.MD", "readme.txt", "license", "LICENSE.md",
+        "licence", "Licence.TXT",
+    ):
+        run_case(
+            f"optional_name_{name}",
+            0,
+            "PASS",
+            lambda folder, name=name: (folder / name).write_text("x", encoding="utf-8"),
+        )
+    run_case(
+        "optional_name_nested",
+        1,
+        "unexpected file in icon pack",
+        lambda folder: (
+            (folder / "docs").mkdir(),
+            (folder / "docs/readme.md").write_text("x", encoding="utf-8"),
         ),
     )
     print("PASS all icon pack validator tests")
