@@ -65,18 +65,57 @@ class ParseErrorMessagesTest {
     }
 
     @Test
+    fun `error privacy removes own address and keeps server address and cause`() {
+        val ipv4 = "failed to connect to api.open-meteo.com/192.0.2.10 (port 443) " +
+            "from /192.0.2.23 (port 48238) after 10000ms"
+        assertEquals(
+            "failed to connect to api.open-meteo.com/192.0.2.10 (port 443) after 10000ms",
+            ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(ipv4),
+        )
+        val ipv6 = "failed to connect to api.open-meteo.com/2001:db8::2 (port 443) " +
+            "from /2001:db8::23%wlan0 (port 48238) after 10000ms: " +
+            "isConnected failed: ECONNREFUSED (Connection refused)"
+        assertEquals(
+            "failed to connect to api.open-meteo.com/2001:db8::2 (port 443) " +
+                "after 10000ms: isConnected failed: ECONNREFUSED (Connection refused)",
+            ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(ipv6),
+        )
+        assertEquals(
+            "failed to connect to api.open-meteo.com/192.0.2.10 (port 443)",
+            ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(
+                "failed to connect to api.open-meteo.com/192.0.2.10 (port 443) " +
+                    "from /:: (port 0)",
+            ),
+        )
+        val two = "OPEN_METEO: failed to connect to api.open-meteo.com/192.0.2.10 (port 443) " +
+            "from /198.51.100.23 (port 48238) after 10000ms | " +
+            "OPEN_METEO: failed to connect to api.open-meteo.com/2001:db8::2 (port 443) " +
+            "from /2001:db8::23 (port 48239) after 10000ms"
+        val cleaned = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(two).orEmpty()
+        assertFalse(cleaned.contains("198.51.100.23"))
+        assertFalse(cleaned.contains("2001:db8::23"))
+        assertTrue(cleaned.contains("api.open-meteo.com/192.0.2.10 (port 443)"))
+        assertTrue(cleaned.contains("api.open-meteo.com/2001:db8::2 (port 443)"))
+        assertTrue(cleaned.contains("after 10000ms | OPEN_METEO:"))
+        val noFrom = "Open-Meteo network error: Unable to resolve host"
+        assertEquals(noFrom, ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(noFrom))
+        val sentence = "This error comes from the weather service."
+        assertEquals(sentence, ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(sentence))
+    }
+
+    @Test
     fun `error privacy cuts JSON input and request queries`() {
         val raw = """OPEN_METEO: Could not parse Open-Meteo JSON: JSON input: {"latitude":$latitude,"longitude":$longitude,"url":"https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude"}"""
-        val cut = ErrorPrivacy.cutUrlQueries(raw).orEmpty()
+        val cut = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(raw).orEmpty()
         assertEquals("OPEN_METEO: Could not parse Open-Meteo JSON:", cut)
         assertFalse("JSON input must be cut: $cut", cut.contains("JSON input"))
         assertFalse("latitude leaked: $cut", cut.contains(latitude))
         assertFalse("longitude leaked: $cut", cut.contains(longitude))
         assertEquals(
             "could not read https://api.open-meteo.com/v1/forecast",
-            ErrorPrivacy.cutUrlQueries("could not read https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude"),
+            ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress("could not read https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude"),
         )
-        assertEquals("plain text", ErrorPrivacy.cutUrlQueries("plain text"))
-        assertNull(ErrorPrivacy.cutUrlQueries(null))
+        assertEquals("plain text", ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress("plain text"))
+        assertNull(ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(null))
     }
 }

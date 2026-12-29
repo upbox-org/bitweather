@@ -171,7 +171,7 @@ class DiagnosticsPrivacyTest {
             Context.MODE_PRIVATE,
         ).getString("last_error", null).orEmpty()
         assertFalse(raw.contains("?"))
-        assertEquals("plain text", ErrorPrivacy.cutUrlQueries("plain text"))
-        assertNull(ErrorPrivacy.cutUrlQueries(null))
+        assertEquals("plain text", ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress("plain text"))
+        assertNull(ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(null))
     }
 }
