@@ -129,9 +129,9 @@ directly and does not depend on the provider.
 - **Place search:** `https://geocoding-api.open-meteo.com/v1/search` with
   `language` from the device locale, `count=5`, `format=json`; no API key. The
   manual fallback stores raw coordinates plus a user-editable display name.
-- **Modes:** Auto (Breezy, then Open-Meteo), Breezy only, Open-Meteo only.
-  Open-Meteo-only mode requires no Breezy place; Auto tries Breezy first and
-  only calls Open-Meteo when Breezy fails or is absent.
+- **Modes:** Automatic: Breezy Weather, otherwise Open-Meteo; Breezy Weather only;
+  Open-Meteo only. Open-Meteo-only mode requires no Breezy place; Automatic
+  tries Breezy first and only calls Open-Meteo when Breezy fails or is absent.
 - **Cache:** last good result is stored as JSON in `files/weather_cache.json`,
   marked stale after 3 hours, and retained on refresh failures so a client
   never becomes empty when cached data exists.
@@ -194,8 +194,8 @@ Release builds need the four signing environment variables
 release build fails with a clear error instead of using the debug key. See
 [`RELEASE.md`](RELEASE.md) for keystore creation, secret setup and tagging.
 
-The README pictures in `docs/images/` are generated from committed screenshots
-by running:
+The README pictures in `docs/images/` (including the app icon rendered from the
+adaptive-icon vector drawables) are generated from committed files by running:
 
 ```bash
 python3 scripts/build_readme_images.py
@@ -203,7 +203,9 @@ python3 scripts/build_readme_images.py
 
 The script needs Python with Pillow and only uses files committed in the
 repository. `scripts/check.sh` runs the same script with `--check` to verify
-that `docs/images/` is up to date.
+that `docs/images/` is up to date. For `settings.png` it uses the top part of
+the Maestro settings reference once that reference no longer matches the legacy
+old-screen hash.
 
 The example weather for the README references in `screenshots/example/` and
 the launcher widget previews in `app/src/main/res/drawable-xxhdpi/widget_preview.png`
@@ -362,6 +364,7 @@ scripts/env.sh               Toolchain discovery environment
 scripts/check.sh             Lint + tests + assemble debug gate
 scripts/clock-check.sh       Measures real minute changes of the widget over adb (phone or emulator)
 scripts/check_links.py       Markdown link and anchor checker (whole repository)
+scripts/check_app_names.py   Checks README/HOWTO names and issue-form source options against strings.xml
 scripts/build_readme_images.py Deterministic generator for docs/images/ README pictures
 scripts/build_widget_previews.py Copies/checks the launcher widget preview drawables
 scripts/readability_report.py Edge readability gate (layout-plan ink masks)

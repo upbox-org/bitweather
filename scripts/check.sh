@@ -59,6 +59,12 @@ if ! python3 "$ROOT_DIR/scripts/check_links.py"; then
     exit 1
 fi
 
+# README First steps, ICONPACK_HOWTO app steps and issue-form source options use app names.
+if ! python3 "$ROOT_DIR/scripts/check_app_names.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
 # The project URL lives in one translatable=false string; README, issue link and app agree.
 if ! python3 "$ROOT_DIR/scripts/check_project_url.py"; then
     echo "FAIL"
