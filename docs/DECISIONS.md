@@ -1283,3 +1283,88 @@ libraries (and OkHttp's MPL-2.0 Public Suffix notice), and the APK ships
 `assets/licenses/Apache-2.0.txt`, `GPL-3.0-or-later.txt` and
 `THIRD-PARTY-NOTICES.txt` alongside the three OFL font texts and the existing
 OkHttp notice; built-in icon packs and docs images are GPL-3.0-or-later.
+
+## 2026-12-29 - Widget-list preview and shared example weather
+
+Android 12 to 14 prefer a scalable `previewLayout` (it takes precedence over
+`previewImage`), Android 15 and later can receive a generated preview through
+`AppWidgetManager.setWidgetPreview`, and both fall back to `previewImage`; we
+keep `android:previewImage` alone because the widget is one bitmap without
+theme-dependent views and a layout would not show the real picture. Launchers
+size widget previews to the widget's default size (`targetCellWidth` and
+`targetCellHeight`, or `minWidth` and `minHeight` on older versions), so the
+static preview is 960x450 px in `drawable-xxhdpi` (320x150 dp), close to a real
+4x2 widget (the test reference is 864x420 px at density 2.75, 314x153 dp). The
+English default and German `drawable-de-xxhdpi` picture are drawn by the real
+renderer from the shared example weather (Mon 2026-12-21 21:02 in Berlin,
+cloudy, 60% rain from 23:00), which also drives the regenerated README
+pictures.
+
+## 2026-12-29 - Letter height instead of equal steps
+
+**Problem.** All fonts used the same text steps (whole multiples of their
+`nativePx`), for example 6/4/3/3 for clock, date, details and forecast at text
+size Standard. But digits are 7 font cells high in Press Start 2P, 5 in Micro 5
+and 15 in Jersey 15, so Micro 5 looked small and tight. In addition the planner
+counted the line height from the font file. Micro 5 reserves 11 cells there for
+letters that need 7 to 8, and stepped down although there was room. Its forecast
+digits fell to 0.40 mm at 250x110 dp.
+
+**Letter height.** Press Start 2P is the reference. `WidgetTextSteps` takes the
+height its digits have in a row, limited by the row height but not by the length
+of the texts, and gives every other font the nearest whole step, never below
+`MIN_CAP_HEIGHT_DP`. A long place name can therefore still make one font step
+down without the others following.
+
+**Line height.** Rows are measured by drawn letters
+(`WidgetTextMetrics.letters`): from the degree sign or the accents of the text
+down to the descenders. For Press Start 2P that is exactly the line height of the
+font file, so its steps and positions stay the same.
+
+**Jersey 15.** Its steps are coarse (15 px of digit height each). The nearest
+step would shrink its clock and date on most launcher sizes, so a font may also
+keep a larger step, up to the old preferred one, if its full line height fits.
+
+**Icons.** Outlines around icons are never wider than with Press Start 2P. The
+forecast text of a matched font gives up at most a third of its height, not below
+the minimum, before the forecast icon falls to its smallest size (16 px). Jersey
+15 has no step in between and may go down to the minimum for that. At 320 dpi one
+step of Micro 5 is too coarse for both on low widgets. There the text wins.
+
+**Date and place.** They need a visible gap of at least two digits, otherwise the
+row steps down, by at most a third and not below the minimum. With one space
+between them, "Dec 20 Berlin 4°" read like one sentence. This is the only change
+for Press Start 2P.
+
+`WidgetLetterHeightTest` checks all of this for three fonts, six widget sizes,
+five densities, two languages and three text sizes.
+
+## 2026-12-29 - App icon drawn as text
+
+The placeholder icon mixed three block sizes, crossed the area that every
+launcher shape shows, and used the same drawing for themed icons, where sun and
+cloud became one blob. The new icon is a text drawing in
+`scripts/gen_app_icon.py`, which writes foreground, background and monochrome
+as vector drawables.
+
+**Grid.** One art pixel is 3 dp. The visible 72 dp are 24 art pixels and start
+exactly on a grid line; with 4 dp they would start in the middle of a pixel.
+Everything stays inside the 66 dp circle.
+
+**No seams.** Launchers scale the icon to uneven sizes. Two shapes that only
+meet at an edge are both half transparent there, and the background shines
+through as a hairline. Each colour therefore also lies under the colours painted
+over it. Chromium, which draws with Skia like Android, showed no such pixel in
+158 renderings per icon at even and uneven sizes, among them the usual ones at
+420 and 480 dpi; separate shapes per colour showed them in 150 of 158.
+
+**Launch screen.** `windowSplashScreenBackground` stays unset. From Android 12
+the system draws only the foreground, without a circle, when the contrast
+between icon background and window background is below 2
+(`SplashscreenContentDrawer`, read in the sources of Android 12 and 16). The
+launch screen then has the colour of the app that follows it; a colour of its
+own would flash up blue before the dark app.
+
+**Check.** `scripts/check_app_icon.py` runs in `scripts/check.sh`. It fails on
+the old icon, on a drawable changed by hand and on a monochrome that equals the
+foreground. Not verified on a real phone or launcher.

@@ -47,6 +47,12 @@ if ! "$PYTHON_BIN" scripts/check_iconpack_docs.py; then
     exit 1
 fi
 
+# The app icon matches its script and fits every launcher shape.
+if ! python3 "$ROOT_DIR/scripts/check_app_icon.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
 # Every local Markdown link, image and heading anchor in the repository resolves.
 if ! python3 "$ROOT_DIR/scripts/check_links.py"; then
     echo "FAIL"
@@ -104,6 +110,13 @@ fi
 
 # Robot-generated screenshot goldens (widget bitmaps and settings screens).
 if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then
+    echo "FAIL"
+    exit 1
+fi
+
+# The committed launcher widget previews match the renderer references
+# (verified by ExampleWeatherImagesTest) and stay below the size budget.
+if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/build_widget_previews.py" --check; then
     echo "FAIL"
     exit 1
 fi

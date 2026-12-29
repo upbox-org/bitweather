@@ -74,6 +74,10 @@ cd bitweather
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. For the full check and other details, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+## Report a problem
+
+Open an [issue](https://github.com/upbox-org/bitweather/issues/new/choose) and fill in the bug report form.
+
 ## Licence and credits
 
 bitweather is free software licensed under the **GNU General Public License, version 3 or later** (`GPL-3.0-or-later`). See [LICENSE](LICENSE).

@@ -281,6 +281,10 @@ partial alpha. Emulator screenshots for each font at 4x2 and 5x2 are recorded
 in [`screenshots/README.md`](screenshots/README.md).
 
 
+Since 2026-12-29 other fonts are matched to the letter height of Press Start 2P, so
+the steps of Micro 5 and Jersey 15 in this table are historical. See "Letter
+height instead of equal steps" in [`DECISIONS.md`](DECISIONS.md).
+
 ## Micro 5 line pitch and equal row gaps (0.8.1)
 
 The layout planner now tightens every visible row rectangle to its rendered

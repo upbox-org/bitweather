@@ -4,7 +4,7 @@
 Endpoints:
   GET /health
   GET /resume-config
-  GET /home-widget                     fix AVD clock, redraw widget, show home page
+  GET /home-widget                     set AVD clock, redraw widget, press HOME only
   GET /settle-screen                   wait until two exact screenshots 300 ms apart match
   GET /scroll-config?swipes=N          reopen ConfigActivity at top and swipe N times
   GET /activity?name=LABEL&expect=SUBSTRING&wait=MS
@@ -31,7 +31,6 @@ import sqlite3
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -46,10 +45,8 @@ BREEZY_DEBUG_PERMISSION = "org.breezyweather.debug.READ_PROVIDER"
 FIXED_CLOCK_COMMAND = "122121022026.00"
 FIXED_DATE = dt.date(2026, 12, 21)
 EXPECTED_BREEZY_YESTERDAY = FIXED_DATE - dt.timedelta(days=1)
-HOME_WIDGET_ATTEMPTS = 4
 SETTLE_INTERVAL = 0.3
 SETTLE_TIMEOUT = 15.0
-BOUNDS_RE = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
 
 
 def _adb_prefix() -> list[str]:
@@ -101,74 +98,7 @@ def _log_event(filename: str, message: str) -> None:
     print(f"{filename}: {message}", flush=True)
 
 
-def _screen_size() -> tuple[int, int]:
-    cached = CONFIG.get("screen_size")
-    if isinstance(cached, tuple) and len(cached) == 2:
-        return cached  # type: ignore[return-value]
-    width = height = 0
-    output = _text(_shell("wm", "size", timeout=30))
-    for line in output.splitlines():
-        match = re.search(r"(?:Physical|Override) size:\s*(\d+)x(\d+)", line)
-        if match:
-            width, height = (int(match.group(1)), int(match.group(2)))
-            break
-    CONFIG["screen_size"] = (width, height)
-    return width, height
-
-
-def _ui_hierarchy_xml() -> str:
-    remote = "/data/local/tmp/bitweather-window.xml"
-    proc = _shell("uiautomator", "dump", remote, timeout=30)
-    if proc.returncode != 0:
-        return ""
-    raw = _run([*_adb_prefix(), "exec-out", "cat", remote], timeout=30)
-    if raw.returncode != 0 or not raw.stdout:
-        return ""
-    return (
-        raw.stdout.decode("utf-8", "replace")
-        if isinstance(raw.stdout, bytes)
-        else str(raw.stdout)
-    )
-
-
-def widget_root_visible(xml_text: str | None = None) -> bool:
-    text = _ui_hierarchy_xml() if xml_text is None else xml_text
-    if not text:
-        return False
-    try:
-        root = ET.fromstring(text)
-    except ET.ParseError:
-        return False
-    screen_w, screen_h = _screen_size()
-    for node in root.iter("node"):
-        attrs = node.attrib
-        if attrs.get("resource-id") != f"{PACKAGE}:id/widget_root":
-            continue
-        if attrs.get("visible-to-user") == "false":
-            continue
-        match = BOUNDS_RE.fullmatch(attrs.get("bounds", "").strip())
-        if not match:
-            continue
-        x1, y1, x2, y2 = (int(v) for v in match.groups())
-        if x2 <= x1 or y2 <= y1 or x2 <= 0 or y2 <= 0:
-            continue
-        if screen_w and screen_h and (x1 >= screen_w or y1 >= screen_h):
-            continue
-        return True
-    return False
-
-
-def _wait_for_widget(timeout: float = 2.0) -> bool:
-    deadline = time.monotonic() + timeout
-    while True:
-        if widget_root_visible():
-            return True
-        if time.monotonic() >= deadline:
-            return False
-        time.sleep(0.2)
-
-
-def home_widget() -> int:
+def home_widget() -> None:
     fix_clock()
     proc = _shell(
         "am",
@@ -186,52 +116,7 @@ def home_widget() -> int:
     output = _text(proc)
     if proc.returncode != 0 or "Broadcast completed" not in output:
         raise RuntimeError(f"fixture redraw broadcast failed: {output.strip()}")
-    for attempt in range(1, HOME_WIDGET_ATTEMPTS + 1):
-        if attempt > 1:
-            _log_event(
-                "home_widget_attempts.log",
-                f"retry attempt {attempt}/{HOME_WIDGET_ATTEMPTS}: "
-                f"widget_root was not visible after attempt {attempt - 1}",
-            )
-        else:
-            _log_event(
-                "home_widget_attempts.log",
-                f"attempt {attempt}/{HOME_WIDGET_ATTEMPTS}: HOME then look",
-            )
-        _shell("input", "keyevent", "KEYCODE_HOME", timeout=30)
-        if _wait_for_widget(timeout=2.0):
-            _log_event(
-                "home_widget_attempts.log",
-                f"widget_root visible on attempt {attempt} after HOME",
-            )
-            return attempt
-        _log_event(
-            "home_widget_attempts.log",
-            f"attempt {attempt}/{HOME_WIDGET_ATTEMPTS}: "
-            "widget_root not visible after HOME; swipe left",
-        )
-        _shell(
-            "input", "swipe", "972", "1200", "108", "1200", "300", timeout=30
-        )
-        if _wait_for_widget(timeout=2.5):
-            _log_event(
-                "home_widget_attempts.log",
-                f"widget_root visible on attempt {attempt} after swipe",
-            )
-            return attempt
-        _log_event(
-            "home_widget_attempts.log",
-            f"attempt {attempt}/{HOME_WIDGET_ATTEMPTS}: "
-            "widget_root not visible after swipe",
-        )
-    _log_event(
-        "home_widget_attempts.log",
-        f"FAIL: widget_root missing after {HOME_WIDGET_ATTEMPTS} attempts",
-    )
-    raise RuntimeError(
-        f"widget_root {PACKAGE}:id/widget_root missing on home screen "
-        f"after {HOME_WIDGET_ATTEMPTS} attempts"
-    )
+    _shell("input", "keyevent", "KEYCODE_HOME", timeout=30)
 
 
 def _screencap_png() -> bytes:
@@ -264,27 +149,9 @@ def _status_bar_height() -> int:
             if height:
                 break
     if height == 0:
-        xml = _ui_hierarchy_xml()
-        if xml:
-            try:
-                root = ET.fromstring(xml)
-            except ET.ParseError:
-                root = None
-            if root is not None:
-                for node in root.iter("node"):
-                    rid = node.attrib.get("resource-id", "")
-                    if rid in (
-                        "com.android.systemui:id/status_bar",
-                        "com.android.systemui:id/status_bar_container",
-                    ):
-                        match = BOUNDS_RE.fullmatch(
-                            node.attrib.get("bounds", "").strip()
-                        )
-                        if match:
-                            top, bottom = int(match.group(2)), int(match.group(4))
-                            if top == 0 and bottom > 0:
-                                height = bottom
-                                break
+        raise RuntimeError(
+            "could not determine status bar height from dumpsys window"
+        )
     CONFIG["status_bar_height"] = height
     return height
 
@@ -607,8 +474,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if url.path == "/home-widget":
-                attempts = home_widget()
-                self.send_text(200, f"home widget (attempts={attempts})")
+                home_widget()
+                self.send_text(200, "home widget")
                 return
             if url.path == "/settle-screen":
                 try:

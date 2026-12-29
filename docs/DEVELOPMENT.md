@@ -207,6 +207,17 @@ The script needs Python with Pillow and only uses files committed in the
 repository. `scripts/check.sh` runs the same script with `--check` to verify
 that `docs/images/` is up to date.
 
+The example weather for the README references in `screenshots/example/` and
+the launcher widget previews in `app/src/main/res/drawable-xxhdpi/widget_preview.png`
+and `drawable-de-xxhdpi/widget_preview.png` comes from the shared
+`ExampleWeather` object in
+`app/src/test/java/org/upbox/weatherwidget/screenshot/ExampleWeather.kt`.
+`ExampleWeatherImagesTest` renders and verifies all of those pictures with the
+real renderer; run it with `-PbitweatherScreenshotMode=record` to rewrite them.
+`scripts/build_widget_previews.py --check` verifies the committed drawables
+against the renderer references and the 60 KB budget and is part of
+`scripts/check.sh`.
+
 To rebuild the README page screenshots locally, render `README.md` to HTML and
 check it in light and dark mode at desktop and phone widths. The rendered page
 is not part of the build gate.
@@ -342,6 +353,7 @@ docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup d
 docs/ICONS.md                Icon pack format v1, validation, placeholders and replacement guide
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
 docs/images/                 Generated README pictures (build with scripts/build_readme_images.py)
+screenshots/example/         Renderer references for README pictures and widget-list previews
 docs/screenshots/            Placeholder icon contact sheets and emulator widget screenshots
 docs/REPORT-0.8.1.md         0.8.1 historical report with 0.8.2 correction notes
 docs/REPORT-0.8.2.md         0.8.2 edge gate, scores, white before/after, golden changes
@@ -353,6 +365,7 @@ scripts/check.sh             Lint + tests + assemble debug gate
 scripts/clock-check.sh       Measures real minute changes of the widget over adb (phone or emulator)
 scripts/check_links.py       Markdown link and anchor checker (whole repository)
 scripts/build_readme_images.py Deterministic generator for docs/images/ README pictures
+scripts/build_widget_previews.py Copies/checks the launcher widget preview drawables
 scripts/readability_report.py Edge readability gate (layout-plan ink masks)
 scripts/readability_negative_test.py Permanent negative gate tests
 scripts/assemble_readability_manifest.py Combine per-golden readability metadata
@@ -361,6 +374,8 @@ scripts/check_font_grid.py   Font outline pixel-grid checker (fontTools)
 scripts/check_font_render.py FreeType native vs 4x crispness proof + preview
 scripts/check_fonts.py       Checks fonts.json against bundled TTF files and the grid checker
 scripts/gen_placeholder_icons.py  Deterministic Pillow generator for placeholder packs
+scripts/gen_app_icon.py     The app icon as a text drawing; writes the three ic_launcher drawables
+scripts/check_app_icon.py   Checks the app icon: matches the script, grid, 66 dp circle, monochrome parts
 scripts/validate_iconpack.py Icon pack format v1 validator (Pillow)
 scripts/check_iconpack_docs.py Checks every file named in ICONPACK_FORMAT.md exists in the example pack
 .github/workflows/build.yml  Manual debug CI workflow
