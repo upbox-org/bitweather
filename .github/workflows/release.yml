@@ -26,6 +26,32 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Refuse an existing release for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh api --paginate --slurp "repos/${REPO}/releases?per_page=100" > release-check.json
+          python3 - "${TAG}" release-check.json <<'PY'
+          import json
+          import sys
+
+          tag, path = sys.argv[1], sys.argv[2]
+          pages = json.load(open(path, encoding="utf-8"))
+          releases = [release for page in pages for release in page]
+          for release in releases:
+              if release.get("tag_name") == tag:
+                  kind = "draft" if release.get("draft") else "published"
+                  print(
+                      f"FAIL: a {kind} GitHub release for {tag} already exists. "
+                      "Delete it or use a new version tag; refusing to create a second release.",
+                      file=sys.stderr,
+                  )
+                  raise SystemExit(1)
+          print(f"OK: no GitHub release exists for {tag} yet.")
+          PY
+
       - name: Check release tag against version and previous release
         run: python3 scripts/check_release_tag.py "${GITHUB_REF_NAME}"
 

@@ -148,6 +148,22 @@ def main(argv: list[str]) -> int:
                 file=sys.stderr,
             )
             return 1
+        stamp_file = repo / "build" / "check-gate-commit.txt"
+        stamp_commit = stamp_file.read_text(encoding="utf-8").strip() if stamp_file.is_file() else ""
+        if not re.fullmatch(r"[0-9a-f]{40}", stamp_commit):
+            print(
+                "FAIL: no full quality gate stamp in build/check-gate-commit.txt; "
+                "run bash scripts/check.sh on this commit before tagging.",
+                file=sys.stderr,
+            )
+            return 1
+        if stamp_commit != commit:
+            print(
+                f"FAIL: full quality gate stamp is for commit {stamp_commit}, "
+                f"not HEAD {commit}; rerun bash scripts/check.sh on this commit.",
+                file=sys.stderr,
+            )
+            return 1
         commit_label = f"HEAD commit {commit}"
     origin_main = git(
         repo, "rev-parse", "--verify", "--quiet", "origin/main^{commit}"

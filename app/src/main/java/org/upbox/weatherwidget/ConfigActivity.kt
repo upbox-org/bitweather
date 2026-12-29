@@ -1332,7 +1332,11 @@ class ConfigActivity : Activity() {
     private fun renderWeatherSection() {
         val snapshot = repository.cachedSnapshot()
         currentPlaceView.text = currentPlaceText()
-        weatherStatusView.text = WeatherStatus.statusLine(this, snapshot)
+        weatherStatusView.text = WeatherStatus.statusLine(
+            this,
+            snapshot,
+            previewController.nowMillisProvider(),
+        )
         val statuses = BreezyAccess.status(this)
         val installed = statuses.filter { it.installed }
         val connected = installed.any { it.permissionGranted }
