@@ -374,6 +374,8 @@ scripts/check_font_grid.py   Font outline pixel-grid checker (fontTools)
 scripts/check_font_render.py FreeType native vs 4x crispness proof + preview
 scripts/check_fonts.py       Checks fonts.json against bundled TTF files and the grid checker
 scripts/gen_placeholder_icons.py  Deterministic Pillow generator for placeholder packs
+scripts/gen_app_icon.py     The app icon as a text drawing; writes the three ic_launcher drawables
+scripts/check_app_icon.py   Checks the app icon: matches the script, grid, 66 dp circle, monochrome parts
 scripts/validate_iconpack.py Icon pack format v1 validator (Pillow)
 scripts/check_iconpack_docs.py Checks every file named in ICONPACK_FORMAT.md exists in the example pack
 .github/workflows/build.yml  Manual debug CI workflow

@@ -100,6 +100,8 @@ the APK.
 The built-in icon packs (`app/src/main/assets/iconpack`,
 `iconpack-mono`, `iconpack-dark`) are original artwork by `upbox-org` under
 GPL-3.0-or-later (stated in each `pack.json`), covered by the project LICENSE.
+The app icon (`scripts/gen_app_icon.py` and the `ic_launcher` drawables it
+writes) is original artwork under GPL-3.0-or-later as well.
 The example pack in `docs/examples/iconpack-example/` carries its own
 GPL-3.0-or-later `LICENSE` file and `pack.json`. Documentation screenshots and
 rendered widget goldens are part of the GPL-3.0-or-later repository; the
