@@ -82,6 +82,7 @@ import org.upbox.weatherwidget.data.WindUnit
 import java.text.DateFormat
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.UUID
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -976,19 +977,24 @@ class ConfigActivity : Activity() {
 
     private fun onPlaceChanged() {
         RefreshScheduler.schedulePeriodic(this)
-        RefreshScheduler.enqueueAfterPlaceChange(this, PLACE_RETRY_DELAY_MILLIS)
+        RefreshScheduler.cancelImmediate(this)
+        val retryId = RefreshScheduler.enqueueAfterPlaceChange(this, PLACE_RETRY_DELAY_MILLIS)
         render()
-        refreshNow(requeueOnFailure = true)
+        refreshNow(requeueOnFailure = true, placeRetryId = retryId)
     }
 
-    private fun refreshNow(requeueOnFailure: Boolean = false) {
+    private fun refreshNow(
+        requeueOnFailure: Boolean = false,
+        placeRetryId: UUID? = null,
+    ) {
         refreshButton.isEnabled = false
         weatherStatusView.text = getString(R.string.config_refreshing)
         refresher.refresh { result ->
             if (requeueOnFailure) {
                 when (result) {
-                    is RefreshResult.Success ->
-                        RefreshScheduler.cancelImmediate(applicationContext)
+                    is RefreshResult.Success -> placeRetryId?.let {
+                        RefreshScheduler.cancelPlaceRetry(applicationContext, it)
+                    }
                     is RefreshResult.Failure ->
                         RefreshScheduler.enqueueAfterPlaceChange(applicationContext, 0L)
                 }

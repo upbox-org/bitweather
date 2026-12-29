@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 class RefreshWorker(
@@ -92,6 +93,7 @@ object RefreshPolicy {
 object RefreshScheduler {
     const val PERIODIC_WORK_NAME = "bitweather_weather_refresh_periodic"
     const val IMMEDIATE_WORK_NAME = "bitweather_weather_refresh_immediate"
+    const val PLACE_WORK_NAME = "bitweather_weather_refresh_place"
     const val BROADCAST_WORK_NAME = "bitweather_weather_refresh_broadcast"
     const val INPUT_RETRY = "retry"
 
@@ -150,7 +152,7 @@ object RefreshScheduler {
         waitingAfterAttempt = lastAttempt
     }
 
-    fun enqueueAfterPlaceChange(context: Context, delayMillis: Long) {
+    fun enqueueAfterPlaceChange(context: Context, delayMillis: Long): UUID {
         val app = context.applicationContext
         val mode = SharedPrefsWeatherSettings(app).mode
         val request = OneTimeWorkRequestBuilder<RefreshWorker>()
@@ -159,10 +161,15 @@ object RefreshScheduler {
             .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
             .build()
         WorkManager.getInstance(app).enqueueUniqueWork(
-            IMMEDIATE_WORK_NAME,
+            PLACE_WORK_NAME,
             ExistingWorkPolicy.REPLACE,
             request,
         )
+        return request.id
+    }
+
+    fun cancelPlaceRetry(context: Context, id: UUID) {
+        WorkManager.getInstance(context.applicationContext).cancelWorkById(id)
     }
 
     fun cancelImmediate(context: Context) {
