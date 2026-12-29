@@ -88,6 +88,7 @@
     <string name="widget_no_data">No data</string>
     <string name="widget_no_weather_data">No weather data</string>
     <string name="widget_content_description_placeholder">Weather</string>
+    <string name="widget_breezy_opening">Opening Breezy Weather…</string>
     <string name="widget_breezy_missing">Breezy Weather is not installed</string>
     <string name="widget_dir_n">N</string>
     <string name="widget_dir_ne">NE</string>

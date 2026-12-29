@@ -321,6 +321,50 @@ class BreezyForecastTapTest {
         assertTrue(tap.get().isFinishing)
     }
 
+    private fun openingToasts(): List<ShadowToast> =
+        Shadows.shadowOf(context as Application).shownToasts
+            .map { Shadows.shadowOf(it) }
+
+    @Test
+    fun `long wait shows a toast that disappears with the answer`() {
+        val breezyStarted = slowBreezy()
+        tap("2026-12-23")
+        // Setting up the activity already moved the clock a little.
+        runMain(Duration.ofMillis(500))
+        assertEquals(0, openingToasts().size)
+        runMain(Duration.ofMillis(400))
+        assertEquals(1, openingToasts().size)
+        assertEquals(
+            context.getString(R.string.widget_breezy_opening),
+            ShadowToast.getTextOfLatestToast(),
+        )
+        assertFalse(openingToasts().single().isCancelled)
+        breezyStarted.countDown()
+        awaitLookup()
+        assertTrue(openingToasts().single().isCancelled)
+    }
+
+    @Test
+    fun `toast disappears when the user leaves`() {
+        val breezyStarted = slowBreezy()
+        val tap = tap("2026-12-23")
+        runMain(Duration.ofSeconds(1))
+        assertFalse(openingToasts().single().isCancelled)
+        tap.pause().stop()
+        assertTrue(openingToasts().single().isCancelled)
+        breezyStarted.countDown()
+        awaitLookup()
+    }
+
+    @Test
+    fun `quick answer shows no toast`() {
+        FakeBreezyProvider.weatherJson = weatherJson(weekFromYesterday.map { localMidnight(it) })
+        tap("2026-12-23")
+        awaitLookup()
+        runMain(Duration.ofSeconds(5))
+        assertEquals(0, openingToasts().size)
+    }
+
     @Test
     fun `Breezy that never answers opens on today after the limit`() {
         val never = slowBreezy()

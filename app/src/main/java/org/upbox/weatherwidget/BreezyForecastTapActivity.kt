@@ -19,7 +19,8 @@ import kotlin.concurrent.thread
  * opens Breezy on exactly that day. If Breezy is not running, Android has to
  * start it before its ContentProvider answers, which takes noticeably longer
  * than a second on a busy phone. The lookup therefore runs on its own thread
- * and the home screen stays visible behind this transparent activity.
+ * and the home screen stays visible behind this transparent activity. If the
+ * answer takes longer than [SIGN_MILLIS], a toast shows that the tap counted.
  *
  * Breezy is only opened while this activity is in front: leaving it with Back
  * or Home, switching the screen off or tapping another day drops the lookup.
@@ -36,6 +37,7 @@ class BreezyForecastTapActivity : Activity() {
     private var lookup: Lookup? = null
     private var inFront = false
     private var openWhenInFront: (() -> Unit)? = null
+    private var openingToast: Toast? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +54,7 @@ class BreezyForecastTapActivity : Activity() {
             { current.activity?.onAnswer(BreezyForecastResolver.today(app)) },
             MAX_WAIT_MILLIS,
         )
+        main.postDelayed({ current.activity?.showOpening() }, SIGN_MILLIS)
         thread(isDaemon = true, name = "breezy-forecast-index") {
             val resolution = BreezyForecastResolver.resolve(app, date)
             main.post { current.activity?.onAnswer(resolution) }
@@ -83,7 +86,18 @@ class BreezyForecastTapActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun showOpening() {
+        if (!inFront) return
+        openingToast = Toast.makeText(
+            applicationContext,
+            R.string.widget_breezy_opening,
+            Toast.LENGTH_SHORT,
+        ).apply { show() }
+    }
+
     private fun dropLookup() {
+        openingToast?.cancel()
+        openingToast = null
         handler.removeCallbacksAndMessages(null)
         lookup?.activity = null
         lookup = null
@@ -135,5 +149,8 @@ class BreezyForecastTapActivity : Activity() {
     companion object {
         /** Android itself gives up on an app whose provider does not start within 10 s. */
         const val MAX_WAIT_MILLIS = 10_000L
+
+        /** A shorter wait needs no sign; a longer one would feel like a dead tap. */
+        const val SIGN_MILLIS = 800L
     }
 }

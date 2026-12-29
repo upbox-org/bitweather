@@ -1060,6 +1060,8 @@ thread, for at most 10 s, the time after which Android itself gives up on a
 provider that does not start. Then, without permission or without a matching
 date, Breezy opens on today; an index is never guessed. Breezy opens only while
 the invisible activity is in front: Back, Home or another tap drop the lookup.
-The home screen stays visible while waiting, without any sign of progress.
+The home screen stays visible while waiting. After 800 ms without an answer a
+short toast says that Breezy Weather is being opened; it disappears with the
+answer or when the user leaves.
 `maestro/widget_tap_cold.yaml` holds Breezy's start for 3 s; 0.8.2 selects
 21 December there, the new code the tapped 23 December.
