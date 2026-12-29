@@ -5,16 +5,10 @@ package org.upbox.weatherwidget
 import android.content.Context
 import android.graphics.Point
 import android.hardware.display.DisplayManager
-import android.os.Build
-import android.util.SizeF
 import android.view.Display
-import android.widget.RemoteViews
-import androidx.annotation.RequiresApi
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-
-data class WidgetSizeDp(val width: Float, val height: Float)
 
 /**
  * Fills the widget while the launcher has not reported its size.
@@ -93,39 +87,5 @@ object WidgetUnknownSize {
             free -= area
         }
         return sizes.distinct()
-    }
-
-    /**
-     * Sends all [sizes] in one update. If that fails for any reason, for example
-     * because of a lower memory limit, it tries again with fewer sizes, down to
-     * the first one. Every variant gets the screen reader texts of the largest
-     * one, so nothing visible is left out.
-     */
-    @RequiresApi(Build.VERSION_CODES.S)
-    fun send(
-        sizes: List<WidgetSizeDp>,
-        render: (WidgetSizeDp) -> WidgetRenderResult,
-        build: (WidgetRenderResult) -> RemoteViews,
-        update: (RemoteViews) -> Unit,
-    ) {
-        var count = sizes.size
-        while (true) {
-            val result = runCatching {
-                val results = sizes.take(count).map { it to render(it) }
-                val spoken = results.maxBy { (size, _) -> size.width * size.height }.second
-                val variants = results.associate { (size, result) ->
-                    SizeF(size.width, size.height) to build(
-                        result.copy(
-                            contentDescription = spoken.contentDescription,
-                            tapDescriptions = spoken.tapDescriptions,
-                        ),
-                    )
-                }
-                update(RemoteViews(variants))
-            }
-            if (result.isSuccess) return
-            if (count == 1) result.getOrThrow()
-            count = (count + 1) / 2
-        }
     }
 }
