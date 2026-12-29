@@ -32,7 +32,7 @@ Android 8.0 or newer is required. There is no Google Play listing.
 ## First steps
 
 1. Open the app and tap **Add widget**. When there is no such button or no widget appears: touch and hold the home screen, choose Widgets, then bitweather.
-2. Tap **Choose place**, type your city, tap **Search** and pick a result. Until then the app shows Berlin.
+2. Tap **Choose place**, type your city, tap **Search** or press Enter and pick a result. Until then the app shows Berlin.
 3. Only for people with Breezy Weather: **Settings**, then **Allow access**. From then on the weather and the place come from Breezy, and a tap on a forecast day opens that day there.
 
 On the widget, a tap on the clock opens the alarm, the date the calendar, and the weather area or details opens **Settings**.
@@ -51,9 +51,9 @@ There is no account, no ads, no trackers and no Google services. The app asks fo
 | What is sent | When | To |
 |---|---|---|
 | Place coordinates | On refresh when Open-Meteo is used | `api.open-meteo.com` |
-| Typed city name and device language | When you tap **Search** | `geocoding-api.open-meteo.com` |
+| Typed city name and device language | When you tap **Search** or press Enter | `geocoding-api.open-meteo.com` |
 
-As with every web request, the server also sees your IP address. With Breezy Weather as the only source, the app sends no weather requests; only the city search sends anything, and only when you tap **Search**.
+As with every web request, the server also sees your IP address. With Breezy Weather as the only source, the app sends no weather requests; only the city search sends anything, and only when you tap **Search** or press Enter.
 
 ## Make your own icon pack
 

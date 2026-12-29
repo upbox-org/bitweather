@@ -341,10 +341,13 @@ class ConfigActivityTest {
             assertEquals(null, uncaught.get())
             assertTrue(activity.findViewById<Button>(R.id.choose_icon_pack_button).isEnabled)
             val parentText = parentErrors.text.toString()
-            assertTrue(parentText.contains(
-                "This folder has no pack.json. Choose the folder that contains pack.json directly.",
-            ))
-            assertEquals(1, parentText.lines().count { it.startsWith("• ") })
+            assertEquals(
+                "The icon pack was not installed. The previous pack is still in use.\n" +
+                    "This folder has no pack.json. Choose the folder that contains pack.json directly.",
+                parentText,
+            )
+            assertFalse(parentText.contains("• "))
+            assertFalse(parentText.contains("details"))
             assertEquals(listOf("root"), parentTree.queries)
         } finally {
             Thread.setDefaultUncaughtExceptionHandler(previous)
@@ -372,16 +375,17 @@ class ConfigActivityTest {
         }
         assertEquals(null, uncaught.get())
         val text = errors.text.toString()
+        val lines = text.lines()
         assertEquals(View.VISIBLE, errors.visibility)
+        assertEquals("The icon pack was not installed. The previous pack is still in use.", lines[0])
+        assertEquals(
+            "You can send these details to the person or the AI that made the pack:",
+            lines[1],
+        )
+        assertTrue(lines[2].startsWith("• "))
         assertEquals(10, text.lines().count { it.startsWith("• ") })
         assertTrue(text.contains("• extra0.txt:"))
-        assertTrue(text.contains("and 2 more"))
-        assertTrue(text.contains(
-            "The icon pack was not installed. The previous pack is still in use:",
-        ))
-        assertTrue(text.contains(
-            "The details are in English, so you can send them to the person or the AI that made the pack.",
-        ))
+        assertEquals("and 2 more", lines.last())
         assertTrue("error text must be selectable", errors.isTextSelectable)
     }
 
@@ -425,13 +429,17 @@ class ConfigActivityTest {
             }
             val manyErrors = pickTree(activity, manyTree.install(context), uncaught)
             val manyText = manyErrors.text.toString()
-            assertTrue(manyText.contains(
-                "Das Symbolpaket wurde nicht installiert. Das vorherige Paket bleibt aktiv:",
-            ))
-            assertTrue(manyText.contains(
-                "Die Details sind auf Englisch, damit du sie der Person oder der KI schicken kannst, die das Paket gebaut hat.",
-            ))
-            assertTrue(manyText.contains("und 2 weitere"))
+            val manyLines = manyText.lines()
+            assertEquals(
+                "Das Symbolpaket wurde nicht installiert. Das vorherige Paket bleibt aktiv.",
+                manyLines[0],
+            )
+            assertEquals(
+                "Die Details sind auf Englisch, damit du sie der Person oder der KI schicken kannst, die das Paket gebaut hat:",
+                manyLines[1],
+            )
+            assertTrue(manyLines[2].startsWith("• "))
+            assertEquals("und 2 weitere", manyLines.last())
             assertFalse(manyText.contains("and 2 more"))
             assertEquals(10, manyText.lines().count { it.startsWith("• ") })
 
@@ -441,10 +449,13 @@ class ConfigActivityTest {
             }
             val parentErrors = pickTree(activity, parentTree.install(context), uncaught)
             val parentText = parentErrors.text.toString()
-            assertTrue(parentText.contains(
-                "In diesem Ordner fehlt pack.json. Wähle den Ordner, in dem pack.json direkt liegt.",
-            ))
-            assertEquals(1, parentText.lines().count { it.startsWith("• ") })
+            assertEquals(
+                "Das Symbolpaket wurde nicht installiert. Das vorherige Paket bleibt aktiv.\n" +
+                    "In diesem Ordner fehlt pack.json. Wähle den Ordner, in dem pack.json direkt liegt.",
+                parentText,
+            )
+            assertFalse(parentText.contains("• "))
+            assertFalse(parentText.contains("Englisch"))
         } finally {
             Thread.setDefaultUncaughtExceptionHandler(previous)
         }

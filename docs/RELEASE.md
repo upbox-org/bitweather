@@ -163,17 +163,18 @@ Before tagging, make all public facts match the release:
 
 ```bash
 VERSION=0.9.0        # must equal versionName and have the form vX.Y.Z
-git checkout main
-git pull --ff-only
-git status           # must be clean
-python3 scripts/check_release_tag.py "v${VERSION}"
-git tag -a "v${VERSION}" -m "bitweather ${VERSION}"
-git push origin "v${VERSION}"
+git checkout main && \
+  git pull --ff-only && \
+  test -z "$(git status --porcelain)" && \
+  python3 scripts/check_release_tag.py "v${VERSION}" && \
+  git tag -a "v${VERSION}" -m "bitweather ${VERSION}" && \
+  git push origin "v${VERSION}"
 ```
 
-The check must end with `OK` for every point it checks; only this local run can
-check the stamp of the full gate, because the stamp is not in the repository
-and the tag exists already when the workflow runs.
+The check must end with `OK` for every point it checks; if any step fails,
+nothing is tagged or pushed. Only this local run can check the stamp of the full
+gate, because the stamp is not in the repository and the tag exists already when
+the workflow runs.
 
 The tag must be `v<versionName>`, and its commit must be on `origin/main`
 (`git merge-base --is-ancestor <commit> origin/main`). The workflow checks out

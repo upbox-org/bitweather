@@ -120,28 +120,40 @@ directly and does not depend on the provider.
 
 ## Widget resource numbers
 
-After an app update a launcher can apply the new version's `RemoteViews` to the
-views it built from the old version. Both sides know each other only by resource
-numbers. If these moved, a tap on one forecast day opens another one and the
-picture stands still. Therefore two files in `app/widget-ids/` fix them:
+After an app update some launchers keep the views they built from the old
+version until they restart, and apply the new version's `RemoteViews` to them.
+Both sides know each other only by resource numbers. If a view's number moved, a
+tap on one forecast day opens another one. If the layout's number changed, such
+a launcher can show an empty widget. So both stay as they were in 0.8.2, in two
+files in `app/widget-ids/`:
 
-- `stable-ids.txt` holds the number of every id in the widget layout and of the
-  layout itself. The build passes it to aapt2 (`--stable-ids`). All other
-  resources are numbered freely.
-- `layout-versions.txt` has one line per version of the layout: number, name and
-  a checksum of the content. Comments and spacing do not count.
+- `stable-ids.txt` holds the numbers. The build passes it to aapt2
+  (`--stable-ids`). All other resources are numbered freely.
+- `views.txt` lists the same numbers with the type of each view and a checksum of
+  the layout. Lines are only added, never changed or removed.
 
-**When you change the widget layout,** raise its number by one in
-`stable-ids.txt` and add a line to `layout-versions.txt`. `scripts/check_widget_ids.py`
-is red until then and prints the line to add. A launcher builds the widget anew
-when the layout has a new number. Give a new id an unused number, and remove the
-line of an id that is gone. Do not change or remove old lines in
-`layout-versions.txt`: a number used by a released version must never come back
-with other content.
+**When you change the widget layout,** think of a launcher that still has the old
+views:
 
-**Do not rename** the classes `BitweatherWidgetProvider`, `BreezyForecastTapActivity`,
-`ConfigActivity` and `WidgetActionReceiver`: Android and the commands of the old
-version, which stay in the launcher until the next redraw, name them.
+- The widget has one layout for good: `R.layout.widget_bitweather`, with its
+  number in `stable-ids.txt`. Never add a second widget layout: a launcher that
+  keeps the old views can leave the widget invisible after a layout switch.
+- New views go into this one layout, each with a new number that is in neither
+  file. Commands for a missing view are ignored, so the widget must be usable
+  without it.
+- A view is never removed, only hidden with `setViewVisibility(GONE)`. An old
+  view that gets no more commands stays visible with its last tap.
+- A view keeps its number, type and meaning. For another type, add a new view.
+- Only commands reach the old views. Sizes, weights and order from the XML
+  arrive when the launcher builds the widget again, so a new drawing must still
+  fit the old tap areas.
+
+`scripts/check_widget_ids.py` is red after every change of the layout and prints
+the new checksum for `views.txt`. Comments and spacing do not count. It cannot
+see whether a view kept its meaning.
+
+**Do not rename** the classes in `FIXED_CLASSES` of that script: placed widgets,
+icons on home screens and taps of the old version know them by name.
 
 `check_static.sh` checks the files, `check.sh` and the release workflow also the
 numbers in the finished APK.
@@ -246,9 +258,8 @@ python3 scripts/build_readme_images.py
 
 The script needs Python with Pillow and only uses files committed in the
 repository. `scripts/check.sh` runs the same script with `--check` to verify
-that `docs/images/` is up to date. For `settings.png` it uses the top part of
-the Maestro settings reference once that reference no longer matches the legacy
-old-screen hash.
+that `docs/images/` is up to date. For `settings.png` it uses the Maestro
+settings reference.
 
 The example weather for the README references in `screenshots/example/` and
 the launcher widget previews in `app/src/main/res/drawable-xxhdpi/widget_preview.png`
@@ -319,9 +330,9 @@ Emulator screenshots are described in
 Install the debug APK:
 
 ```bash
-source scripts/env.sh
-bash scripts/check.sh
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+source scripts/env.sh && \
+  bash scripts/check.sh && \
+  adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The committed test evidence consists of Robolectric provider tests (permission,
@@ -383,7 +394,7 @@ app/                         Android application module
   src/test/java/...          JVM + Robolectric tests (data, provider, icon packs,
                               settings, geocoding, widget rendering/layout/taps)
   src/test/resources/        Recorded Open-Meteo Berlin forecast and geocoding fixtures
-app/widget-ids/              Fixed resource numbers of the widget layout and its versions
+app/widget-ids/              Fixed resource numbers of the widget layout and its views
 docs/examples/iconpack-example/  Valid example icon pack (mint/pink placeholder palette)
 docs/BREEZY_PROVIDER.md      Breezy ContentProvider contract with source references
 docs/PROVIDER.md             bitweather contract v1 provider, permission and adb grant
