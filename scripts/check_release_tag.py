@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import datetime
 import re
 import subprocess
 import sys
@@ -60,13 +61,16 @@ def main(argv: list[str]) -> int:
     if not changelog_file.is_file():
         print("FAIL: CHANGELOG.md not found in the repository.", file=sys.stderr)
         return 1
+    lines = changelog_file.read_text(encoding="utf-8").splitlines()
     section_heading = re.compile(rf"^## \[{re.escape(version_name)}\](?:\s|$)")
+    heading_index = None
     heading = None
-    for line in changelog_file.read_text(encoding="utf-8").splitlines():
+    for index, line in enumerate(lines):
         if section_heading.match(line):
+            heading_index = index
             heading = line
             break
-    if heading is None:
+    if heading is None or heading_index is None:
         print(
             f"FAIL: CHANGELOG.md has no section for version {version_name}.",
             file=sys.stderr,
@@ -80,10 +84,96 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 1
+    heading_pattern = re.compile(
+        rf"## \[{re.escape(version_name)}\] - (\d{{4}})-(\d{{2}})-(\d{{2}})"
+    )
+    heading_match = heading_pattern.fullmatch(heading)
+    if heading_match is None:
+        print(
+            f"FAIL: CHANGELOG.md heading for version {version_name} must be "
+            f"exactly '## [{version_name}] - YYYY-MM-DD' with a real date.",
+            file=sys.stderr,
+        )
+        return 1
+    year, month, day = (int(part) for part in heading_match.groups())
+    try:
+        release_date = datetime.date(year, month, day)
+    except ValueError:
+        print(
+            f"FAIL: CHANGELOG.md heading for version {version_name} has "
+            f"invalid calendar date '{year:04d}-{month:02d}-{day:02d}'.",
+            file=sys.stderr,
+        )
+        return 1
+    section_end = len(lines)
+    for index in range(heading_index + 1, len(lines)):
+        if lines[index].startswith("## ["):
+            section_end = index
+            break
+    section_text = any(
+        line.strip() and not re.match(r"^#{1,6}(?:\s|$)", line.strip())
+        for line in lines[heading_index + 1:section_end]
+    )
+    if not section_text:
+        print(
+            f"FAIL: CHANGELOG.md section for version {version_name} has no text.",
+            file=sys.stderr,
+        )
+        return 1
     print(
-        f"OK: CHANGELOG.md section for version {version_name} is dated.",
+        f"OK: CHANGELOG.md heading for version {version_name} has release date "
+        f"{release_date.isoformat()} and the section has text.",
         flush=True,
     )
+
+    tag_ref = git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}")
+    if tag_ref.returncode == 0:
+        peeled = git(
+            repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}"
+        )
+        commit = peeled.stdout.strip()
+        if peeled.returncode != 0 or not commit:
+            print(
+                f"FAIL: release tag {tag} does not point to a commit.",
+                file=sys.stderr,
+            )
+            return 1
+        commit_label = f"tag {tag} commit {commit}"
+    else:
+        head = git(repo, "rev-parse", "--verify", "--quiet", "HEAD")
+        commit = head.stdout.strip()
+        if head.returncode != 0 or not commit:
+            print(
+                "FAIL: HEAD is not known; cannot check the commit against origin/main.",
+                file=sys.stderr,
+            )
+            return 1
+        commit_label = f"HEAD commit {commit}"
+    origin_main = git(
+        repo, "rev-parse", "--verify", "--quiet", "origin/main^{commit}"
+    )
+    origin_sha = origin_main.stdout.strip()
+    if origin_main.returncode != 0 or not origin_sha:
+        print(
+            "FAIL: origin/main is not known; fetch it first with "
+            "'git fetch origin main'.",
+            file=sys.stderr,
+        )
+        return 1
+    ancestor = git(repo, "merge-base", "--is-ancestor", commit, origin_sha)
+    if ancestor.returncode == 1:
+        print(
+            f"FAIL: {commit_label} is not on origin/main.",
+            file=sys.stderr,
+        )
+        return 1
+    if ancestor.returncode != 0:
+        print(
+            f"FAIL: git merge-base --is-ancestor failed: {ancestor.stderr.strip()}",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"OK: {commit_label} is on origin/main.", flush=True)
 
     current_match = TAG_VERSION.match(tag)
     list_result = git(repo, "tag", "--list", "v*")

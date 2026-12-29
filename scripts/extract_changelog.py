@@ -25,7 +25,14 @@ def extract(changelog: str, version: str) -> str:
         if lines[index].startswith("## ["):
             end = index
             break
-    section = "\n".join(lines[start:end]).strip()
+    section_lines = lines[start:end]
+    has_text = any(
+        line.strip() and not re.match(r"^#{1,6}(?:\s|$)", line.strip())
+        for line in section_lines[1:]
+    )
+    if not has_text:
+        raise SystemExit(f"CHANGELOG.md section for version {version} has no text")
+    section = "\n".join(section_lines).strip()
     if not section:
         raise SystemExit(f"CHANGELOG.md section for version {version} is empty")
     return section
