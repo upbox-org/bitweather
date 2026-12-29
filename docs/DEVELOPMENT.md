@@ -330,9 +330,9 @@ Emulator screenshots are described in
 Install the debug APK:
 
 ```bash
-source scripts/env.sh
-bash scripts/check.sh
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+source scripts/env.sh && \
+  bash scripts/check.sh && \
+  adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The committed test evidence consists of Robolectric provider tests (permission,
