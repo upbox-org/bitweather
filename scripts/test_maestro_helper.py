@@ -124,6 +124,24 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertNotIn("uiautomator", repr(calls))
 
+    def test_fix_clock_uses_one_shell_and_checks_exit_code(self) -> None:
+        calls: list[tuple[str, ...]] = []
+
+        def fake_shell(*args, timeout=30):
+            calls.append(tuple(str(a) for a in args))
+            return _completed(b"Mon Dec 21 21:02:00 CET 2026\n")
+
+        helper._shell = fake_shell  # type: ignore[assignment]
+        helper.fix_clock()
+        self.assertEqual(len(calls), 1)
+        script = calls[0][0]
+        self.assertIn("Europe/Berlin", script)
+        self.assertIn("auto_time 0", script)
+        self.assertIn("date 122121022026.00", script)
+        helper._shell = lambda *args, timeout=30: _completed(b"date: bad", rc=1)  # type: ignore[assignment]
+        with self.assertRaises(RuntimeError):
+            helper.fix_clock()
+
     def test_status_bar_height_parses_real_displays_dump(self) -> None:
         calls: list[tuple[str, ...]] = []
 

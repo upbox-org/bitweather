@@ -76,12 +76,14 @@ def log_dir() -> Path:
 
 def fix_clock() -> None:
     """Set AVD wall clock to Mon 2026-12-21 21:02:00 Europe/Berlin."""
-    tz = _shell("getprop", "persist.sys.timezone")
-    if _text(tz).strip() != "Europe/Berlin":
-        _shell("cmd", "alarm", "set-timezone", "Europe/Berlin")
-    _shell("settings", "put", "global", "auto_time", "0")
-    _shell("settings", "put", "global", "auto_time_zone", "0")
-    proc = _shell("date", FIXED_CLOCK_COMMAND)
+    # One adb round trip instead of five saves seconds on every home screenshot.
+    script = (
+        "cmd alarm set-timezone Europe/Berlin; "
+        "settings put global auto_time 0; "
+        "settings put global auto_time_zone 0; "
+        f"date {FIXED_CLOCK_COMMAND}"
+    )
+    proc = _shell(script, timeout=30)
     if proc.returncode != 0:
         raise RuntimeError(
             f"could not set fixed AVD clock via date {FIXED_CLOCK_COMMAND}: "
