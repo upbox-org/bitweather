@@ -87,6 +87,13 @@ class ParseErrorMessagesTest {
                     "from /:: (port 0)",
             ),
         )
+        assertEquals(
+            "failed to connect to api.open-meteo.com/192.0.2.10 (port 443) after 10000ms",
+            ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(
+                "failed to connect to api.open-meteo.com/192.0.2.10 (port 443) " +
+                    "from phone.lan/192.0.2.23 (port 48238) after 10000ms",
+            ),
+        )
         val two = "OPEN_METEO: failed to connect to api.open-meteo.com/192.0.2.10 (port 443) " +
             "from /198.51.100.23 (port 48238) after 10000ms | " +
             "OPEN_METEO: failed to connect to api.open-meteo.com/2001:db8::2 (port 443) " +
