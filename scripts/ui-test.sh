@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Run bitweather Maestro UI flows on the upbox-nogms emulator.
+# Run bitweather Maestro UI flows on the bitweather-ui emulator.
 set -euo pipefail
 
 ROOT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 OUT_DIR=${BITWEATHER_OUT_DIR:-"$ROOT_DIR/out"}
 MAESTRO_OUT="$OUT_DIR/maestro"
 MAESTRO_BIN=${MAESTRO_BIN:-"$HOME/.maestro/bin/maestro"}
-AVD_NAME=${BITWEATHER_AVD:-upbox-nogms}
+AVD_NAME=${BITWEATHER_AVD:-bitweather-ui}
 AVD_PORT=${BITWEATHER_AVD_PORT:-5556}
 SERIAL="emulator-$AVD_PORT"
 PACKAGE=org.upbox.weatherwidget
@@ -38,7 +38,7 @@ usage() {
     cat <<'EOF'
 usage: scripts/ui-test.sh [flow]
 
-Runs the Maestro UI flows in maestro/ against the upbox-nogms emulator.
+Runs the Maestro UI flows in maestro/ against the bitweather-ui emulator.
 It boots the AVD, installs a fresh debug APK per flow with a debug-only
 deterministic weather fixture, runs the flows, writes JUnit XML and screenshots
 to out/maestro/ and prints PASS or FAIL per flow. It keeps going after a flow
@@ -58,7 +58,7 @@ Output:
 
 Environment:
   BITWEATHER_OUT_DIR       output directory (default: <repo>/out)
-  BITWEATHER_AVD           AVD name (default: upbox-nogms)
+  BITWEATHER_AVD           AVD name (default: bitweather-ui)
   BITWEATHER_AVD_PORT      emulator port (default: 5556)
   BITWEATHER_UI_SKIP_BUILD set to 1 to use an existing debug APK
   MAESTRO_BIN              Maestro CLI binary (default: ~/.maestro/bin/maestro)
@@ -114,6 +114,22 @@ export MAESTRO_CLI_NO_ANALYTICS=1
 export MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
 MAESTRO_VERSION=$("$MAESTRO_BIN" --version 2>/dev/null | tail -n1 | tr -d '\r') || true
 
+all_emulator_pids() {
+    ps -eo pid=,comm= | awk '$2 ~ /^qemu-system/ {print $1}'
+}
+
+refuse_foreign_emulator() {
+    local pids
+    pids=$(all_emulator_pids)
+    if [[ -n $pids ]]; then
+        local listing
+        listing=$(ps -o pid=,args= -p "$(paste -sd, - <<<"$pids")" 2>/dev/null || true)
+        fail "another emulator process is already running that this script did not start (pids: ${pids//$'\n'/ }): ${listing:-unknown}; stop it first, scripts/ui-test.sh never shares or stops a foreign emulator"
+    fi
+}
+
+refuse_foreign_emulator
+
 needs_build=0
 if [[ ${BITWEATHER_UI_SKIP_BUILD:-0} != 1 ]]; then
     if [[ ! -f $APK ]]; then
@@ -136,7 +152,15 @@ fi
 [[ -f $APK ]] || fail "debug APK not found: $APK (run scripts/check.sh or omit BITWEATHER_UI_SKIP_BUILD)"
 
 emu_pids() {
-    pgrep -f -- "qemu-system.*-avd ${AVD_NAME}( |\$)" 2>/dev/null || true
+    ps -eo pid=,comm=,args= | awk -v avd="$AVD_NAME" '
+        $2 ~ /^qemu-system/ {
+            for (i = 1; i <= NF; i++) {
+                if ($i == "-avd" && $(i + 1) == avd) {
+                    print $1
+                    break
+                }
+            }
+        }'
 }
 
 is_running() {
@@ -196,6 +220,7 @@ set_fixed_clock() {
 boot_emulator() {
     local i focus home_pkg
     mkdir -p "$OUT_DIR"
+    refuse_foreign_emulator
     if ! is_running; then
         if "$ADB" devices | grep -q "^${SERIAL}[[:space:]]"; then
             fail "$SERIAL is occupied although no $AVD_NAME process is running (set BITWEATHER_AVD_PORT)"
