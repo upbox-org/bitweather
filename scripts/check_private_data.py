@@ -58,7 +58,7 @@ PATH_PATTERNS = (
 SIGNING_FILE = re.compile(r"(?i)\.(?:jks|keystore|p12|pfx)(?:\.b64)?$")
 SECRET_ASSIGN = re.compile(
     r"\b((?:[A-Z0-9]+_)+(?:PASSWORD|SECRET|TOKEN|API_KEY))"
-    r"\s*[:=]\s*[\"']?([A-Za-z0-9+/=._-]{4,})"
+    r"\s*[:=]\s*[\"']?([A-Za-z0-9+/=._-]{4,})(?![A-Za-z0-9+/=._(-])"
 )
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 TOKEN_PATTERNS = (

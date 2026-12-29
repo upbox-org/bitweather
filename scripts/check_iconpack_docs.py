@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Check that every file named in docs/ICONPACK_FORMAT.md exists in the example pack.
+"""Check that the icon pack docs list every example icon exactly and no others.
 
 Usage:
     python3 scripts/check_iconpack_docs.py
 
-Prints PASS or FAIL and exits 0 only when every named file exists.
+Prints PASS or FAIL and exits 0 only when every icon list matches the example
+pack.
 """
 
 from __future__ import annotations
@@ -16,11 +17,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC = ROOT / "docs" / "ICONPACK_FORMAT.md"
+ICONS_DOC = ROOT / "docs" / "ICONS.md"
+HOWTO_DOC = ROOT / "docs" / "ICONPACK_HOWTO.md"
 EXAMPLE = ROOT / "docs" / "examples" / "iconpack-example"
-
-WEATHER_RE = re.compile(r"weather/[A-Z][A-Z0-9_]*_(?:day|night)\.png")
-METRIC_RE = re.compile(r"metric/[a-z_]+\.png")
 FIXED_NAMES = ("pack.json", "README.md", "LICENSE")
+
+WEATHER_TOKEN = re.compile(r"(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]*_(?:day|night)\.png(?![A-Za-z0-9_])")
+METRIC_TOKEN = re.compile(r"(?<![A-Za-z0-9_])[a-z][a-z0-9_]*\.png(?![A-Za-z0-9_])")
+
+
+def code_block_after(text: str, heading: str) -> str | None:
+    index = text.find(heading)
+    if index < 0:
+        return None
+    match = re.search(r"```[^\n]*\n(.*?)```", text[index + len(heading):], re.S)
+    return match.group(1) if match else None
 
 
 def main() -> int:
@@ -32,30 +43,111 @@ def main() -> int:
         print(f"FAIL: missing {EXAMPLE.relative_to(ROOT)}")
         print("FAIL")
         return 1
+    expected_weather = sorted(
+        path.name for path in (EXAMPLE / "weather").glob("*.png") if path.is_file()
+    )
+    expected_metrics = sorted(
+        path.name for path in (EXAMPLE / "metric").glob("*.png") if path.is_file()
+    )
+    expected_conditions = sorted(
+        name[: -len("_day.png")]
+        for name in expected_weather
+        if name.endswith("_day.png")
+    )
+    expected_metric_stems = sorted(name[:-4] for name in expected_metrics)
+
+    failures: list[str] = []
+
+    def fail(message: str) -> None:
+        failures.append(message)
+        print(f"FAIL: {message}")
+
     text = DOC.read_text(encoding="utf-8")
-    weather = set(WEATHER_RE.findall(text))
-    metric = set(METRIC_RE.findall(text))
-    failures = 0
-    if len(weather) != 26:
-        print(f"FAIL: doc names {len(weather)} weather files, expected 26")
-        failures += 1
-    if len(metric) != 13:
-        print(f"FAIL: doc names {len(metric)} metric files, expected 13")
-        failures += 1
-    for path in sorted(weather | metric | set(FIXED_NAMES)):
-        if path not in text:
-            print(f"FAIL: doc does not mention {path}")
-            failures += 1
-        elif not (EXAMPLE / path).is_file():
-            print(f"FAIL: {path} named in doc is missing from {EXAMPLE.relative_to(ROOT)}")
-            failures += 1
-        else:
-            print(f"PASS: {path} exists in the example pack")
+    full_weather = set(re.findall(r"(?<![A-Za-z0-9_./-])weather/[A-Za-z0-9_][A-Za-z0-9_.-]*", text))
+    full_metric = set(re.findall(r"(?<![A-Za-z0-9_./-])metric/[A-Za-z0-9_][A-Za-z0-9_.-]*", text))
+    expected_weather_paths = {f"weather/{name}" for name in expected_weather}
+    expected_metric_paths = {f"metric/{name}" for name in expected_metrics}
+    if len(expected_weather) != 26:
+        fail(f"example pack has {len(expected_weather)} weather files, expected 26")
+    if len(expected_metrics) != 13:
+        fail(f"example pack has {len(expected_metrics)} metric files, expected 13")
+    if full_weather != expected_weather_paths:
+        missing = sorted(expected_weather_paths - full_weather)
+        extra = sorted(full_weather - expected_weather_paths)
+        fail(f"{DOC.relative_to(ROOT)} weather paths differ from example pack (missing {missing}, extra {extra})")
+    if full_metric != expected_metric_paths:
+        missing = sorted(expected_metric_paths - full_metric)
+        extra = sorted(full_metric - expected_metric_paths)
+        fail(f"{DOC.relative_to(ROOT)} metric paths differ from example pack (missing {missing}, extra {extra})")
+
+    tree = code_block_after(text, "## Folder tree")
+    if tree is None:
+        fail(f"{DOC.relative_to(ROOT)} has no folder tree block")
+    else:
+        tree_weather = set(WEATHER_TOKEN.findall(tree))
+        tree_metric = set(METRIC_TOKEN.findall(tree))
+        if tree_weather != set(expected_weather):
+            fail(f"{DOC.relative_to(ROOT)} folder tree weather files differ from example pack")
+        if tree_metric != set(expected_metrics):
+            fail(f"{DOC.relative_to(ROOT)} folder tree metric files differ from example pack")
+        for name in FIXED_NAMES:
+            if name not in tree:
+                fail(f"{DOC.relative_to(ROOT)} folder tree omits {name}")
+
+    icons_text = ICONS_DOC.read_text(encoding="utf-8")
+    icons_tree = code_block_after(icons_text, "## Icon pack format v1")
+    if icons_tree is None:
+        fail(f"{ICONS_DOC.relative_to(ROOT)} has no pack folder block")
+    else:
+        tree_weather = set(WEATHER_TOKEN.findall(icons_tree))
+        tree_metric = set(METRIC_TOKEN.findall(icons_tree))
+        if not tree_weather or not tree_weather <= set(expected_weather):
+            fail(f"{ICONS_DOC.relative_to(ROOT)} folder block has unknown weather files")
+        if tree_metric != set(expected_metrics):
+            fail(f"{ICONS_DOC.relative_to(ROOT)} folder block metric files differ from example pack")
+
+    weather_section = icons_text.split("### Weather icons", 1)[1].split(
+        "**Provider variant rule", 1
+    )[0]
+    listed_conditions = set(re.findall(r"`([A-Z][A-Z0-9_]+)`", weather_section))
+    if listed_conditions != set(expected_conditions):
+        fail(f"{ICONS_DOC.relative_to(ROOT)} weather condition list differs from example pack")
+    metric_section = icons_text.split("### Metric icons", 1)[1].split(
+        "They are served", 1
+    )[0]
+    listed_metrics = set(re.findall(r"`([a-z][a-z0-9_]*)`", metric_section))
+    if listed_metrics != set(expected_metric_stems):
+        fail(f"{ICONS_DOC.relative_to(ROOT)} metric icon list differs from example pack")
+
+    howto_text = HOWTO_DOC.read_text(encoding="utf-8")
+    prompt = code_block_after(howto_text, "## Copy-and-paste prompt")
+    if prompt is None:
+        fail(f"{HOWTO_DOC.relative_to(ROOT)} has no prompt block")
+    else:
+        weather_part = prompt.split("weather/ contains exactly", 1)[1].split(
+            "Every weather PNG", 1
+        )[0]
+        listed_conditions = set(re.findall(r"(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]+(?![A-Za-z0-9_])", weather_part))
+        if listed_conditions != set(expected_conditions):
+            fail(f"{HOWTO_DOC.relative_to(ROOT)} prompt weather names differ from example pack")
+        metric_part = prompt.split("metric/ contains exactly", 1)[1].split(
+            "Every PNG", 1
+        )[0]
+        listed_metrics = {
+            name[:-4]
+            for name in re.findall(r"(?<![A-Za-z0-9_.])[a-z][a-z0-9_]*\.png(?![A-Za-z0-9_.])", metric_part)
+        }
+        if listed_metrics != set(expected_metric_stems):
+            fail(f"{HOWTO_DOC.relative_to(ROOT)} prompt metric names differ from example pack")
+
     if failures:
-        print(f"FAIL ({failures} check(s) failed)")
+        print(f"FAIL ({len(failures)} check(s) failed)")
         print("FAIL")
         return 1
-    print("PASS")
+    print(
+        f"PASS: icon lists in {DOC.name}, {ICONS_DOC.name} and "
+        f"{HOWTO_DOC.name} match the example pack"
+    )
     return 0
 
 

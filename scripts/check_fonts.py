@@ -120,6 +120,24 @@ def _monospace(font_path: Path) -> bool:
     return bool(advances) and len(set(advances)) == 1
 
 
+def _copyright_notices(font_path: Path) -> List[str]:
+    from fontTools.ttLib import TTFont
+
+    font = TTFont(str(font_path))
+    notices: List[str] = []
+    for record in font["name"].names:
+        if record.nameID != 0:
+            continue
+        try:
+            value = record.toUnicode()
+        except UnicodeDecodeError:
+            continue
+        value = " ".join(value.split())
+        if value and value not in notices:
+            notices.append(value)
+    return notices
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     checker = Checker()
     if not CATALOG_PATH.is_file():
@@ -222,10 +240,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             continue
         if checker.check(license_file.is_file(), f"{label}: licence text {license_rel} exists"):
             license_text = license_file.read_text(encoding="utf-8", errors="replace")
+            normalized_license = " ".join(license_text.split())
             if isinstance(license_id, str) and license_id in OFL_LICENSES:
                 checker.check(
                     "SIL OPEN FONT LICENSE" in license_text.upper(),
                     f"{label}: licence text is the SIL Open Font License",
+                )
+                notices = _copyright_notices(font_path)
+                checker.check(
+                    bool(notices)
+                    and any(notice in normalized_license for notice in notices),
+                    f"{label}: licence text contains the font's own copyright notice",
                 )
 
         result = analyze_font(font_path)

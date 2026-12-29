@@ -367,9 +367,11 @@ gradle/libs.versions.toml    Version catalog
 licenses/                    Third-party licence texts (Press Start 2P, Micro 5, Jersey 15 OFL, Robolectric, Roborazzi)
 scripts/env.sh               Toolchain discovery environment
 scripts/check.sh             Lint + tests + assemble debug gate
+scripts/check_static.sh      Python-only checks shared by check.sh and the release workflow
 scripts/clock-check.sh       Measures real minute changes of the widget over adb (phone or emulator)
 scripts/check_links.py       Markdown link and anchor checker (whole repository)
 scripts/check_app_names.py   Checks README/HOWTO names and issue-form source options against strings.xml
+scripts/check_licence_copies.py Checks shipped licence assets are identical to their repository copies
 scripts/build_readme_images.py Deterministic generator for docs/images/ README pictures
 scripts/build_widget_previews.py Copies/checks the launcher widget preview drawables
 scripts/readability_report.py Edge readability gate (layout-plan ink masks)
@@ -383,7 +385,7 @@ scripts/gen_placeholder_icons.py  Deterministic Pillow generator for placeholder
 scripts/gen_app_icon.py     The app icon as a text drawing; writes the three ic_launcher drawables
 scripts/check_app_icon.py   Checks the app icon: matches the script, grid, 66 dp circle, monochrome parts
 scripts/validate_iconpack.py Icon pack format v1 validator (Pillow)
-scripts/check_iconpack_docs.py Checks every file named in ICONPACK_FORMAT.md exists in the example pack
+scripts/check_iconpack_docs.py Checks icon lists in ICONPACK_FORMAT.md, ICONS.md and ICONPACK_HOWTO.md against the example pack
 .github/workflows/build.yml  Manual debug CI workflow
 .github/workflows/release.yml Tag-triggered signed draft release workflow
 ```
