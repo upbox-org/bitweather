@@ -80,7 +80,7 @@ props=(
 
 echo "==> Roborazzi screenshots ($mode)"
 cd "$ROOT_DIR"
-./gradlew --max-workers=2 --console=plain \
+./gradlew --no-daemon --max-workers=2 --console=plain \
     testDebugUnitTest \
     --tests 'org.upbox.weatherwidget.screenshot.*' \
     "${props[@]}" "$@"
