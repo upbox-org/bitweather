@@ -20,11 +20,12 @@ keytool -genkeypair -v \
   -dname "CN=upbox-org, OU=bitweather, O=upbox-org, C=DE"
 ```
 
-`keytool` asks twice for the keystore password. PKCS12 keystores have no
-separate key password: the key uses the same password as the keystore.
-If both are not the same, the Gradle signing check fails. Keep the file
-backed up; every future update must be signed with this key, otherwise Android
-refuses to install it over an existing bitweather install.
+`keytool` asks twice for the keystore password. Use a strong password of at
+least 20 characters and keep it in KeePassXC. PKCS12 keystores have no separate
+key password: the key uses the same password as the keystore. If both are not
+the same, the Gradle signing check fails. Keep the file backed up; every future
+update must be signed with this key, otherwise Android refuses to install it
+over an existing bitweather install.
 
 ## 2. Store the key safely
 
@@ -40,8 +41,15 @@ it from the attached keystore.
 
 Before deleting any loose copies, verify the KeePassXC backup: export the
 attached `bitweather-release.jks` from KeePassXC to a **new** file named
-`bitweather-release-restored.jks`, then compare its key with the loose original
-(enter the keystore password at each `keytool` prompt):
+`bitweather-release-restored.jks`. Compare both files byte for byte first;
+both SHA-256 hashes must be identical:
+
+```bash
+sha256sum bitweather-release.jks bitweather-release-restored.jks
+```
+
+Then compare the key details with the loose original (enter the keystore
+password at each `keytool` prompt):
 
 ```bash
 keytool -list -v -keystore bitweather-release.jks -alias bitweather \
@@ -51,10 +59,11 @@ keytool -list -v -keystore bitweather-release-restored.jks -alias bitweather \
 diff -u original-fp.txt restored-fp.txt
 ```
 
-The two files must have the same `Alias name: bitweather`, the same
-`Entry type: PrivateKeyEntry` and the same `SHA256:` certificate fingerprint
-line; `diff` must print nothing and exit 0. Only after this check passes **and**
-the four secrets are set, delete the loose files:
+Both files must have the same SHA-256 file hash, the same
+`Alias name: bitweather`, the same `Entry type: PrivateKeyEntry` and the same
+`SHA256:` certificate fingerprint line; `diff` must print nothing and exit 0.
+Only after this check passes **and** the four secrets are set, delete the loose
+files:
 
 ```bash
 rm -f bitweather-release.jks bitweather-release.jks.b64 \
@@ -77,8 +86,11 @@ gh secret set BITWEATHER_KEY_PASSWORD --repo "$REPO"       # same value as BITWE
 gh secret list --repo "$REPO"                              # check the four names only
 ```
 
-Without `gh`, use the repository web page: **Settings** → **Secrets and
-variables** → **Actions** → **New repository secret**. Add the four names:
+Send secret values on standard input (as shown for the base64 file, or let
+`gh secret set` prompt for the value). Never pass a secret value as a command
+argument, where it would show up in the process list. Without `gh`, use the
+repository web page: **Settings** → **Secrets and variables** → **Actions** →
+**New repository secret**. Add the four names:
 
 | Name | Value |
 | --- | --- |
@@ -101,16 +113,18 @@ secrets.
 ## 4. Change version and changelog
 
 - Update `versionName` and `versionCode` in `app/build.gradle.kts` (currently
-  `0.8.2` / `11`). `versionCode` must be higher than in the previous `v*` tag.
+  `0.9.0` / `12`). `versionCode` must be higher than in the previous `v*` tag.
 - Add a `## [<version>] - YYYY-MM-DD` section to `CHANGELOG.md`; it must be
-  non-empty because the workflow uses it as the release notes.
+  non-empty because the workflow uses it as the release notes. Replace
+  `unreleased` in the heading with the release date before tagging; the release
+  workflow rejects a tag while the section is still marked `unreleased`.
 - Commit and push to `main`. Run `bash scripts/check.sh` locally if you want
   the full quality gate before tagging.
 
 ## 5. Tag the release
 
 ```bash
-VERSION=0.8.2        # must equal versionName and have the form vX.Y.Z
+VERSION=0.9.0        # must equal versionName and have the form vX.Y.Z
 git checkout main
 git pull --ff-only
 git status           # must be clean
@@ -119,19 +133,31 @@ git push origin "v${VERSION}"
 ```
 
 The tag must be `v<versionName>`. The workflow checks the tag against
-`versionName` and `versionCode` against the previous `v*` tag, then runs
-lint, unit tests and `assembleRelease` with the four secrets. It names the APK
-`bitweather-<version>.apk`, extracts the matching `CHANGELOG.md` section and
-creates a draft GitHub release. If something fails, fix it and bump the
-version for a new tag; do not reuse a published tag/version.
+`versionName`, the dated `CHANGELOG.md` section and `versionCode` against the
+previous `v*` tag, then runs lint, unit tests and `assembleRelease` with the
+four secrets. It names the APK `bitweather-<version>.apk`, extracts the
+matching `CHANGELOG.md` section and creates a draft GitHub release. If something
+fails, fix it and bump the version for a new tag; do not reuse a published
+tag/version.
 
 ## 6. Check the draft
 
 Open the repository's **Releases** page and review the draft: title
 `bitweather <version>`, asset `bitweather-<version>.apk`, and release notes
-from `CHANGELOG.md`. Draft releases are not visible to Obtainium. If something
-is wrong, fix it and bump the version for a new tag; do not publish a broken
-draft.
+from `CHANGELOG.md`. Before publishing, check the downloaded APK with Android
+build-tools on your `PATH`:
+
+```bash
+aapt2 dump badging bitweather-0.9.0.apk | grep -E "^package:|^application-debuggable"
+apksigner verify --print-certs bitweather-0.9.0.apk
+```
+
+The package must be `org.upbox.weatherwidget`, `versionName` and `versionCode`
+must match `app/build.gradle.kts`, `application-debuggable` must not appear,
+and the `apksigner` certificate SHA-256 digest must equal the certificate
+fingerprint shown by `keytool`. Draft releases are not visible to Obtainium.
+If something is wrong, fix it and bump the version for a new tag; do not
+publish a broken draft.
 
 ## 7. Publish the release
 
