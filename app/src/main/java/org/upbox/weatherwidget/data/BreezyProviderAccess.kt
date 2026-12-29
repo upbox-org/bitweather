@@ -182,11 +182,14 @@ internal object BreezyProviderAccess {
             }
             c.getBlob(weatherIdx)
         }
-        return try {
+        val json = try {
             Gzip.decompress(blobBytes)
         } catch (e: Exception) {
             throw ParseException("Could not parse the Breezy Weather data", e)
         }
+        // Breezy encodes the weather it has never loaded like this.
+        if (json.trim() == "null") throw BreezyNoWeatherException()
+        return json
     }
 
     fun Cursor.getIntOrThrow(column: String): Int {
