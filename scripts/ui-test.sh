@@ -136,10 +136,14 @@ refuse_foreign_emulator() {
     fi
 }
 
-refuse_foreign_emulator
+if [[ ${BITWEATHER_UI_LIB_ONLY:-0} != 1 ]]; then
+    refuse_foreign_emulator
+fi
 
 needs_build=0
-if [[ ${BITWEATHER_UI_SKIP_BUILD:-0} != 1 ]]; then
+if [[ ${BITWEATHER_UI_LIB_ONLY:-0} == 1 ]]; then
+    :
+elif [[ ${BITWEATHER_UI_SKIP_BUILD:-0} != 1 ]]; then
     if [[ ! -f $APK ]]; then
         needs_build=1
     elif [[ -n $(find \
@@ -157,7 +161,9 @@ if (( needs_build )); then
     (cd "$ROOT_DIR" && ./gradlew --no-daemon --max-workers=2 --console=plain assembleDebug) ||
         fail "building the debug APK failed"
 fi
-[[ -f $APK ]] || fail "debug APK not found: $APK (run scripts/check.sh or omit BITWEATHER_UI_SKIP_BUILD)"
+if [[ ${BITWEATHER_UI_LIB_ONLY:-0} != 1 ]]; then
+    [[ -f $APK ]] || fail "debug APK not found: $APK (run scripts/check.sh or omit BITWEATHER_UI_SKIP_BUILD)"
+fi
 
 emu_pids() {
     ps -eo pid=,comm=,args= | awk -v avd="$AVD_NAME" '
@@ -399,6 +405,9 @@ boot_emulator() {
         collect_evidence "boot" "could not set fixed AVD clock"
         fail "could not set fixed AVD clock on $SERIAL"
     fi
+    # One flow logs thousands of lines; 16 MB keeps the ring buffer reaching
+    # back to the flow start so the crash check does not have to guess.
+    "$ADB" -s "$SERIAL" shell logcat -G 16M >/dev/null 2>&1 || true
     pass "$AVD_NAME booted (${home_pkg:-unknown launcher})"
 }
 
@@ -453,6 +462,7 @@ PY
 
 prepare_flow() {
     local flow=$1 stale=false breezy_flow=false out
+    mkdir -p "$MAESTRO_OUT/logs"
     [[ $flow == offline ]] && stale=true
     [[ $flow == widget_taps || $flow == widget_tap_cold ]] && breezy_flow=true
     "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
@@ -532,7 +542,18 @@ prepare_flow() {
     if ! check_stored_last_error "$flow" "after preparing $flow"; then
         return 1
     fi
+    # Keep enough history for the crash check and start its window at the
+    # device's own clock (the emulator wall clock is fixed to 2026-12-21).
+    "$ADB" -s "$SERIAL" shell logcat -G 16M >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" logcat -c >/dev/null 2>&1 || true
+    local flow_start
+    flow_start=$("$ADB" -s "$SERIAL" shell date +%s.%N 2>/dev/null | tr -d '\r' | tail -n1 || true)
+    if [[ -z $flow_start ]]; then
+        printf 'could not read device flow start time\n' >&2
+        return 1
+    fi
+    printf '%s\n' "$flow_start" > "$MAESTRO_OUT/logs/flow-start-time.txt"
+    "$ADB" -s "$SERIAL" shell log -t BitweatherFlowStart "flow=$flow start=$flow_start" >/dev/null 2>&1 || true
     return 0
 }
 
@@ -699,7 +720,7 @@ run_flow() {
     local junit="$MAESTRO_OUT/junit-$flow.xml"
     local log="$MAESTRO_OUT/logs/$flow.log"
     local screen_dir="$MAESTRO_OUT/screens/$flow"
-    local rc=0 detail= flow_try
+    local rc=0 detail= flow_try helper_mark=0 maestro_ran=0
     for flow_try in 1 2; do
         detail=
         rc=0
@@ -728,6 +749,11 @@ run_flow() {
             local attempt
             for attempt in $(seq 1 12); do
                 rc=0
+                helper_mark=0
+                if [[ -f "$MAESTRO_OUT/logs/helper.log" ]]; then
+                    helper_mark=$(wc -l < "$MAESTRO_OUT/logs/helper.log")
+                fi
+                maestro_ran=1
                 "$MAESTRO_BIN" test --udid "$SERIAL" --format junit --output "$junit" \
                     --test-output-dir "$flow_art" "$flow_file" >"$log" 2>&1 || rc=$?
                 if (( rc == 0 )) || [[ -f $junit ]]; then
@@ -763,7 +789,8 @@ run_flow() {
                 cp -f "$shot" "$screen_dir/"
             done
         if (( rc != 0 )); then
-            detail=$(python3 - "$junit" <<'PY'
+            if [[ -z $detail ]]; then
+                detail=$(python3 - "$junit" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 
@@ -778,7 +805,17 @@ for node in root.iter("failure"):
         sys.exit(0)
 PY
 )
-            [[ -n $detail ]] || detail="Maestro exited with status $rc"
+                [[ -n $detail ]] || detail="Maestro exited with status $rc"
+            fi
+            if (( maestro_ran == 1 )) && [[ -f "$MAESTRO_OUT/logs/helper.log" ]]; then
+                local helper_fail
+                helper_fail=$(tail -n +$((helper_mark + 1)) "$MAESTRO_OUT/logs/helper.log" 2>/dev/null |
+                    grep -F 'FAIL' | tail -n1 || true)
+                if [[ -n $helper_fail ]]; then
+                    helper_fail="FAIL${helper_fail#*FAIL}"
+                    detail="${detail:+$detail; }$helper_fail"
+                fi
+            fi
         else
             if ! check_stored_last_error "$flow" "after $flow"; then
                 rc=1
@@ -824,6 +861,19 @@ PY
     fi
 }
 
+finish_flows() {
+    say ""
+    if (( ${#FAILURES[@]} == 0 )); then
+        pass "all ${#FLOWS[@]} flow(s) passed"
+        return 0
+    fi
+    printf 'FAIL: %d of %d flow(s) failed\n' "${#FAILURES[@]}" "${#FLOWS[@]}"
+    for item in "${FAILURES[@]}"; do
+        printf '  - %s\n' "$item"
+    done
+    return 1
+}
+
 if [[ ${BITWEATHER_UI_LIB_ONLY:-0} == 1 ]]; then
     return 0 2>/dev/null || exit 0
 fi
@@ -847,13 +897,4 @@ for flow in "${FLOWS[@]}"; do
     fi
 done
 
-say ""
-if (( ${#FAILURES[@]} == 0 )); then
-    pass "all ${#FLOWS[@]} flow(s) passed"
-else
-    printf 'FAIL: %d of %d flow(s) failed\n' "${#FAILURES[@]}" "${#FLOWS[@]}"
-    for item in "${FAILURES[@]}"; do
-        printf '  - %s\n' "$item"
-    done
-fi
-(( ${#FAILURES[@]} == 0 ))
+finish_flows

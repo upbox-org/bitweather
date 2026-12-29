@@ -64,6 +64,7 @@ class UiFlowLogicTests(unittest.TestCase):
                 else
                   echo "ignored"; fi ;;
               *"getprop persist.sys.timezone"*) echo Europe/Berlin ;;
+              *"shell date +%s.%N"*) echo "1797883320.500000" ;;
               *"shell date "*) echo "Mon Dec 21 21:02:00 CET 2026" ;;
               *"shell am broadcast "*) echo "Broadcast completed: result=0" ;;
               *"shell cmd connectivity airplane-mode enable"*) echo "Airplane mode enabled" ;;
@@ -91,7 +92,10 @@ while [ $# -gt 0 ]; do
   shift
 done
 if [ -n "$out" ]; then
-  printf '<testsuites><testsuite><testcase><failure>fake flow failure on purpose</failure></testcase></testsuite></testsuites>' > "$out"
+  printf '<testsuites><testsuite><testcase><failure>%s</failure></testcase></testsuite></testsuites>' "${{FAKE_MAESTRO_FAILURE:-fake flow failure on purpose}}" > "$out"
+fi
+if [ -n "${{FAKE_HELPER_LOG:-}}" ] && [ -n "${{FAKE_HELPER_FAIL:-}}" ]; then
+  printf '%s\\n' "$FAKE_HELPER_FAIL" >> "$FAKE_HELPER_LOG"
 fi
 exit "${{FAKE_MAESTRO_EXIT:-1}}"
 '''
@@ -357,6 +361,68 @@ printf 'FAILURES=%s\\n' "${FAILURES[*]:-}"
             out = proc.stdout + proc.stderr
             self.assertIn("PASS widget_pin", out)
             self.assertIn("FAILURES=\n", out + "\n")
+
+    def test_helper_fail_line_is_added_to_flow_results(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            env = self._setup_env(tmp, "I LoaderTask: loading workspace complete\\n")
+            env["FAKE_MAESTRO_FAILURE"] = "Unknown error"
+            helper_log = tmp / "out/maestro/logs/helper.log"
+            helper_log.parent.mkdir(parents=True, exist_ok=True)
+            helper_log.write_text(
+                "screen_settle.log: FAIL: stale previous flow failure\n",
+                encoding="utf-8",
+            )
+            env["FAKE_HELPER_LOG"] = str(helper_log)
+            env["FAKE_HELPER_FAIL"] = (
+                "2026-12-29T14:00:00 screen_settle.log: FAIL: screen did not settle after 45.0s"
+            )
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+is_booted() { return 0; }
+prepare_flow() { return 0; }
+post_check() { return 0; }
+stop_emulator() { return 0; }
+emu_pids() { echo 123; }
+mkdir -p "$MAESTRO_OUT/logs" "$MAESTRO_OUT/screens" "$MAESTRO_OUT/artifacts" "$OUT_DIR/screenshots"
+: > "$MAESTRO_OUT/flow-results.txt"
+FAILURES=()
+run_flow widget_pin
+cat "$MAESTRO_OUT/flow-results.txt"
+"""
+            proc = self._run_bash(env, script)
+            out = proc.stdout + proc.stderr
+            self.assertIn(
+                "Unknown error; FAIL: screen did not settle after 45.0s",
+                out,
+            )
+            self.assertNotIn("stale previous flow failure", out)
+
+    def test_failed_flow_makes_finish_flows_exit_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            env = self._setup_env(tmp, "I LoaderTask: loading workspace complete\\n")
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+is_booted() { return 0; }
+prepare_flow() { return 0; }
+post_check() { return 0; }
+stop_emulator() { return 0; }
+emu_pids() { echo 123; }
+mkdir -p "$MAESTRO_OUT/logs" "$MAESTRO_OUT/screens" "$MAESTRO_OUT/artifacts" "$OUT_DIR/screenshots"
+: > "$MAESTRO_OUT/flow-results.txt"
+FLOWS=(widget_pin)
+FAILURES=()
+run_flow widget_pin
+finish_flows
+"""
+            proc = self._run_bash(env, script)
+            out = proc.stdout + proc.stderr
+            self.assertNotEqual(proc.returncode, 0, out)
+            self.assertIn("FAIL: 1 of 1 flow(s) failed", out)
+            self.assertIn("widget_pin:", out)
 
 
 if __name__ == "__main__":
