@@ -19,6 +19,7 @@ object IconPackFormat {
     const val METRIC_SIZE = 8
     const val MAX_COLOURS = 32
     const val MAX_FILE_BYTES = 4096 // must be strictly less than 4096
+    const val MAX_TEXT_CHARS = 60
 
     val METRIC_NAMES: List<String> = listOf(
         "feels",
@@ -256,6 +257,22 @@ internal object PngRgbaDecoder {
 object IconPackValidator {
     private val SPDX_ID = Regex("^[A-Za-z0-9][A-Za-z0-9.+-]*$")
     private val json = Json { ignoreUnknownKeys = true }
+    private val FORBIDDEN_TEXT_TYPES = setOf(
+        Character.CONTROL.toInt(),
+        Character.LINE_SEPARATOR.toInt(),
+        Character.PARAGRAPH_SEPARATOR.toInt(),
+        Character.SURROGATE.toInt(),
+    )
+
+    private fun containsForbiddenTextCharacter(value: String): Boolean {
+        var index = 0
+        while (index < value.length) {
+            val codePoint = value.codePointAt(index)
+            if (Character.getType(codePoint) in FORBIDDEN_TEXT_TYPES) return true
+            index += Character.charCount(codePoint)
+        }
+        return false
+    }
 
     fun validate(files: Map<String, ByteArray>): IconPackValidation {
         val issues = mutableListOf<IconPackIssue>()
@@ -366,14 +383,33 @@ object IconPackValidator {
 
         fun stringField(key: String, checkSpdx: Boolean = false): String? {
             val value = element[key]
-            val textValue = (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
-            if (textValue.isNullOrEmpty()) {
+            val rawValue = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val textValue = rawValue?.trim()
+            if (rawValue == null || textValue.isNullOrEmpty()) {
                 fail(
                     "$key is missing or empty.",
                     "add a non-empty string \"$key\" to pack.json.",
                 )
                 return null
             }
+            var textOk = true
+            if (containsForbiddenTextCharacter(rawValue)) {
+                fail(
+                    "$key contains a line break or control character.",
+                    "write \"$key\" on one line without tabs or other control characters.",
+                )
+                textOk = false
+            }
+            val codePoints = textValue.codePointCount(0, textValue.length)
+            if (codePoints > IconPackFormat.MAX_TEXT_CHARS) {
+                fail(
+                    "$key has $codePoints characters; the maximum is " +
+                        "${IconPackFormat.MAX_TEXT_CHARS}.",
+                    "shorten \"$key\" to at most ${IconPackFormat.MAX_TEXT_CHARS} characters.",
+                )
+                textOk = false
+            }
+            if (!textOk) return null
             if (checkSpdx && SPDX_ID.matches(textValue).not()) {
                 fail(
                     "license \"$textValue\" is not a single SPDX identifier.",

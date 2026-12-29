@@ -189,6 +189,26 @@ class IconPackStoreTest {
     }
 
     @Test
+    fun `stored pack with overlong name is rejected when read from storage`() {
+        val files = customPack("Ok")
+        files["pack.json"] = PackTestSupport.packJson("W".repeat(2000))
+        val custom = File(context.filesDir, "iconpacks/custom")
+        for ((path, bytes) in files) {
+            val target = File(custom, path)
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+        context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("active", "custom").commit()
+
+        val fresh = IconPackStore(context)
+        assertTrue(fresh.hasInstalledPack())
+        assertEquals("custom", fresh.activeSelection())
+        assertEquals(null, fresh.activeMetadata())
+        assertEquals(null, fresh.installedMetadata())
+    }
+
+    @Test
     fun `stored default custom and unknown pack selections keep working`() {
         val prefs = context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString("active", "default").commit()
