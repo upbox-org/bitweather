@@ -50,6 +50,7 @@ def run_case(
     changelog: str | None = None,
     origin_main: str | None = "HEAD",
     setup: Callable[[Path], None] | None = None,
+    gate_stamp: str | None = "HEAD",
 ) -> None:
     if SELECTED and name not in SELECTED:
         return
@@ -96,6 +97,17 @@ def run_case(
             git(repo, "commit", "-qm", "current release")
         if setup is not None:
             setup(repo)
+        if gate_stamp == "HEAD":
+            (repo / "build").mkdir(exist_ok=True)
+            head = git(repo, "rev-parse", "HEAD").stdout.strip()
+            (repo / "build" / "check-gate-commit.txt").write_text(
+                head + "\n", encoding="utf-8"
+            )
+        elif gate_stamp == "WRONG":
+            (repo / "build").mkdir(exist_ok=True)
+            (repo / "build" / "check-gate-commit.txt").write_text(
+                "0" * 40 + "\n", encoding="utf-8"
+            )
         if origin_main is not None:
             if origin_main == "HEAD":
                 origin_sha = git(repo, "rev-parse", "HEAD").stdout.strip()
@@ -303,6 +315,38 @@ def main() -> int:
             expected_rc=1,
             expected_text="git fetch origin main",
             origin_main=None,
+        )
+        run_case(
+            "new tag without gate stamp",
+            "v0.8.2",
+            previous=("0.8.1", 10),
+            current=("0.8.2", 11),
+            expected_rc=1,
+            expected_text="no full quality gate stamp",
+            gate_stamp=None,
+        )
+        run_case(
+            "new tag with gate stamp for another commit",
+            "v0.8.2",
+            previous=("0.8.1", 10),
+            current=("0.8.2", 11),
+            expected_rc=1,
+            expected_text="full quality gate stamp is for commit",
+            gate_stamp="WRONG",
+        )
+
+        def existing_tag(repo: Path) -> None:
+            git(repo, "tag", "-a", "v0.8.2", "-m", "current release")
+
+        run_case(
+            "existing tag without local gate stamp",
+            "v0.8.2",
+            previous=("0.8.1", 10),
+            current=("0.8.2", 11),
+            expected_rc=0,
+            expected_text="OK: tag v0.8.2 commit",
+            setup=existing_tag,
+            gate_stamp=None,
         )
         run_extract_case(
             "extract valid section",

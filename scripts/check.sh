@@ -3,8 +3,8 @@
 #
 # Runs the full local quality gate: static checks, lint, unit tests and debug
 # APK assembly. Prints PASS on success or FAIL on failure, and exits with
-# Gradle's status. On PASS in a clean Git worktree it records the checked
-# commit in build/check-gate-commit.txt.
+# Gradle's status. On PASS in a clean Git worktree whose HEAD did not change
+# during the run it records the checked commit in build/check-gate-commit.txt.
 
 set -euo pipefail
 
@@ -18,6 +18,12 @@ fi
 
 cd "$ROOT_DIR"
 rm -f "$ROOT_DIR/build/check-gate-commit.txt"
+
+START_COMMIT=$(git rev-parse --verify --quiet HEAD 2>/dev/null || true)
+START_CLEAN=0
+if START_STATUS=$(git status --porcelain 2>/dev/null) && [ -z "$START_STATUS" ]; then
+    START_CLEAN=1
+fi
 
 # Python-only checks shared with the release workflow.
 if ! bash "$ROOT_DIR/scripts/check_static.sh"; then
@@ -96,23 +102,26 @@ status=$?
 set -e
 
 if [ "$status" -eq 0 ]; then
-    if ! dirty=$(git status --porcelain 2>/dev/null); then
-        echo "FAIL"
-        echo "Cannot check that the working tree is clean; no check stamp written." >&2
-        exit 1
+    stamp_skip=""
+    END_COMMIT=$(git rev-parse --verify --quiet HEAD 2>/dev/null || true)
+    END_STATUS=$(git status --porcelain 2>/dev/null || printf '__git_status_failed__')
+    if [ -z "$START_COMMIT" ] || [ -z "$END_COMMIT" ]; then
+        stamp_skip="the Git commit could not be read"
+    elif [ "$START_CLEAN" -ne 1 ]; then
+        stamp_skip="the working tree has uncommitted changes"
+    elif [ "$END_COMMIT" != "$START_COMMIT" ]; then
+        stamp_skip="HEAD changed during the run"
+    elif [ "$END_STATUS" = "__git_status_failed__" ]; then
+        stamp_skip="the Git state could not be checked"
+    elif [ -n "$END_STATUS" ]; then
+        stamp_skip="the working tree has uncommitted changes"
     fi
-    if [ -n "$dirty" ]; then
-        echo "FAIL"
-        echo "Quality gate passed, but the working tree is not clean; no check stamp written." >&2
-        exit 1
+    if [ -n "$stamp_skip" ]; then
+        echo "NOTE: no release stamp written because $stamp_skip."
+    else
+        mkdir -p "$ROOT_DIR/build"
+        printf '%s\n' "$START_COMMIT" >"$ROOT_DIR/build/check-gate-commit.txt"
     fi
-    if ! commit=$(git rev-parse --verify HEAD 2>/dev/null); then
-        echo "FAIL"
-        echo "Cannot read HEAD; no check stamp written." >&2
-        exit 1
-    fi
-    mkdir -p "$ROOT_DIR/build"
-    printf '%s\n' "$commit" >"$ROOT_DIR/build/check-gate-commit.txt"
     echo "PASS"
 else
     echo "FAIL"
