@@ -1341,7 +1341,7 @@ class ConfigActivity : Activity() {
     private fun renderDiagnostics() {
         val snapshot = repository.cachedSnapshot()
         val displaySnapshot = snapshot?.let(::diagnosticsSnapshot)
-        val now = System.currentTimeMillis()
+        val now = previewController.nowMillisProvider()
         activeSource.text = getString(
             R.string.config_active_source_value,
             settings.mode.name,

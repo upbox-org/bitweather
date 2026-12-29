@@ -52,8 +52,8 @@ object WidgetPreviewRenderer {
         place = Place("Berlin", 52.52, 13.41, "State of Berlin", "Germany"),
         current = Current(
             tempC = 8.0,
-            condition = Condition.PARTLY_CLOUDY,
-            isDay = true,
+            condition = Condition.CLOUDY,
+            isDay = false,
             feelsLikeC = 6.0,
             humidity = 72.0,
             windSpeedKmh = 18.0,
@@ -62,7 +62,7 @@ object WidgetPreviewRenderer {
             uv = 2.0,
         ),
         daily = listOf(
-            Daily("2026-12-21", 9.0, 2.0, Condition.PARTLY_CLOUDY),
+            Daily("2026-12-21", 9.0, 2.0, Condition.RAIN),
             Daily("2026-12-22", 7.0, 1.0, Condition.RAIN),
             Daily("2026-12-23", 4.0, -2.0, Condition.SNOW),
             Daily("2026-12-24", 6.0, 0.0, Condition.FOG),
@@ -73,9 +73,9 @@ object WidgetPreviewRenderer {
         updatedAt = EXAMPLE_NOW_MILLIS,
         source = WeatherSource.OPEN_METEO,
         precip = PrecipWindow(
-            probMax = 40,
-            startsAt = "2026-12-21T20:00:00+01:00",
-            endsAt = "2026-12-21T22:00:00+01:00",
+            probMax = 60,
+            startsAt = "2026-12-21T23:00:00+01:00",
+            endsAt = "2026-12-22T01:00:00+01:00",
             ongoing = false,
         ),
     )

@@ -88,8 +88,8 @@ class DesignProofScreenshotTest {
         place = Place("Berlin", 52.52, 13.41, "State of Berlin", "Germany"),
         current = Current(
             tempC = 8.0,
-            condition = Condition.PARTLY_CLOUDY,
-            isDay = true,
+            condition = Condition.CLOUDY,
+            isDay = false,
             feelsLikeC = 6.0,
             humidity = 72.0,
             windSpeedKmh = 18.0,
@@ -98,7 +98,7 @@ class DesignProofScreenshotTest {
             uv = 2.0,
         ),
         daily = listOf(
-            Daily("2026-12-21", 9.0, 2.0, Condition.PARTLY_CLOUDY),
+            Daily("2026-12-21", 9.0, 2.0, Condition.RAIN),
             Daily("2026-12-22", 7.0, 1.0, Condition.RAIN),
             Daily("2026-12-23", 4.0, -2.0, Condition.SNOW),
             Daily("2026-12-24", 6.0, 0.0, Condition.FOG),
@@ -109,9 +109,9 @@ class DesignProofScreenshotTest {
         updatedAt = if (stale) FIXED_NOW_MILLIS - 5L * 60L * 60L * 1000L else FIXED_NOW_MILLIS,
         source = WeatherSource.OPEN_METEO,
         precip = PrecipWindow(
-            probMax = 40,
-            startsAt = "2026-12-21T20:00:00+01:00",
-            endsAt = "2026-12-21T22:00:00+01:00",
+            probMax = 60,
+            startsAt = "2026-12-21T23:00:00+01:00",
+            endsAt = "2026-12-22T01:00:00+01:00",
             ongoing = false,
         ),
     )
@@ -266,8 +266,9 @@ class DesignProofScreenshotTest {
         Shadows.shadowOf(AppWidgetManager.getInstance(app))
             .setRequestPinAppWidgetSupported(pinSupported)
         val controller = Robolectric.buildActivity(MainActivity::class.java)
-            .create().start().resume()
+            .create().start()
         controller.get().previewController.nowMillisProvider = { FIXED_NOW_MILLIS }
+        controller.resume().visible()
         renderActivity(controller, "${prefix()}_$name", viewportHeightDp = 891)
         controller.pause().stop().destroy()
     }
@@ -282,9 +283,10 @@ class DesignProofScreenshotTest {
         if (outputDir() == null) return
         prepareApp(languageTag, withWeather = true)
         val controller = Robolectric.buildActivity(ConfigActivity::class.java)
-            .create().start().resume()
+            .create().start()
         val activity = controller.get()
         activity.previewController.nowMillisProvider = { FIXED_NOW_MILLIS }
+        controller.resume().visible()
         if (openCollapsed) {
             listOf("diagnostics_toggle", "place_coordinates_toggle").forEach { toggleName ->
                 val id = activity.resources.getIdentifier(toggleName, "id", activity.packageName)

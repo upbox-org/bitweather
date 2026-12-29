@@ -113,8 +113,6 @@ directly and does not depend on the provider.
   app-specific locale changes.
 - **Accessibility:** localized plain-text English/German descriptions for the
   widget root and every tap zone; see `WidgetAccessibilityTest`.
-- **Content opacity:** stored display preference in the settings screen; the
-  standalone widget draws its own layout and does not use it.
 
 ## Data sources and caching
 
