@@ -202,14 +202,14 @@ no clock masks):
   stable control id, so screenshots do not depend on a fixed number of swipes.
   The `offline_refresh_failed` capture is scrolled back to the weather section
   heading before the screenshot.
-- `maestro/_home_widget.yaml` calls the helper only to set the clock, send the
-  redraw broadcast and press `KEYCODE_HOME`. Maestro itself then finds the
-  widget: a short optional `extendedWaitUntil` on
-  `org.upbox.weatherwidget:id/widget_root`, a `repeat` (at most 4 times,
-  `while: notVisible`) that presses HOME, waits briefly, and swipes left only
-  when the widget is still not visible, and finally a hard `extendedWaitUntil`
-  that fails if the widget is missing. This never swipes away from a widget
-  that is only slow to draw.
+- `maestro/_home_widget.yaml` calls the helper only to set the clock (one
+  combined adb shell call), send the redraw broadcast and press
+  `KEYCODE_HOME`. Maestro then waits once with a hard `extendedWaitUntil` on
+  `org.upbox.weatherwidget:id/widget_root` (20 s). The former optional wait
+  and `repeat` not-visible checks always cost several seconds even when the
+  widget was already visible and never executed a retry in the recorded runs;
+  the single hard wait still covers slow draws and fails clearly when the
+  widget is missing.
 - The emulator AVD must have `app.lawnchair.upbox.debug` as HOME launcher.
   `scripts/ui-test.sh` requires it at boot (it repairs a missing role with
   `cmd role add-role-holder --user 0 android.app.role.HOME
