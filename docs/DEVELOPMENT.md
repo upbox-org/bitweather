@@ -243,7 +243,7 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 | compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Java / Kotlin bytecode target | 17 |
-| App version | 0.8.2 (versionCode 11) |
+| App version | 0.9.0 (versionCode 12) |
 
 ## Continuous integration
 

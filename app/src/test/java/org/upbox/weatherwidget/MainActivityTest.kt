@@ -125,7 +125,6 @@ class MainActivityTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val status = controller.get().findViewById<TextView>(R.id.main_status).text.toString()
         assertEquals("Version ${BuildConfig.VERSION_NAME}", status)
-        assertEquals("Version 0.8.2", status)
         assertFalse(status.contains("rows"))
         assertFalse(status.contains("forecast days"))
         assertFalse(status.contains("tap targets"))
