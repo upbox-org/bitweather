@@ -10,15 +10,17 @@ status bar and above the navigation bar. No downscaling and no clock masks are
 applied: the fixture/AVD clock is fixed in the flows so time and date text is
 compared too.
 
-A pixel counts as changed when its largest RGB channel delta is greater than
-CHANGED_PIXEL_DELTA (16). A comparison is EQUAL when the changed-pixel
-fraction is at most the limit (0.1 percent by default; measured emulator noise
-may raise it up to 0.3 percent).
+Comparison is pixel-exact: every RGB channel of every pixel must match. A
+pixel counts as changed when any channel differs, and a single changed pixel
+makes a comparison EQUAL fail. There is no area tolerance and no per-channel
+colour tolerance. The `different` option `--threshold` is kept only so that
+any non-zero value is rejected explicitly instead of reintroducing a
+tolerance unnoticed.
 
 Usage:
   screenshots_diff.py record --goldens DIR --source DIR --bounds DIR [--regions FILE] NAME [NAME...]
   screenshots_diff.py verify --goldens DIR --source DIR --bounds DIR --out DIR NAME [NAME...]
-  screenshots_diff.py different --a FILE --b FILE --bounds DIR [--threshold 0.001]
+  screenshots_diff.py different --a FILE --b FILE --bounds DIR [--threshold 0]
 """
 from __future__ import annotations
 
@@ -28,11 +30,6 @@ import struct
 import sys
 import zlib
 from pathlib import Path
-
-CHANGED_PIXEL_DELTA = 16
-DEFAULT_CHANGED_LIMIT = 0.001
-MAX_CHANGED_LIMIT = 0.003
-
 
 def _paeth(a: int, b: int, c: int) -> int:
     p = a + b - c
@@ -193,21 +190,18 @@ def crop_rgb(
 def changed_pixel_count(
     a_rgb: bytes,
     b_rgb: bytes,
-    delta: int = CHANGED_PIXEL_DELTA,
     stop_after: int | None = None,
 ) -> tuple[int, int]:
     if len(a_rgb) != len(b_rgb) or len(a_rgb) % 3 != 0:
         raise ValueError("RGB buffers must have the same pixel size")
     total = len(a_rgb) // 3
+    if a_rgb == b_rgb:
+        return 0, total
     changed = 0
     a = a_rgb
     b = b_rgb
     for i in range(0, len(a), 3):
-        if (
-            abs(a[i] - b[i]) > delta
-            or abs(a[i + 1] - b[i + 1]) > delta
-            or abs(a[i + 2] - b[i + 2]) > delta
-        ):
+        if a[i] != b[i] or a[i + 1] != b[i + 1] or a[i + 2] != b[i + 2]:
             changed += 1
             if stop_after is not None and changed >= stop_after:
                 return changed, total
@@ -218,25 +212,22 @@ def compare_rgb(
     a_rgb: bytes,
     b_rgb: bytes,
     *,
-    limit: float = DEFAULT_CHANGED_LIMIT,
-    delta: int = CHANGED_PIXEL_DELTA,
     early_exit: bool = False,
 ) -> tuple[bool, int, int]:
-    """Return (equal, changed_pixels, total_pixels) for two same-size RGB buffers."""
-    if limit < 0 or limit > MAX_CHANGED_LIMIT:
-        raise ValueError(
-            f"changed-pixel limit {limit} outside 0..{MAX_CHANGED_LIMIT}"
-        )
+    """Return (equal, changed_pixels, total_pixels) for two same-size RGB buffers.
+
+    Comparison is exact: no area tolerance and no per-channel delta.
+    """
+    if len(a_rgb) != len(b_rgb) or len(a_rgb) % 3 != 0:
+        raise ValueError("RGB buffers must have the same pixel size")
     total = len(a_rgb) // 3
+    if a_rgb == b_rgb:
+        return True, 0, total
     if early_exit:
-        # changed/total > limit  <=>  changed >= floor(limit*total) + 1
-        max_equal = int(limit * total)
-        changed, total = changed_pixel_count(
-            a_rgb, b_rgb, delta=delta, stop_after=max_equal + 1
-        )
-        return changed <= max_equal, changed, total
-    changed, total = changed_pixel_count(a_rgb, b_rgb, delta=delta)
-    return changed / max(total, 1) <= limit, changed, total
+        changed, total = changed_pixel_count(a_rgb, b_rgb, stop_after=1)
+        return False, changed, total
+    changed, total = changed_pixel_count(a_rgb, b_rgb)
+    return changed == 0, changed, total
 
 
 def write_diff_png(
@@ -245,14 +236,13 @@ def write_diff_png(
     height: int,
     a_rgb: bytes,
     b_rgb: bytes,
-    delta: int = CHANGED_PIXEL_DELTA,
 ) -> None:
     out = bytearray(width * height * 3)
     for i in range(0, len(out), 3):
         if (
-            abs(a_rgb[i] - b_rgb[i]) > delta
-            or abs(a_rgb[i + 1] - b_rgb[i + 1]) > delta
-            or abs(a_rgb[i + 2] - b_rgb[i + 2]) > delta
+            a_rgb[i] != b_rgb[i]
+            or a_rgb[i + 1] != b_rgb[i + 1]
+            or a_rgb[i + 2] != b_rgb[i + 2]
         ):
             out[i] = 255
             out[i + 1] = 0
@@ -272,7 +262,6 @@ def compare_paths(
     golden: Path,
     bounds: dict,
     *,
-    limit: float = DEFAULT_CHANGED_LIMIT,
     out_dir: Path | None = None,
     golden_name: str = "",
 ) -> tuple[bool, str]:
@@ -288,11 +277,10 @@ def compare_paths(
             f"({bounds.get('kind', 'unknown')} rect {bounds['rect']}) "
             f"vs golden {gw}x{gh}",
         )
-    equal, changed, total = compare_rgb(crgb, grgb, limit=limit)
-    fraction = changed / max(total, 1)
+    equal, changed, total = compare_rgb(crgb, grgb)
     message = (
-        f"changed={fraction:.5f} ({changed}/{total} px, delta>{CHANGED_PIXEL_DELTA}, "
-        f"limit={limit:.4f}) crop={cw}x{ch}"
+        f"changed={changed}/{total} px (exact RGB match, no tolerance) "
+        f"crop={cw}x{ch}"
     )
     if not equal and out_dir is not None:
         flat = golden_name.removesuffix(".png").replace("/", "_")
@@ -412,10 +400,10 @@ def different_main(args: argparse.Namespace) -> int:
     if not a.is_file() or not b.is_file():
         print(f"FAIL: missing image for difference check: {a} {b}")
         return 1
-    if args.threshold < 0 or args.threshold > MAX_CHANGED_LIMIT:
+    if args.threshold != 0.0:
         print(
-            f"FAIL: difference threshold {args.threshold} outside "
-            f"0..{MAX_CHANGED_LIMIT}"
+            f"FAIL: --threshold {args.threshold} is not allowed; "
+            "comparison is pixel-exact and threshold must be 0"
         )
         return 1
     try:
@@ -437,13 +425,9 @@ def different_main(args: argparse.Namespace) -> int:
             f"PASS: images differ (crop size {acw}x{ach} vs {bcw}x{bch})"
         )
         return 0
-    equal, changed, total = compare_rgb(
-        acrgb, bcrgb, limit=args.threshold, early_exit=True
-    )
-    fraction = changed / max(total, 1)
+    equal, changed, total = compare_rgb(acrgb, bcrgb, early_exit=True)
     detail = (
-        f"changed={fraction:.5f} ({changed}/{total} px, "
-        f"delta>{CHANGED_PIXEL_DELTA}, threshold={args.threshold:.4f}) "
+        f"changed={changed}/{total} px (exact RGB match, no tolerance) "
         f"crop={acw}x{ach}"
     )
     if not equal:
@@ -470,7 +454,12 @@ def main() -> int:
     different.add_argument("--a", required=True)
     different.add_argument("--b", required=True)
     different.add_argument("--bounds", required=True)
-    different.add_argument("--threshold", type=float, default=DEFAULT_CHANGED_LIMIT)
+    different.add_argument(
+        "--threshold",
+        type=float,
+        default=0.0,
+        help="must be 0; comparison is pixel-exact and non-zero values are rejected",
+    )
     args = parser.parse_args()
 
     if args.command == "record":
