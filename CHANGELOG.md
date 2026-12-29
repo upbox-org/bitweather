@@ -5,6 +5,37 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - unreleased
+
+bitweather is a free Android weather app with a pixel-art home-screen widget. It runs on Android 8.0 or newer, uses no Google services, needs no account and does not track you. Weather comes from Breezy Weather on the same phone or from Open-Meteo, and the app asks for no location permission.
+
+- Clock, date, current weather, a detail row and a 3 to 5 day forecast in one home-screen widget.
+- Three pixel fonts, any text colour, outline or shadow, and three built-in icon packs; custom icon packs install from a folder.
+- Rows, detail values, units, text size, date and time format and tap targets can be changed.
+- Tap the clock, date or a forecast day to open your alarm clock, calendar or Breezy Weather where available.
+- English and German, screen-reader labels and an in-app licences screen.
+
+### Changes since 0.8.2
+
+- Detail row: precipitation now reads as "until 22:00" or "60% from 23:00", every value gets the room it needs, and the row keeps the same height in every weather.
+- Clock in battery saver: the widget clock updates on the full minute, also when the app is not open, and stays correct in battery saver on Android 12 and newer; on Android 8 to 11 see Known limits.
+- Size fallback: if the launcher reports no widget size on Android 12 and newer, the widget fills the cell instead of showing a small fixed-size block.
+- Forecast day tap: tapping a forecast day opens that day in Breezy Weather, even when Breezy has to start first.
+- Micro 5 and Jersey 15 now match the text height of Press Start 2P, with a clearer gap between date and place.
+- App screens: main screen and settings use plain language, show a live widget preview and sample values, and include an in-app licences screen.
+- App icon: a new pixel-art cloud and rain icon, with a matching single-colour version for themed icons.
+- Widget list: the widget picker shows a real preview picture in English and German.
+- Bug report form: a GitHub issue form asks for the details needed to reproduce a problem.
+
+### Install
+
+Download the APK attached to this release and open it, or add `https://github.com/upbox-org/bitweather` as an app source in Obtainium. Android asks once to allow installs from this source.
+
+### Known limits
+
+- Tested on one phone and in the Android emulator; other phones, launchers and OEM builds are not verified.
+- On Android 8 to 11 the widget clock stands still while battery saver is on; exempt bitweather from battery optimisation as described in the README.
+
 ## [0.8.2] - 2026-12-22
 
 ### Added

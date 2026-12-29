@@ -56,6 +56,35 @@ def main(argv: list[str]) -> int:
         return 1
     print(f"OK: tag {tag} matches versionName {version_name}.", flush=True)
 
+    changelog_file = repo / "CHANGELOG.md"
+    if not changelog_file.is_file():
+        print("FAIL: CHANGELOG.md not found in the repository.", file=sys.stderr)
+        return 1
+    section_heading = re.compile(rf"^## \[{re.escape(version_name)}\](?:\s|$)")
+    heading = None
+    for line in changelog_file.read_text(encoding="utf-8").splitlines():
+        if section_heading.match(line):
+            heading = line
+            break
+    if heading is None:
+        print(
+            f"FAIL: CHANGELOG.md has no section for version {version_name}.",
+            file=sys.stderr,
+        )
+        return 1
+    if re.search(r"\bunreleased\b", heading, re.IGNORECASE):
+        print(
+            f"FAIL: CHANGELOG.md section for version {version_name} is still "
+            f"marked unreleased; replace 'unreleased' with the release date "
+            f"before tagging.",
+            file=sys.stderr,
+        )
+        return 1
+    print(
+        f"OK: CHANGELOG.md section for version {version_name} is dated.",
+        flush=True,
+    )
+
     current_match = TAG_VERSION.match(tag)
     list_result = git(repo, "tag", "--list", "v*")
     if list_result.returncode != 0:

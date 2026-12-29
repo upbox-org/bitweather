@@ -44,7 +44,10 @@ def run_case(
     current: tuple[str, int],
     expected_rc: int,
     expected_text: str,
+    changelog: str | None = None,
 ) -> None:
+    if changelog is None:
+        changelog = f"## [{current[0]}] - 2026-12-22\n\n- Test entry.\n"
     with tempfile.TemporaryDirectory(prefix="bitweather-tag-test-") as tmp:
         repo = Path(tmp)
         (repo / "scripts").mkdir()
@@ -65,11 +68,19 @@ def run_case(
                 gradle_text(current[0], current[1]),
                 encoding="utf-8",
             )
+            (repo / "CHANGELOG.md").write_text(
+                f"# Changelog\n\n{changelog}",
+                encoding="utf-8",
+            )
             git(repo, "add", ".")
             git(repo, "commit", "-qm", "current release")
         else:
             (repo / "app" / "build.gradle.kts").write_text(
                 gradle_text(current[0], current[1]),
+                encoding="utf-8",
+            )
+            (repo / "CHANGELOG.md").write_text(
+                f"# Changelog\n\n{changelog}",
                 encoding="utf-8",
             )
             git(repo, "add", ".")
@@ -138,6 +149,24 @@ def main() -> int:
             current=("0.8.2", 11),
             expected_rc=0,
             expected_text="No previous v* release tag; skipping versionCode comparison.",
+        )
+        run_case(
+            "unreleased changelog",
+            "v0.8.2",
+            previous=("0.8.1", 10),
+            current=("0.8.2", 11),
+            expected_rc=1,
+            expected_text="still marked unreleased",
+            changelog="## [0.8.2] - unreleased\n\n- Test entry.\n",
+        )
+        run_case(
+            "missing changelog section",
+            "v0.8.2",
+            previous=("0.8.1", 10),
+            current=("0.8.2", 11),
+            expected_rc=1,
+            expected_text="no section for version 0.8.2",
+            changelog="## [0.8.1] - 2026-12-21\n\n- Old entry.\n",
         )
     except Exception as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
