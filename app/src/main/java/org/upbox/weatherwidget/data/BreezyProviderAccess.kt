@@ -173,7 +173,7 @@ internal object BreezyProviderAccess {
         return try {
             Gzip.decompress(blobBytes)
         } catch (e: Exception) {
-            throw ParseException("Could not decompress Breezy weather blob: ${e.message}", e)
+            throw ParseException("Could not parse the Breezy Weather data", e)
         }
     }
 
