@@ -243,6 +243,98 @@ class IconPackStoreTest {
     }
 
     @Test
+    fun `computer files are ignored, never opened, never copied and folders are not entered`() {
+        val tree = FakePackTree.fromAssetPack(context)
+        var opened = 0
+        val ignoredFiles = listOf(
+            ".DS_Store",
+            ".nomedia",
+            "weather/._CLEAR_day.png",
+            "Thumbs.db",
+            "desktop.ini",
+            "__MACOSX/._CLEAR_day.png",
+        )
+        for (path in ignoredFiles) {
+            tree.file(path, {
+                opened++
+                throw AssertionError("ignored file $path was opened")
+            })
+        }
+        val result = store.installFromTree(tree.install(context))
+        assertTrue("install should pass with ignored files: $result", result is IconPackInstallResult.Success)
+        assertEquals(0, opened)
+        assertFalse("must not descend into __MACOSX", tree.queries.any { it.contains("__MACOSX") })
+        val custom = File(context.filesDir, "iconpacks/custom")
+        for (path in ignoredFiles) {
+            assertFalse("$path was copied", File(custom, path).exists())
+        }
+    }
+
+    @Test
+    fun `folder without pack json reports one problem and does not walk subfolders`() {
+        val tree = FakePackTree()
+        for ((path, bytes) in PackTestSupport.loadAssetPack(context)) {
+            tree.file("My pack/$path", bytes)
+        }
+        val result = store.installFromTree(tree.install(context))
+        assertTrue(result is IconPackInstallResult.Failure)
+        val issues = (result as IconPackInstallResult.Failure).issues
+        assertEquals(1, issues.size)
+        assertEquals("wrong-folder", issues.single().rule)
+        assertEquals(
+            "This folder has no pack.json. Choose the folder that contains pack.json directly.",
+            issues.single().message,
+        )
+        assertEquals(listOf("root"), tree.queries)
+    }
+
+    @Test
+    fun `empty folder and folder with 900 photos report the wrong folder`() {
+        val empty = FakePackTree()
+        val emptyResult = store.installFromTree(empty.install(context))
+        val emptyIssue = (emptyResult as IconPackInstallResult.Failure).issues.single()
+        assertEquals("wrong-folder", emptyIssue.rule)
+        assertEquals(listOf("root"), empty.queries)
+
+        val photos = FakePackTree()
+        for (index in 0 until 900) {
+            photos.file("IMG_${"%04d".format(index)}.jpg", "x".toByteArray())
+        }
+        val photoResult = store.installFromTree(photos.install(context))
+        val photoIssue = (photoResult as IconPackInstallResult.Failure).issues.single()
+        assertEquals("wrong-folder", photoIssue.rule)
+        assertEquals(listOf("root"), photos.queries)
+    }
+
+    @Test
+    fun `more than 1000 files reports the number of files`() {
+        val tree = FakePackTree.fromAssetPack(context)
+        for (index in 0 until 961) {
+            tree.file("junk/$index.txt", "x".toByteArray())
+        }
+        val result = store.installFromTree(tree.install(context))
+        assertTrue(result is IconPackInstallResult.Failure)
+        val issue = (result as IconPackInstallResult.Failure).issues.single()
+        assertEquals("too-many-files", issue.rule)
+        assertTrue("message was: ${issue.message}", issue.message.contains("1001"))
+        assertTrue(issue.message.contains("1000"))
+        assertFalse(issue.fix.contains("accessible"))
+    }
+
+    @Test
+    fun `unreadable folder message does not show only a class name`() {
+        val tree = FakePackTree.fromAssetPack(context)
+        tree.queryFailure = SecurityException()
+        val result = store.installFromTree(tree.install(context))
+        assertTrue(result is IconPackInstallResult.Failure)
+        val issue = (result as IconPackInstallResult.Failure).issues.single()
+        assertEquals("folder", issue.rule)
+        assertTrue(issue.message.startsWith("Could not read the selected folder:"))
+        assertFalse("message only named the class: ${issue.message}", issue.message.contains("SecurityException"))
+        assertTrue(issue.fix.isNotBlank())
+    }
+
+    @Test
     fun `files that are not allowed are never opened`() {
         val tree = FakePackTree.fromAssetPack(context)
         var opened = 0

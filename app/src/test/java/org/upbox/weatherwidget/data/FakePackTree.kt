@@ -22,6 +22,8 @@ import java.util.function.Supplier
 class FakePackTree {
     val dirs = linkedSetOf("root", "root/weather", "root/metric")
     val files = linkedMapOf<String, () -> InputStream?>()
+    val queries = mutableListOf<String>()
+    var queryFailure: Throwable? = null
 
     fun dir(path: String) {
         var current = "root"
@@ -71,6 +73,8 @@ class FakePackTree {
         ): Cursor {
             val tree = nodes
             val parentId = DocumentsContract.getDocumentId(uri)
+            tree.queries += parentId
+            tree.queryFailure?.let { throw it }
             val cursor = MatrixCursor(
                 arrayOf(
                     Document.COLUMN_DOCUMENT_ID,

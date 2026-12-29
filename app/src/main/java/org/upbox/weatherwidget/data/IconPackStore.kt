@@ -159,14 +159,42 @@ class IconPackStore(context: Context) {
     fun installFromTree(treeUri: Uri): IconPackInstallResult {
         val contents = try {
             SafTreeReader.read(appContext.contentResolver, treeUri)
+        } catch (e: WrongFolderException) {
+            return IconPackInstallResult.Failure(
+                listOf(
+                    IconPackIssue(
+                        path = ".",
+                        rule = "wrong-folder",
+                        message = "This folder has no pack.json. Choose the folder that " +
+                            "contains pack.json directly.",
+                        fix = "",
+                    ),
+                ),
+            )
+        } catch (e: TooManyFilesException) {
+            return IconPackInstallResult.Failure(
+                listOf(
+                    IconPackIssue(
+                        path = ".",
+                        rule = "too-many-files",
+                        message = "folder contains ${e.count} files; an icon pack may have " +
+                            "at most ${IconPackFormat.MAX_FILES} files.",
+                        fix = "remove extra files; an icon pack needs pack.json and 39 PNGs, " +
+                            "plus optional readme and licence files.",
+                    ),
+                ),
+            )
         } catch (e: Exception) {
+            val detail = e.message?.trim().orEmpty().takeIf {
+                it.isNotEmpty() && it != e.javaClass.simpleName
+            } ?: "the system folder picker could not read the folder."
             return IconPackInstallResult.Failure(
                 listOf(
                     IconPackIssue(
                         path = ".",
                         rule = "folder",
                         message = "Could not read the selected folder: " +
-                            (e.message ?: e.javaClass.simpleName) + ".",
+                            IconPackFormat.shortenForMessage(detail) + ".",
                         fix = "choose the icon pack folder again and make sure it is accessible.",
                     ),
                 ),
@@ -259,6 +287,10 @@ class IconPackStore(context: Context) {
         org.upbox.weatherwidget.BitweatherWidgetProvider.updateAllWidgets(appContext)
     }
 
+    private class WrongFolderException : IOException()
+
+    private class TooManyFilesException(val count: Int) : IOException()
+
     internal data class SafTreeContents(
         val files: Map<String, ByteArray>,
         val oversized: Set<String>,
@@ -266,74 +298,119 @@ class IconPackStore(context: Context) {
 
     private object SafTreeReader {
         private const val MAX_DEPTH = 8
-        private const val MAX_FILES = 1000
 
         fun read(resolver: ContentResolver, treeUri: Uri): SafTreeContents {
             val rootId = DocumentsContract.getTreeDocumentId(treeUri)
                 ?: throw IOException("the selected folder has no document id")
+            val rootChildren = listChildren(resolver, treeUri, rootId)
+            val hasPackJson = rootChildren.any { child ->
+                !child.isDirectory && child.name == IconPackFormat.PACK_JSON
+            }
+            if (!hasPackJson) throw WrongFolderException()
+
             val files = LinkedHashMap<String, ByteArray>()
             val oversized = LinkedHashSet<String>()
             val visited = HashSet<String>()
+            var fileCount = 0
+            var tooMany = false
 
-            fun visit(documentId: String, prefix: String, depth: Int) {
+            fun readAllowed(
+                documentUri: Uri,
+                relativePath: String,
+            ) {
+                val png = IconPackFormat.isPngPath(relativePath)
+                val result = resolver.openInputStream(documentUri)?.use { input ->
+                    BoundedRead.read(
+                        input,
+                        if (png) IconPackFormat.MAX_PNG_BYTES else IconPackFormat.MAX_TEXT_BYTES,
+                        allowExactLimit = !png,
+                    )
+                } ?: throw IOException("cannot open ${IconPackFormat.shortenForMessage(relativePath)}")
+                if (result.overflow) {
+                    oversized += relativePath
+                    files[relativePath] = ByteArray(0)
+                } else {
+                    files[relativePath] = result.bytes
+                }
+            }
+
+            fun visit(documentId: String, prefix: String, depth: Int, children: List<Child>) {
                 if (!visited.add(documentId)) return
                 if (depth > MAX_DEPTH) {
                     throw IOException("folder nesting is too deep (limit $MAX_DEPTH levels)")
                 }
-                val childrenUri =
-                    DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
-                val projection = arrayOf(
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    DocumentsContract.Document.COLUMN_MIME_TYPE,
-                )
-                val cursor = resolver.query(childrenUri, projection, null, null, null)
-                    ?: throw IOException("the system picker returned no folder listing")
-                cursor.use {
-                    val idColumn =
-                        it.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                    val nameColumn =
-                        it.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                    val mimeColumn =
-                        it.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                    while (it.moveToNext()) {
-                        val childId = it.getString(idColumn) ?: continue
-                        val name = it.getString(nameColumn).orEmpty()
-                        val mime = it.getString(mimeColumn)
-                        val relativePath = if (prefix.isEmpty()) name else "$prefix/$name"
-                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                            visit(childId, relativePath, depth + 1)
+                for (child in children) {
+                    val name = child.name
+                    if (IconPackFormat.isIgnoredName(name)) continue
+                    val relativePath = if (prefix.isEmpty()) name else "$prefix/$name"
+                    if (child.isDirectory) {
+                        val childChildren = listChildren(resolver, treeUri, child.id)
+                        if (depth + 1 > MAX_DEPTH) {
+                            throw IOException("folder nesting is too deep (limit $MAX_DEPTH levels)")
+                        }
+                        visit(child.id, relativePath, depth + 1, childChildren)
+                    } else {
+                        fileCount++
+                        if (fileCount > IconPackFormat.MAX_FILES) {
+                            tooMany = true
+                            continue
+                        }
+                        if (IconPackFormat.isAllowedPath(relativePath)) {
+                            val documentUri =
+                                DocumentsContract.buildDocumentUriUsingTree(treeUri, child.id)
+                            readAllowed(documentUri, relativePath)
                         } else {
-                            if (files.size >= MAX_FILES) {
-                                throw IOException("folder contains more than $MAX_FILES files")
-                            }
-                            if (IconPackFormat.isAllowedPath(relativePath)) {
-                                val documentUri =
-                                    DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
-                                val png = IconPackFormat.isPngPath(relativePath)
-                                val result = resolver.openInputStream(documentUri)?.use { input ->
-                                    BoundedRead.read(
-                                        input,
-                                        if (png) IconPackFormat.MAX_PNG_BYTES else IconPackFormat.MAX_TEXT_BYTES,
-                                        allowExactLimit = !png,
-                                    )
-                                } ?: throw IOException("cannot open $relativePath")
-                                if (result.overflow) {
-                                    oversized += relativePath
-                                    files[relativePath] = ByteArray(0)
-                                } else {
-                                    files[relativePath] = result.bytes
-                                }
-                            } else {
-                                files[relativePath] = ByteArray(0)
-                            }
+                            files[relativePath] = ByteArray(0)
                         }
                     }
                 }
             }
 
-            visit(rootId, "", 0)
+            visit(rootId, "", 0, rootChildren)
+            if (tooMany) throw TooManyFilesException(fileCount)
             return SafTreeContents(files, oversized)
+        }
+
+        private data class Child(
+            val id: String,
+            val name: String,
+            val isDirectory: Boolean,
+        )
+
+        private fun listChildren(
+            resolver: ContentResolver,
+            treeUri: Uri,
+            documentId: String,
+        ): List<Child> {
+            val childrenUri =
+                DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+            )
+            val cursor = resolver.query(childrenUri, projection, null, null, null)
+                ?: throw IOException("the system picker returned no folder listing")
+            val children = mutableListOf<Child>()
+            cursor.use {
+                val idColumn =
+                    it.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameColumn =
+                    it.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeColumn =
+                    it.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (it.moveToNext()) {
+                    val childId = it.getString(idColumn) ?: continue
+                    val name = it.getString(nameColumn).orEmpty()
+                    val mime = it.getString(mimeColumn)
+                    children += Child(
+                        id = childId,
+                        name = name,
+                        isDirectory = mime == DocumentsContract.Document.MIME_TYPE_DIR,
+                    )
+                }
+            }
+            return children
         }
     }
 

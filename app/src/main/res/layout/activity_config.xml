@@ -183,6 +183,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:hint="@string/config_place_search_hint"
+                android:imeOptions="actionSearch"
                 android:importantForAutofill="no"
                 android:inputType="textCapWords"
                 android:minHeight="48dp"
@@ -583,6 +584,7 @@
                 android:accessibilityLiveRegion="polite"
                 android:fontFamily="monospace"
                 android:textColor="@color/app_text"
+                android:textIsSelectable="true"
                 android:textSize="12sp"
                 android:visibility="gone" />
 
