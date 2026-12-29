@@ -8,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.upbox.weatherwidget.BreezyForecastIntents
+import org.upbox.weatherwidget.TestPrecipitationStrings
 import org.upbox.weatherwidget.WidgetDetail
 import org.upbox.weatherwidget.WidgetForecast
 import java.time.LocalDate
@@ -154,6 +155,7 @@ class WidgetDisplay080Test {
             directionLabels = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW"),
             is24Hour = true,
             nowMillis = 1_800_000_000_000L,
+            precipitationStrings = TestPrecipitationStrings.EN,
             locale = Locale.US,
         ).map { it.text }
 

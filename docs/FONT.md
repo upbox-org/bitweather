@@ -245,7 +245,9 @@ the actual launcher cell sizes from the committed screenshots (796x492,
 every text size is a positive multiple of the font's `nativePx`, and all
 placement boxes stay inside their rows and the bitmap. Step-downs are reported
 here (role actual/preferred, detail slots visible; fixture detail strings are
-`3°`, `77%`, `SW 19`, `2%`, `1013`):
+`3°`, `77%`, `SW 19`, `2%`, `1013`). The detail values in this table are from
+0.8.2; since 2026-12-29 the detail row has a minimum text size and its own rules
+for giving way, see "Readable detail row" in [`DECISIONS.md`](DECISIONS.md):
 
 | Font | Text size | Widgets | Locale | Step-downs |
 |---|---|---|---|---|

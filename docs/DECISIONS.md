@@ -648,18 +648,16 @@ Preferred text multiples of `nativePx` (8 px) are:
 
 Every role steps down by whole `nativePx` multiples until it fits the
 available width and height; ellipsis is only a last-resort fallback. Standard
-bumps the detail row from the old 2x (16 px) launcher value to 3x (24 px) and
-keeps 24 px metric icons (scale 3 of 8x8) on 4x2, 5x2 and 5x3; it steps to 2x
-(16 px) only on very narrow widgets (for example 180 dp width). Detail row
-icons use scale 3 (24 px) for Standard/Large and scale 2 (16 px) for Compact,
-falling back to smaller integer scales if height or width requires. Current
-weather icon scale is at most 6 (96 px) and forecast icon scale at most 4
-(64 px), always bound by row height/width. The first four detail slots are
-fixed; the optional fifth slot is shown only when active and all five fit at
-the chosen plan. Defaults are Feels like, Humidity, Wind, Precipitation and
-Pressure. Feels-like includes the degree sign; wind shows localized compass
-labels plus km/h or Beaufort; precipitation follows the 12-hour window rules
-and UV/pressure are rounded integers.
+bumps the detail row from the old 2x (16 px) launcher value to 3x (24 px) with
+24 px metric icons (scale 3 of 8x8); Compact prefers 16 px icons. How the
+detail row gives way in narrow widgets, its minimum text size and the wording
+of the precipitation value are described in "Readable detail row" (2026-12-29).
+Current weather icon scale is at most 6 (96 px) and forecast icon scale at most
+4 (64 px), always bound by row height/width. The first four detail slots are
+fixed, the fifth is optional. Defaults are Feels like, Humidity, Wind,
+Precipitation and Pressure. Feels-like includes the degree sign; wind shows
+localized compass labels plus km/h or Beaufort; UV/pressure are rounded
+integers.
 
 **Settings.** `SharedPrefsWeatherSettings` stores the detail switch, five slot
 keys, wind unit and text size, falling back per slot to defaults. The
@@ -1004,7 +1002,8 @@ historical 0.8.1 contrast table is marked misleading/superseded in
 (`Version 0.8.2`, no feature list), tested by `MainActivityTest`. Precipitation
 text is computed with `WidgetRenderState.nowMillis`: passed end hides times but
 keeps the probability; passed start with future end shows ongoing; fixed-clock
-tests cover the boundaries.
+tests cover the boundaries. (The wording changed on 2026-12-29, see "Readable
+detail row".)
 
 **Goldens and docs.** Roborazzi goldens re-recorded only for the intended
 default Outline change (all default-style widget goldens, the 18 readability
@@ -1015,3 +1014,74 @@ impact and golden list; `docs/TESTING.md` is corrected; affected emulator
 screenshots in `docs/screenshots/` are refreshed with text-and-icon statements.
 Real-device rendering and Breezy provider interaction remain unverified on a
 physical device.
+
+## 2026-12-29 - Readable detail row
+
+**Problem.** The precipitation value took the width it needed (`40% -22:00`)
+and every other value paid for it: the whole row shrank to one text size that
+fitted five equal slots. In a matrix of 10,368 combinations (3 fonts, 6 widget
+sizes, 4 densities, English/German, 12/24 h, 3 sets of values, 12 precipitation
+states) 3,630 rows had digits below 0.81 mm, 222 lost the precipitation value
+while rain was on or expected, and 144 were empty. `-22:00` could also be read
+as a negative number.
+
+**Wording.** `PrecipitationText.kt` is the only place that decides how the value
+reads; the layout only sees a long and a short form. Texts are in
+`widget_precip_*` in `values/` and `values-de/`:
+
+| State | 12 h | 24 h | German, 24 h |
+|---|---|---|---|
+| Nothing known | `--` | `--` | `--` |
+| No precipitation expected, or already over | `40%` | `40%` | `40%` |
+| Now, end known | `until 10 PM` | `until 22:00` | `bis 22 Uhr` |
+| Now, longer than the 12-hour window | `now` | `now` | `jetzt` |
+| Later | `60% from 11 PM` | `60% from 23:00` | `60% ab 23 Uhr` |
+| Later, short form or probability unknown | `from 11 PM` | `from 23:00` | `ab 23 Uhr` |
+
+A window whose start has passed since the last update counts as "now", one
+whose end has passed only keeps its probability, and if that is missing too,
+`--` remains. The end of precipitation that has not begun is not shown. A clock
+time stays true when a redraw comes late, unlike a countdown. The screen reader
+says the same in full words ("Precipitation until 10 PM", "Niederschlag ab 23
+Uhr, zu 60 Prozent wahrscheinlich"). Provider contract v1 is unchanged: the
+wording only exists in the widget.
+
+**Minimum text size.** `WidgetDetailRowPlanner.MIN_CAP_HEIGHT_DP` = 5.1 dp
+(0.81 mm) for digits and capitals, without the outline:
+
+- 5 arc minutes is the letter height that 20/20 vision just resolves; 20/25
+  vision needs 6.25 arc minutes.
+- Times 1.3 for reading at a glance instead of deciphering gives 8.1 arc
+  minutes. **The factor 1.3 is an assumption**, not a measured value.
+- At 34.2 cm, the mean of the two phone viewing distances measured by Bababekova
+  et al. 2011 (36.2 cm for text messages, 32.2 cm for web pages), this is
+  0.81 mm or 5.1 dp.
+
+The planner rounds it to the nearest whole pixel (14 px at 440 dpi, 15 px at
+480 dpi). dp follow the density a device reports, so the size in mm is only as
+exact as that value. The minimum applies to the detail row. The forecast row can
+still be smaller with Micro 5 and Jersey 15.
+
+**Stable rows and icons.** The height of the detail row, its icon size and icon
+outline are planned with all texts the configured values can show in any weather
+(`WidgetDetail.referenceTexts`), not with the current ones. For the same widget
+size, font and settings the clock, date and forecast stay where they are and the
+icons keep their size when the weather changes. The price is that some
+combinations use 16 px icons all the time, because 24 px would not leave enough
+room for the longest values. The text size itself may change with its length.
+
+**Giving way.** Every value gets the width it needs; equal slots are kept when
+all values fit them. When the row is too narrow, in this order: the optional
+fifth value goes, the percentage in front of a time goes, the text shrinks to
+the minimum, and then whole values go from the last slot forward. Precipitation
+stays while it is on or expected; if it is in the fifth slot, another value is
+the optional one. Values stand further apart than words inside a value, and
+every icon has the same clear distance to its value, whatever transparent
+columns the 8x8 icon has.
+
+**Checks.** `WidgetDetailRowTest` runs the 10,368 combinations with the real
+fonts and resources and fails on text below the minimum, cut off or touching
+values, overlapping rows, a missing precipitation value or an empty row. It has
+its own copy of the minimum and of the digit heights, so changing the planner
+constant alone cannot make it pass. Further tests cover the other text sizes,
+outlines, more densities, the smallest widget and the fixed positions.

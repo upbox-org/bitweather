@@ -20,6 +20,7 @@ import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.IconColorMode
 import org.upbox.weatherwidget.data.IconPackStore
 import org.upbox.weatherwidget.data.OutlineMode
+import org.upbox.weatherwidget.data.PrecipWindow
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WidgetColor
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
@@ -83,6 +84,7 @@ class WidgetScreenshotTest {
         iconPack: String = "default",
         background: Int = ScreenshotSupport.DARK_BACKGROUND,
         stale: Boolean = false,
+        precip: PrecipWindow? = null,
     ): Pair<Bitmap, WidgetRenderResult> {
         val base = RuntimeEnvironment.getApplication()
         val context = ScreenshotSupport.localizedContext(base, localeTag)
@@ -90,7 +92,8 @@ class WidgetScreenshotTest {
         val font = FontCatalog.load(context).resolve(fontId)
         val locale = ScreenshotSupport.localeFor(localeTag)
         val state = WidgetRenderState(
-            snapshot = if (stale) ScreenshotSupport.staleSnapshot() else ScreenshotSupport.snapshot(),
+            snapshot = (if (stale) ScreenshotSupport.staleSnapshot() else ScreenshotSupport.snapshot())
+                .let { if (precip == null) it else it.copy(precip = precip) },
             nowMillis = ScreenshotSupport.FIXED_NOW_MILLIS,
             temperatureUnit = TemperatureUnit.CELSIUS,
             display = display,
@@ -125,6 +128,7 @@ class WidgetScreenshotTest {
         iconPack: String = "default",
         background: Int = ScreenshotSupport.DARK_BACKGROUND,
         stale: Boolean = false,
+        precip: PrecipWindow? = null,
     ) {
         val (composed, result) = renderWidget(
             fontId = fontId,
@@ -134,6 +138,7 @@ class WidgetScreenshotTest {
             iconPack = iconPack,
             background = background,
             stale = stale,
+            precip = precip,
         )
         ScreenshotSupport.captureBitmap(name, composed)
         ScreenshotSupport.recordGoldenMetadata(
@@ -315,6 +320,21 @@ class WidgetScreenshotTest {
             localeTag = "en",
             display = defaultDisplay(forecastDays = 3),
         )
+    }
+
+    @Test
+    fun precipitationTimes() {
+        val now = PrecipWindow(40, null, "2026-12-20T22:00:00+01:00", true)
+        val later = PrecipWindow(60, "2026-12-20T23:00:00+01:00", "2026-12-21T02:00:00+01:00", false)
+        for (locale in locales) for ((key, window) in listOf("now" to now, "later" to later)) {
+            captureWidget(
+                name = "widget_press-start-2p_4x2_${locale}_precip-$key",
+                fontId = "press-start-2p",
+                size = sizes.first { it.key == "4x2" },
+                localeTag = locale,
+                precip = window,
+            )
+        }
     }
 
     @Test

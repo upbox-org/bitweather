@@ -197,7 +197,7 @@ and render the real `WidgetBitmapRenderer` output, without an emulator or
 mock renderer. Roborazzi 1.82.0 and Robolectric are `testImplementation`
 dependencies only and are not on the release runtime classpath.
 
-The committed goldens live in `screenshots/roborazzi/` (50 small PNGs plus
+The committed goldens live in `screenshots/roborazzi/` (54 small PNGs plus
 `readability_manifest.json` with layout-plan bounds and foreground ink masks).
 Widget goldens use a fixed snapshot, fixed clock `2026-12-20 21:02` in
 `Europe/Berlin`, fixed locale (`en` or `de`), canonical widget sizes
@@ -212,6 +212,8 @@ solid background. Files are named by their parameters:
   mid-grey, mono pack on dark, dark pack on light: 5 files.
 - Rows: forecast off, detail off, all off, 3 forecast days: 4 files.
 - Stale marker: 1 file.
+- Precipitation now ("until 22:00") and later ("60% from 23:00") at 4x2 in
+  English and German: 4 files. The fixed snapshot of all other goldens is dry.
 - Readability matrix with default settings: Press Start 2P, Micro 5 and
   Jersey 15 at 4x2 and 5x3 over black (`#000000`), white (`#FFFFFF`) and
   mid-grey (`#808080`) backgrounds: 18 files.
@@ -238,6 +240,25 @@ with `scripts/assemble_readability_manifest.py` into
 requires the committed manifest to match the freshly generated one.
 `scripts/check.sh` runs `scripts/screenshots.sh verify` as part of the quality
 gate.
+
+## Detail row size and content check
+
+`WidgetDetailRowTest` runs with the unit tests and therefore in
+`scripts/check.sh`. It plans the widget with the real fonts and resources, but
+does not draw it, for 10,368 combinations of font, widget size, density,
+language, clock format, values and precipitation state. It fails when a text of
+the detail row is lower than 5.1 dp (0.81 mm, rounded to whole pixels), when a
+value is cut off or touches the next one, when rows overlap, when the row is
+empty, or when the precipitation value is missing while precipitation is on or
+expected. More tests check other text sizes, outlines, densities and the
+smallest widget, and that clock, date, forecast and icon size stay the same in
+every weather.
+
+The same class writes the lowest digits of every row per font, widget size and
+density to `app/build/reports/widget-text-height.tsv`, and the icon sizes to
+`widget-detail-icons.tsv`. This is information, not a limit: the forecast row
+can be below the minimum with Micro 5 and Jersey 15. A test on the JVM cannot
+say how readable the text is on a real display.
 
 ## Edge readability gate
 

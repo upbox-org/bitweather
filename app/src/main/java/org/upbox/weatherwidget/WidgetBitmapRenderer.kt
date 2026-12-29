@@ -136,6 +136,14 @@ object WidgetStringsFactory {
             ),
             conditions = conditions,
             metricLabels = metricLabels,
+            precipitation = PrecipitationStrings(
+                until = res.getString(R.string.widget_precip_until),
+                from = res.getString(R.string.widget_precip_from),
+                now = res.getString(R.string.widget_precip_now),
+                hour24 = res.getString(R.string.widget_precip_hour_24),
+                spokenChance = res.getString(R.string.widget_a11y_precip_chance),
+                spokenUnknown = res.getString(R.string.widget_a11y_precip_unknown),
+            ),
             a11yRoot = context.getString(R.string.widget_a11y_root),
             a11yTime = context.getString(R.string.widget_a11y_time),
             a11yDate = context.getString(R.string.widget_a11y_date),
@@ -165,14 +173,36 @@ object WidgetBitmapRenderer {
 
     private val typefaceCache = ConcurrentHashMap<String, Typeface>()
 
-    fun render(
+    /** Texts, layout and typeface of one widget, everything except the pixels. */
+    private class Prepared(
+        val plan: WidgetLayoutPlan,
+        val typeface: Typeface,
+        val clockText: String,
+        val dateText: String,
+        val placeName: String?,
+        val placeTempText: String,
+        val detailContents: List<WidgetDetailContent>,
+        val today: LocalDate,
+        val forecastSlots: List<WidgetForecastSlot?>,
+        val forecastLabels: List<String>,
+    )
+
+    /** The layout [render] draws, without drawing it. */
+    internal fun plan(
         context: Context,
         state: WidgetRenderState,
         widthPx: Int,
         heightPx: Int,
         density: Float,
-        collectInkMasks: Boolean = false,
-    ): WidgetRenderResult {
+    ): WidgetLayoutPlan = prepare(context, state, widthPx, heightPx, density).plan
+
+    private fun prepare(
+        context: Context,
+        state: WidgetRenderState,
+        widthPx: Int,
+        heightPx: Int,
+        density: Float,
+    ): Prepared {
         val safeWidth = widthPx.coerceAtLeast(1)
         val safeHeight = heightPx.coerceAtLeast(1)
         val nativePx = state.font.nativePx.coerceAtLeast(1)
@@ -208,6 +238,7 @@ object WidgetBitmapRenderer {
             state.strings.noData
         }
 
+        val store = IconPackStore(context)
         val detailContents = WidgetDetail.contents(
             snapshot = snapshot,
             settings = state.display,
@@ -215,14 +246,20 @@ object WidgetBitmapRenderer {
             directionLabels = state.strings.directions,
             is24Hour = is24Hour,
             nowMillis = state.nowMillis,
+            precipitationStrings = state.strings.precipitation,
             locale = state.locale,
             pressureUnit = state.display.pressureUnit,
         )
         val detailInputs = detailContents.map { content ->
+            val iconKey = content.iconName?.let(IconPackFormat::metricFile)
             WidgetDetailSlotInput(
                 metric = content.metric,
-                iconKey = content.iconName?.let(IconPackFormat::metricFile),
+                iconKey = iconKey,
                 text = content.text,
+                shortText = content.shortText,
+                essential = content.essential,
+                iconBlankColumns = iconKey?.let { blankColumnsRight(readIcon(store, it)) } ?: 0,
+                reference = content.reference,
             )
         }
 
@@ -287,8 +324,53 @@ object WidgetBitmapRenderer {
         val plan = basePlan.copy(
             currentIcon = basePlan.currentIcon?.copy(key = currentKey),
         )
+        return Prepared(
+            plan = plan,
+            typeface = typeface,
+            clockText = clockText,
+            dateText = dateText,
+            placeName = placeName,
+            placeTempText = placeTempText,
+            detailContents = detailContents,
+            today = today,
+            forecastSlots = forecastSlots,
+            forecastLabels = forecastInputs.map { it.label },
+        )
+    }
 
-        val bitmap = Bitmap.createBitmap(safeWidth, safeHeight, Bitmap.Config.ARGB_8888)
+    private fun readIcon(store: IconPackStore, key: String): Bitmap? {
+        val bytes = store.readActiveFile(key) ?: return null
+        val options = BitmapFactory.Options().apply {
+            inScaled = false
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return runCatching {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        }.getOrNull()
+    }
+
+    /** Fully transparent columns at the right edge of [icon]; 0 for a missing or empty icon. */
+    private fun blankColumnsRight(icon: Bitmap?): Int {
+        if (icon == null) return 0
+        val lastInk = (icon.width - 1 downTo 0).firstOrNull { x ->
+            (0 until icon.height).any { y -> Color.alpha(icon.getPixel(x, y)) != 0 }
+        } ?: return 0
+        return icon.width - 1 - lastInk
+    }
+
+    fun render(
+        context: Context,
+        state: WidgetRenderState,
+        widthPx: Int,
+        heightPx: Int,
+        density: Float,
+        collectInkMasks: Boolean = false,
+    ): WidgetRenderResult {
+        val prepared = prepare(context, state, widthPx, heightPx, density)
+        val plan = prepared.plan
+        val typeface = prepared.typeface
+
+        val bitmap = Bitmap.createBitmap(plan.widthPx, plan.heightPx, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(Color.TRANSPARENT)
         val canvas = Canvas(bitmap)
 
@@ -388,20 +470,7 @@ object WidgetBitmapRenderer {
         fun loadIcon(key: String?): Bitmap? {
             if (key == null) return null
             if (iconCache.containsKey(key)) return iconCache[key]
-            val bytes = store.readActiveFile(key)
-            val decoded = if (bytes == null) {
-                null
-            } else {
-                val options = BitmapFactory.Options().apply {
-                    inScaled = false
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-                runCatching {
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                }.getOrNull()
-            }
-            iconCache[key] = decoded
-            return decoded
+            return readIcon(store, key).also { iconCache[key] = it }
         }
 
         fun tintIfNeeded(key: String, scaled: Bitmap): Bitmap {
@@ -561,22 +630,17 @@ object WidgetBitmapRenderer {
 
         val accessibility = buildAccessibility(
             state = state,
-            placeName = placeName,
-            plan = plan,
-            clockText = clockText,
-            dateText = dateText,
-            forecastSlots = forecastSlots,
-            today = today,
+            prepared = prepared,
         )
 
         return WidgetRenderResult(
             bitmap = bitmap,
             plan = plan,
-            clockText = clockText,
-            dateText = dateText,
-            placeTempText = placeTempText,
-            detailTexts = detailContents.map { it.text },
-            forecastLabels = forecastInputs.map { it.label },
+            clockText = prepared.clockText,
+            dateText = prepared.dateText,
+            placeTempText = prepared.placeTempText,
+            detailTexts = prepared.detailContents.map { it.text },
+            forecastLabels = prepared.forecastLabels,
             contentDescription = accessibility.root,
             tapDescriptions = accessibility.taps,
             inkElements = if (collectInkMasks) inkElements else emptyList(),
@@ -596,20 +660,17 @@ object WidgetBitmapRenderer {
 
     private fun buildAccessibility(
         state: WidgetRenderState,
-        placeName: String?,
-        plan: WidgetLayoutPlan,
-        clockText: String,
-        dateText: String,
-        forecastSlots: List<WidgetForecastSlot?>,
-        today: LocalDate,
+        prepared: Prepared,
     ): AccessibilityResult {
+        val plan = prepared.plan
+        val forecastSlots = prepared.forecastSlots
         val strings = state.strings
         val locale = state.locale
         fun degrees(tempC: Double): String =
             String.format(locale, strings.a11yDegrees, state.temperatureUnit.fromCelsius(tempC))
         fun forecastDescription(index: Int): String {
             val slot = forecastSlots.getOrNull(index) ?: return strings.a11yNoForecast
-            val dayLabel = if (slot.date == today) {
+            val dayLabel = if (slot.date == prepared.today) {
                 strings.today
             } else {
                 DateTimeFormatter.ofPattern("EEEE", locale).format(slot.date)
@@ -624,13 +685,13 @@ object WidgetBitmapRenderer {
             )
         }
 
-        val timeText = String.format(locale, strings.a11yTime, clockText)
-        val dateDescription = String.format(locale, strings.a11yDate, dateText)
+        val timeText = String.format(locale, strings.a11yTime, prepared.clockText)
+        val dateDescription = String.format(locale, strings.a11yDate, prepared.dateText)
         val weatherBase = if (state.snapshot != null) {
             String.format(
                 locale,
                 strings.a11yWeather,
-                placeName ?: strings.placeholder,
+                prepared.placeName ?: strings.placeholder,
                 degrees(state.snapshot.current.tempC),
                 strings.conditionLabel(state.snapshot.current.condition),
             )
@@ -639,12 +700,13 @@ object WidgetBitmapRenderer {
         }
         val detailItems = if (state.display.detailEnabled) {
             plan.detailSlots.mapNotNull { slot ->
-                val text = slot.text?.text?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val shown = slot.text?.text ?: return@mapNotNull null
+                val content = prepared.detailContents[slot.index]
                 String.format(
                     locale,
                     strings.a11yDetail,
                     strings.metricLabel(slot.metric),
-                    text,
+                    if (shown == content.text) content.spoken else content.spokenShort,
                 )
             }
         } else {

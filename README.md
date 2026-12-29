@@ -109,8 +109,7 @@ variants, and widget text colour/icon colour/outline settings:
   real advances and vertical ink metrics; sizes stay whole multiples of
   `nativePx`. It handles arbitrary integer `nativePx` (11 and 27 included),
   proportional fonts, descenders and negative left bearings. It steps down by
-  whole multiples and hides the optional fifth detail slot when needed, never
-  clips, and never antialiases.
+  whole multiples when needed, never clips, and never antialiases.
 - **Built-in icon packs:** `scripts/gen_placeholder_icons.py` generates three
   built-in packs from the same 39 shapes: colour default (`iconpack/`), white
   mono (`iconpack-mono/`) and outline-free dark mono (`iconpack-dark/`), each
@@ -157,8 +156,8 @@ v1 in any way:
 - **Readable text scales:** **Text size** setting (`Compact` / `Standard` /
   `Large`) in bitweather settings. Standard uses larger defaults than the old
   launcher view, especially the detail row at 3x `nativePx` (24 px) with 16 or
-  24 px metric icons whenever width allows, stepping down to 2x only on very
-  narrow widgets. Compact prefers 5x/3x/2x/2x text (clock/row 2/detail/forecast)
+  24 px metric icons. Digits in the detail row are never lower than 5.1 dp
+  (0.81 mm). Compact prefers 5x/3x/2x/2x text (clock/row 2/detail/forecast)
   and Large prefers 8x/5x/4x/4x; the layout planner steps down by whole
   multiples when a widget is narrower or shorter.
 - **Configurable detail row:** switch plus five slot pickers (Feels like,
@@ -166,6 +165,8 @@ v1 in any way:
   (`km/h` / `Beaufort`) and Text size, all localized in English and German. The
   first four slots are fixed; the fifth is shown when active and all five fit.
   Defaults are Feels like, Humidity, Wind, Precipitation, Pressure (optional).
+  Precipitation reads `until 22:00` while it lasts and `60% from 23:00` when it
+  is expected; this value stays visible even if others have to give way.
 - **Tap zones:** transparent overlays over the bitmap: clock opens the alarm
   clock, date opens the calendar, place/temperature opens bitweather settings,
   each forecast column passes its ISO date to the non-exported UI-less
