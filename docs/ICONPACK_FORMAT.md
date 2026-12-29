@@ -81,7 +81,8 @@ readme/licence name or a `.txt` extension for these two optional files.
 ## `pack.json`
 
 `pack.json` is a UTF-8 JSON object of at most 65,536 bytes (64 KB) with these
-five required keys:
+five required keys. A UTF-8 byte order mark at the start is accepted. Keep the
+JSON flat: nesting more than 16 levels deep is refused before parsing.
 
 ```json
 {

@@ -122,6 +122,8 @@ it. Common messages:
 - **file is larger than the limit of 65536 bytes (64 KB)** — `pack.json`, the
   readme or the licence is too large. Keep `pack.json` to the short five keys
   and shorten the readme/licence file.
+- **pack.json is nested too deeply (more than 16 levels)** — remove nested
+  arrays/objects from `pack.json`; it only needs the five flat keys.
 - **PNG header has bit depth ... colour type ... requires 8-bit RGBA** — the
   PNG is not a normal RGBA image (for example it is indexed/palette or RGB
   without transparency). Export as 8-bit RGBA PNG, not interlaced.

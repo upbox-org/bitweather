@@ -170,6 +170,55 @@ class IconPackValidatorTest {
         })
     }
 
+    private fun nestedPackJson(arrayDepth: Int): ByteArray {
+        val nest = "[".repeat(arrayDepth) + "0" + "]".repeat(arrayDepth)
+        return """{"format":"bitweather-iconpack","version":1,"name":"N","author":"A","license":"MIT","extra":$nest}"""
+            .toByteArray(Charsets.UTF_8)
+    }
+
+    @Test
+    fun `deeply nested json is refused before parsing`() {
+        val huge = defaultPack().also {
+            it["pack.json"] = "[".repeat(200_000).toByteArray(Charsets.UTF_8)
+        }
+        assertFalse(IconPackValidator.validate(huge).valid)
+
+        val deep = defaultPack().also {
+            it["pack.json"] = "[".repeat(1000).toByteArray(Charsets.UTF_8)
+        }
+        val deepResult = IconPackValidator.validate(deep)
+        assertFalse(deepResult.valid)
+        val deepIssue = deepResult.issues.singleOrNull { it.rule == "pack.json" }
+        assertNotNull(deepIssue)
+        assertTrue(deepIssue!!.message.contains("nested too deeply"))
+        assertTrue(deepIssue.message.contains("16"))
+        assertTrue(deepIssue.fix.isNotBlank())
+
+        val allowed = defaultPack().also { it["pack.json"] = nestedPackJson(15) }
+        assertTrue(
+            "16 levels including the root object should pass: " +
+                IconPackValidator.validate(allowed).issues,
+            IconPackValidator.validate(allowed).valid,
+        )
+        val refused = defaultPack().also { it["pack.json"] = nestedPackJson(16) }
+        val refusedResult = IconPackValidator.validate(refused)
+        assertFalse(refusedResult.valid)
+        assertTrue(refusedResult.issues.any {
+            it.rule == "pack.json" && it.message.contains("16")
+        })
+    }
+
+    @Test
+    fun `utf8 byte order mark at the start of pack json is accepted`() {
+        val files = defaultPack()
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        files["pack.json"] = bom + files.getValue("pack.json")
+        val result = IconPackValidator.validate(files)
+        assertTrue("BOM pack.json should pass: ${result.issues}", result.valid)
+        assertNotNull(result.metadata)
+        assertEquals("bitweather default", result.metadata!!.name)
+    }
+
     @Test
     fun `png at 4096 bytes and oversized text files are refused with limits`() {
         val pngFiles = defaultPack()
