@@ -149,7 +149,6 @@ appId: org.upbox.weatherwidget
 - assertVisible:
     id: "org.upbox.weatherwidget:id/last_error"
     text: "none"
-- pressKey: HOME
 - runFlow: _home_widget.yaml
 - assertVisible: ".*Weather widget\\..*"
 - assertNotVisible: ".*Weather data is stale.*"

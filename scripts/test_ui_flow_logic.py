@@ -523,6 +523,19 @@ cat "$MAESTRO_OUT/flow-results.txt"
                 )
         self.assertEqual(checked, settings)
 
+    def test_no_flow_presses_home_before_home_widget(self) -> None:
+        for flow_file in sorted((ROOT / "maestro").glob("*.yaml")):
+            commands = self._flow_commands(flow_file)
+            for index in range(len(commands) - 1):
+                if (
+                    commands[index][0].strip() == "- pressKey: HOME"
+                    and commands[index + 1][0].strip() == "- runFlow: _home_widget.yaml"
+                ):
+                    self.fail(
+                        f"{flow_file.name}: pressKey HOME directly before "
+                        "runFlow _home_widget.yaml (the helper already presses HOME)"
+                    )
+
     def test_failed_flow_makes_finish_flows_exit_nonzero(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
