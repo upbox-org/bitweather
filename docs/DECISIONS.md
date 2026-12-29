@@ -1283,3 +1283,33 @@ libraries (and OkHttp's MPL-2.0 Public Suffix notice), and the APK ships
 `assets/licenses/Apache-2.0.txt`, `GPL-3.0-or-later.txt` and
 `THIRD-PARTY-NOTICES.txt` alongside the three OFL font texts and the existing
 OkHttp notice; built-in icon packs and docs images are GPL-3.0-or-later.
+
+## 2026-12-29 - App icon drawn as text
+
+The placeholder icon mixed three block sizes, crossed the area that every
+launcher shape shows, and used the same drawing for themed icons, where sun and
+cloud became one blob. The new icon is a text drawing in
+`scripts/gen_app_icon.py`, which writes foreground, background and monochrome
+as vector drawables.
+
+**Grid.** One art pixel is 3 dp. The visible 72 dp are 24 art pixels and start
+exactly on a grid line; with 4 dp they would start in the middle of a pixel.
+Everything stays inside the 66 dp circle.
+
+**No seams.** Launchers scale the icon to uneven sizes. Two shapes that only
+meet at an edge are both half transparent there, and the background shines
+through as a hairline. Each colour therefore also lies under the colours painted
+over it. Chromium, which draws with Skia like Android, showed no such pixel in
+158 renderings per icon at even and uneven sizes, among them the usual ones at
+420 and 480 dpi; separate shapes per colour showed them in 150 of 158.
+
+**Launch screen.** `windowSplashScreenBackground` stays unset. From Android 12
+the system draws only the foreground, without a circle, when the contrast
+between icon background and window background is below 2
+(`SplashscreenContentDrawer`, read in the sources of Android 12 and 16). The
+launch screen then has the colour of the app that follows it; a colour of its
+own would flash up blue before the dark app.
+
+**Check.** `scripts/check_app_icon.py` runs in `scripts/check.sh`. It fails on
+the old icon, on a drawable changed by hand and on a monochrome that equals the
+foreground. Not verified on a real phone or launcher.
