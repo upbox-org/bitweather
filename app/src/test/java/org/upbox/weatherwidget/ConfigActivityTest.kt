@@ -46,7 +46,6 @@ import org.upbox.weatherwidget.data.IconPackInstallResult
 import org.upbox.weatherwidget.data.NetworkException
 import org.upbox.weatherwidget.data.RefreshScheduler
 import org.upbox.weatherwidget.data.IconPackStore
-import org.upbox.weatherwidget.data.NetworkException
 import org.upbox.weatherwidget.data.PackTestSupport
 import org.upbox.weatherwidget.data.ParseException
 import org.upbox.weatherwidget.data.Place
@@ -325,9 +324,9 @@ class ConfigActivityTest {
         assertNull(settings.lastBreezyPlace)
         source.release.countDown()
         assertTrue("refresh did not finish", source.finished.await(5, TimeUnit.SECONDS))
-        awaitStatus(activity, "München, updated at 21:02, from Open-Meteo")
+        awaitStatus(activity, "München, updated on Dec 21 at 21:02, from Open-Meteo")
         assertEquals(
-            "München, updated at 21:02, from Open-Meteo",
+            "München, updated on Dec 21 at 21:02, from Open-Meteo",
             activity.findViewById<TextView>(R.id.config_weather_status).text.toString(),
         )
         val requested = source.requestedPlaces.single()!!
@@ -616,9 +615,9 @@ class ConfigActivityTest {
         )
         source.release.countDown()
         assertTrue("refresh did not finish", source.finished.await(5, TimeUnit.SECONDS))
-        awaitStatus(activity, "München, updated at 21:02, from Open-Meteo")
+        awaitStatus(activity, "München, updated on Dec 21 at 21:02, from Open-Meteo")
         assertEquals(
-            "München, updated at 21:02, from Open-Meteo",
+            "München, updated on Dec 21 at 21:02, from Open-Meteo",
             activity.findViewById<TextView>(R.id.config_weather_status).text.toString(),
         )
         val deadline = System.currentTimeMillis() + 5_000L
@@ -645,7 +644,7 @@ class ConfigActivityTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertEquals("No weather yet", status.text.toString())
         controller.start().resume().visible()
-        awaitStatus(activity, "Berlin, updated at 21:02, from Open-Meteo")
+        awaitStatus(activity, "Berlin, updated on Dec 21 at 21:02, from Open-Meteo")
         val previewBefore = activity.previewController.completedVersion
         FileWeatherCache.forContext(context).write(
             snapshot(WeatherSource.OPEN_METEO, Place("München", 48.1372, 11.5756)),
@@ -653,14 +652,14 @@ class ConfigActivityTest {
         org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(context)
         val deadline = System.currentTimeMillis() + 5_000L
         while (System.currentTimeMillis() < deadline &&
-            (status.text.toString() != "München, updated at 21:02, from Open-Meteo" ||
+            (status.text.toString() != "München, updated on Dec 21 at 21:02, from Open-Meteo" ||
                 activity.previewController.completedVersion <= previewBefore)
         ) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
         }
         assertEquals(
-            "München, updated at 21:02, from Open-Meteo",
+            "München, updated on Dec 21 at 21:02, from Open-Meteo",
             status.text.toString(),
         )
         assertTrue(activity.previewController.completedVersion > previewBefore)
@@ -672,13 +671,13 @@ class ConfigActivityTest {
         org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(context)
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertEquals(
-            "München, updated at 21:02, from Open-Meteo",
+            "München, updated on Dec 21 at 21:02, from Open-Meteo",
             status.text.toString(),
         )
         assertEquals(versionStopped, activity.previewController.completedVersion)
         controller.start().resume()
         assertEquals(
-            "Hamburg, updated at 21:02, from Open-Meteo",
+            "Hamburg, updated on Dec 21 at 21:02, from Open-Meteo",
             status.text.toString(),
         )
         controller.pause().stop().destroy()
@@ -726,9 +725,9 @@ class ConfigActivityTest {
 
         offline = false
         activity.findViewById<Button>(R.id.refresh_now_button).performClick()
-        awaitStatus(activity, "München, updated at 21:02, from Open-Meteo")
+        awaitStatus(activity, "München, updated on Dec 21 at 21:02, from Open-Meteo")
         assertEquals(
-            "München, updated at 21:02, from Open-Meteo",
+            "München, updated on Dec 21 at 21:02, from Open-Meteo",
             activity.findViewById<TextView>(R.id.config_weather_status).text.toString(),
         )
         val requested = source.requestedPlaces.last()!!
@@ -833,6 +832,80 @@ class ConfigActivityTest {
             )
         }
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `place change failure enqueues immediate work and success does not`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val failing = FakeSource(WeatherSource.OPEN_METEO)
+        failing.result = {
+            throw NetworkException("Open-Meteo network error: Unable to resolve host")
+        }
+        activity.repository = WeatherRepository(
+            failing,
+            failing,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        activity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        activity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        activity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            activity.findViewById<View>(R.id.config_weather_error).visibility != View.VISIBLE
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(
+            View.VISIBLE,
+            activity.findViewById<View>(R.id.config_weather_error).visibility,
+        )
+        val failed = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+        assertTrue(
+            "failure must leave immediate work queued: $failed",
+            failed.any {
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                    it.state == androidx.work.WorkInfo.State.RUNNING
+            },
+        )
+        controller.pause().stop().destroy()
+
+        // A successful place change must not queue background work.
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        val successSettings = SharedPrefsWeatherSettings(context)
+        successSettings.mode = SourceMode.OPEN_METEO_ONLY
+        val successController = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val successActivity = successController.get()
+        val success = FakeSource(WeatherSource.OPEN_METEO)
+        success.result = {
+            snapshot(WeatherSource.OPEN_METEO, Place("München", 48.1372, 11.5756))
+        }
+        successActivity.repository = WeatherRepository(
+            success,
+            success,
+            FileWeatherCache.forContext(context),
+            successSettings,
+        )
+        successActivity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        successActivity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        successActivity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        awaitStatus(successActivity, "München, updated on Dec 21 at 21:02, from Open-Meteo")
+        val immediate = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+        assertTrue(
+            "success must not queue immediate work: $immediate",
+            immediate.none {
+                it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                    it.state == androidx.work.WorkInfo.State.RUNNING
+            },
+        )
+        successController.pause().stop().destroy()
     }
 
 }

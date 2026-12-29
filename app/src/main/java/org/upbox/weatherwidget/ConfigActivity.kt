@@ -861,13 +861,16 @@ class ConfigActivity : Activity() {
         RefreshScheduler.schedulePeriodic(this)
         RefreshScheduler.cancelImmediate(this)
         render()
-        refreshNow()
+        refreshNow(requeueOnFailure = true)
     }
 
-    private fun refreshNow() {
+    private fun refreshNow(requeueOnFailure: Boolean = false) {
         refreshButton.isEnabled = false
         weatherStatusView.text = getString(R.string.config_refreshing)
         refresher.refresh { result ->
+            if (requeueOnFailure && result is RefreshResult.Failure) {
+                RefreshScheduler.enqueueImmediate(applicationContext)
+            }
             if (isFinishing || isDestroyed) return@refresh
             refreshButton.isEnabled = true
             render()

@@ -23,6 +23,7 @@ import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.PlaceDisplay
 import org.upbox.weatherwidget.data.RefreshResult
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
+import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.WeatherDataContract
 import org.upbox.weatherwidget.data.WeatherDataProvider
 import org.upbox.weatherwidget.data.WeatherRepository
@@ -273,7 +274,7 @@ class MainActivity : Activity() {
         BreezyAccess.status(this).any { it.installed && it.permissionGranted }
 
     private fun breezyWillSupplyPlace(): Boolean =
-        settings.mode != org.upbox.weatherwidget.data.SourceMode.OPEN_METEO_ONLY &&
+        settings.mode != SourceMode.OPEN_METEO_ONLY &&
             breezyConnected()
 
     private fun openRepository() {
