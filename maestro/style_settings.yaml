@@ -64,6 +64,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_style_settings_preset_amber_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: style_settings_preset_amber
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -97,6 +98,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_style_settings_invalid_kept_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: style_settings_invalid_kept
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -130,6 +132,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_style_settings_hex_123abc_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: style_settings_hex_123abc
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -151,6 +154,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_style_settings_outline_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: style_settings_outline
 - runFlow: _resume_settings.yaml
 - tapOn:
@@ -164,6 +168,7 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_style_settings_outline_off_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: style_settings_outline_off
 - runFlow: _resume_settings.yaml
 - scrollUntilVisible:
@@ -205,4 +210,5 @@ appId: org.upbox.weatherwidget
     visible: "BOUNDS_style_settings_reset_NOT_PRESENT"
     timeout: 200
     optional: true
+- runScript: settle_screen.js
 - takeScreenshot: style_settings_reset

@@ -85,6 +85,23 @@ if ! python3 "$ROOT_DIR/scripts/check_private_data.py"; then
     exit 1
 fi
 
+# Widget references must contain only flat palette colours (no blended pixels
+# from an animation or a scaled bitmap). Self-tests check a scaled capture too.
+if ! python3 "$ROOT_DIR/scripts/check_widget_colors.py"; then
+    echo "FAIL"
+    exit 1
+fi
+if ! python3 "$ROOT_DIR/scripts/test_widget_colors.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
+# Offline tests for the Maestro helper (home-widget retries and settle loop).
+if ! python3 "$ROOT_DIR/scripts/test_maestro_helper.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
 # Robot-generated screenshot goldens (widget bitmaps and settings screens).
 if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then
     echo "FAIL"
