@@ -38,7 +38,8 @@ class MainActivity : Activity() {
     private lateinit var pinMissing: TextView
     private lateinit var placeHintContainer: View
     private lateinit var placeHint: TextView
-    private var pendingPinWidgetCount: Int? = null
+    private var pinWidgetBaseline: Int? = null
+    private var pinWidgetArrived = false
     private val refreshExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,9 +48,13 @@ class MainActivity : Activity() {
 
         repository = WeatherRepository.create(this)
         settings = SharedPrefsWeatherSettings(this)
-        pendingPinWidgetCount = savedInstanceState?.takeIf {
+        pinWidgetBaseline = savedInstanceState?.takeIf {
             it.containsKey(KEY_PENDING_PIN_WIDGET_COUNT)
         }?.getInt(KEY_PENDING_PIN_WIDGET_COUNT)
+        pinWidgetArrived = savedInstanceState?.getBoolean(
+            KEY_PENDING_PIN_WIDGET_ARRIVED,
+            false,
+        ) == true
 
         findViewById<TextView>(R.id.main_status).text =
             getString(R.string.main_status, BuildConfig.VERSION_NAME)
@@ -87,7 +92,8 @@ class MainActivity : Activity() {
             pinButton.visibility = View.VISIBLE
             pinUnsupported.visibility = View.GONE
             pinButton.setOnClickListener {
-                pendingPinWidgetCount = widgetCount()
+                pinWidgetBaseline = widgetCount()
+                pinWidgetArrived = false
                 pinMissing.visibility = View.GONE
                 if (appWidgetManager.isRequestPinAppWidgetSupported) {
                     appWidgetManager.requestPinAppWidget(
@@ -141,17 +147,23 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        pendingPinWidgetCount?.let {
+        pinWidgetBaseline?.let {
             outState.putInt(KEY_PENDING_PIN_WIDGET_COUNT, it)
+            outState.putBoolean(KEY_PENDING_PIN_WIDGET_ARRIVED, pinWidgetArrived)
         }
     }
 
     private fun checkPendingPin() {
-        val expected = pendingPinWidgetCount ?: run {
+        val baseline = pinWidgetBaseline ?: run {
             pinMissing.visibility = View.GONE
             return
         }
-        pinMissing.visibility = if (widgetCount() > expected) View.GONE else View.VISIBLE
+        val count = widgetCount()
+        if (!pinWidgetArrived && count > baseline) {
+            pinWidgetArrived = true
+        }
+        val missing = if (pinWidgetArrived) count == 0 else count <= baseline
+        pinMissing.visibility = if (missing) View.VISIBLE else View.GONE
     }
 
     private fun widgetCount(): Int =
@@ -237,5 +249,6 @@ class MainActivity : Activity() {
     companion object {
         const val EXTRA_FOCUS_PLACE_SEARCH = "focus_place_search"
         private const val KEY_PENDING_PIN_WIDGET_COUNT = "pending_pin_widget_count"
+        private const val KEY_PENDING_PIN_WIDGET_ARRIVED = "pending_pin_widget_arrived"
     }
 }
