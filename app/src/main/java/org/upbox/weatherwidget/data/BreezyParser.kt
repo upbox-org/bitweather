@@ -100,6 +100,7 @@ object BreezyParser {
         timeZoneId: String,
         nowMillis: Long,
         json: Json = defaultJson,
+        locationId: String? = null,
     ): WeatherSnapshot {
         val dto = try {
             json.decodeFromString<BreezyWeatherDto>(jsonText)
@@ -162,7 +163,7 @@ object BreezyParser {
         }
 
         val hourly = dto.hourly.orEmpty()
-        val stampToStart = if (stampsEndOfHour(dto.sources)) HOUR_MILLIS else 0L
+        val stampToStart = if (stampsEndOfHour(locationId, dto.sources)) HOUR_MILLIS else 0L
         val slots = hourly.map { hour ->
             HourlyPrecipitation(
                 timeMillis = hour.date - stampToStart,
@@ -203,10 +204,18 @@ object BreezyParser {
         ZoneId.systemDefault()
     }
 
-    /** Breezy passes on the time stamps of its forecast source, which may mark the end of an hour. */
-    private fun stampsEndOfHour(sources: Map<String, BreezySourceDto?>?): Boolean {
+    /**
+     * Breezy passes on the time stamps of its forecast source, which may mark the end of
+     * an hour. The [locationId] ends with the id of that source, except for the current
+     * position; there only the attribution tells it.
+     */
+    private fun stampsEndOfHour(
+        locationId: String?,
+        sources: Map<String, BreezySourceDto?>?,
+    ): Boolean {
+        locationId?.split('&')?.getOrNull(2)?.let { return it in END_OF_HOUR_SOURCES }
         val attribution = sources?.get("forecast")?.text?.trim() ?: return false
-        return END_OF_HOUR_SOURCES.any { attribution.startsWith(it) }
+        return END_OF_HOUR_SOURCES.values.any { attribution.startsWith(it) }
     }
 
     private fun percentValue(unit: BreezyUnitDto?): Double? {
@@ -265,8 +274,13 @@ object BreezyParser {
     private const val HOUR_MILLIS = 3_600_000L
 
     /**
-     * Start of the attribution of weather services proven to stamp an hour with its
-     * end; the payload has no source id. Proofs: docs/BREEZY_PROVIDER.md.
+     * Weather services proven to stamp an hour with its end: Breezy's source id and the
+     * start of the attribution. Proofs: docs/BREEZY_PROVIDER.md.
      */
-    private val END_OF_HOUR_SOURCES = listOf("Open-Meteo", "Bright Sky")
+    private val END_OF_HOUR_SOURCES = mapOf(
+        "openmeteo" to "Open-Meteo",
+        "brightsky" to "Bright Sky",
+        "smhi" to "SMHI",
+        "geosphereat" to "GeoSphere Austria",
+    )
 }

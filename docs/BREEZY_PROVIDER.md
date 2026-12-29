@@ -180,17 +180,21 @@ bitweather moves the hours of a service back by one only when the documentation
 of that service proves that the value covers the hour before the stamp. The hours
 of every other service are used as Breezy sends them.
 
-The payload has no source id. `sources` holds, per feature, a translated `type`,
-the attribution `text` and `links`. bitweather therefore recognises the service by
-the beginning of `sources.forecast.text`, which is not translated for the two
-services below and is the same in 6.0.6, 6.0.12, 6.1.0, 6.1.3 and 6.2.3.
+The payload has no source id. The `id` column of the locations URI ends with it
+(`<lat>&<lon>&<forecast source>`), except for `CURRENT_POSITION`. There bitweather
+recognises the service by the beginning of `sources.forecast.text`, the attribution.
+The texts below are not translated, but they are no promised interface: an unknown
+text means that nothing is shifted.
 
-| Breezy source id | `text` begins with | The value stamped 14:00 covers | Proof | Shifted |
+| Source id | `text` begins with | The value stamped 14:00 covers | Proof | Shifted |
 |---|---|---|---|---|
 | `openmeteo` | `Open-Meteo` | 13:00 to 14:00 | [Open-Meteo](https://open-meteo.com/en/docs): `precipitation` "Preceding hour sum", `precipitation_probability` "Preceding hour probability" | yes |
 | `brightsky` | `Bright Sky` | 13:00 to 14:00 | [Bright Sky](https://api.brightsky.dev/openapi.json): `precipitation` "Total precipitation during previous 60 minutes", `precipitation_probability` "Probability of more than 0.1 mm of precipitation in the previous hour" | yes |
-| `metno` | `MET Norway` | 14:00 to 15:00 | [MET Norway](https://docs.api.met.no/doc/locationforecast/datamodel.html): Breezy reads `next_1_hours`, the hour after the stamp | no, already the start |
-| all others | | not checked | | no |
+| `smhi` | `SMHI` | 13:00 to 14:00 | [SMHI](https://opendata.smhi.se/metfcst/snow1gv1): every entry has a `time` and an `intervalParametersStartTime` one hour earlier (3 and 6 hours from the third day on) | yes |
+| `geosphereat` | `GeoSphere Austria` | 13:00 to 14:00 | Breezy's `GeoSphereAtService.kt` subtracts the sum up to 13:00 from the sum up to 14:00 | yes |
+| `metno` | `MET Norway` | 14:00 to 15:00 | [MET Norway](https://docs.api.met.no/doc/ForecastJSON): "the next hour starting with time" | no, already the start |
+| `nws` | | 14:00 to 15:00 | [NWS](https://weather-gov.github.io/api/gridpoints): "an interval starting on" the stamp | no, already the start |
+| all others | | not proven | | no |
 
 ### Opening a day in Breezy
 
