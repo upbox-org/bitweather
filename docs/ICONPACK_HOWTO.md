@@ -129,6 +129,11 @@ it. Common messages:
   without transparency). Export as 8-bit RGBA PNG, not interlaced.
 - **file is not a valid PNG** — the file is corrupt or not really a PNG. Export
   it again as PNG.
+- **PNG chunk ... has a damaged CRC checksum** — the PNG bytes are damaged
+  (for example edited by hand or an incomplete copy). Export the picture again
+  from your editor.
+- **image is completely transparent; it has no visible pixels** — the icon is
+  empty. Draw at least one opaque pixel in the picture.
 - **unexpected file in icon pack** — the folder contains something extra
   (a script, source file, hidden file, extra PNG or another folder). Remove it;
   only `pack.json`, the required PNGs and optional readme/licence are allowed.

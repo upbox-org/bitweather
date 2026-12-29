@@ -73,10 +73,12 @@ subfolder.
   LICENSE
 ```
 
-`README.md` and `LICENSE` are optional (the example pack contains both). Do not
-add any other file or folder. Hidden files, scripts, source images, extra PNGs
-and backup files all fail validation. The validator also accepts a plain
-readme/licence name or a `.txt` extension for these two optional files.
+A readme and a licence file are optional (the example pack contains both). In
+the root folder `readme`, `license` and `licence` are accepted in any upper and
+lower case, without extension or with `.md` or `.txt` (for example
+`readme.md`, `LICENCE`, `License.txt`); no other readme/licence name or location
+is accepted. Do not add any other file or folder. Hidden files, scripts,
+source images, extra PNGs and backup files all fail validation.
 
 ## `pack.json`
 
@@ -158,7 +160,10 @@ The wind file name is where the wind comes from; the arrow in the picture points
 - **Transparency:** alpha must be only `0` (fully transparent) or `255`
   (fully opaque). No semi-transparent pixels, anti-aliased edges, soft
   shadows, glows or faded pixels. Use a transparent background (`alpha = 0`);
-  opaque pixels form the hard-edged silhouette.
+  opaque pixels form the hard-edged silhouette. Every icon must have at least
+  one opaque pixel: a completely transparent image is refused.
+- **PNG chunks:** the CRC checksum of every PNG chunk must be intact. A damaged
+  PNG is refused and must be re-exported.
 - **Colours:** at most 32 distinct opaque RGB colours per file. Transparent
   pixels do not count. Use flat colours, no gradients or noise.
 - **File size:** each PNG must be strictly under 4096 bytes (at most 4095
@@ -181,6 +186,8 @@ The wind file name is where the wind comes from; the arrow in the picture points
 - [ ] `metric/` contains all 13 metric files, each exactly 8×8 pixels
 - [ ] every PNG is 8-bit RGBA (colour type 6), non-interlaced
 - [ ] alpha is only 0 or 255 everywhere (hard edges, no anti-aliasing)
+- [ ] every icon has at least one opaque pixel (not completely transparent)
+- [ ] every PNG chunk CRC is intact (the PNG is not damaged)
 - [ ] each file has at most 32 distinct opaque colours
 - [ ] each PNG is under 4096 bytes and `pack.json`, readme and licence are at
       most 65,536 bytes
