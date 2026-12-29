@@ -593,12 +593,14 @@ class ConfigActivityTest {
         val finished = CountDownLatch(1)
         val requestedPlaces = mutableListOf<Place?>()
         lateinit var result: WeatherSnapshot
+        var error: Exception? = null
 
         override fun fetch(place: Place?): WeatherSnapshot {
             requestedPlaces += place
             started.countDown()
             try {
                 release.await()
+                error?.let { throw it }
                 return result
             } finally {
                 finished.countDown()
@@ -688,12 +690,15 @@ class ConfigActivityTest {
         )
         val immediate = WorkManager.getInstance(context)
             .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
-        assertTrue(
-            "no background refresh for the same change: $immediate",
-            immediate.none {
+            .filter {
                 it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                     it.state == androidx.work.WorkInfo.State.RUNNING
-            },
+            }
+        assertEquals("one delayed place retry should wait: $immediate", 1, immediate.size)
+        assertEquals(60_000L, immediate.single().initialDelayMillis)
+        assertEquals(
+            androidx.work.NetworkType.CONNECTED,
+            immediate.single().constraints.requiredNetworkType,
         )
         source.release.countDown()
         assertTrue("refresh did not finish", source.finished.await(5, TimeUnit.SECONDS))
@@ -949,12 +954,15 @@ class ConfigActivityTest {
         )
         val failed = WorkManager.getInstance(context)
             .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
-        assertTrue(
-            "failure must leave immediate work queued: $failed",
-            failed.any {
+            .filter {
                 it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                     it.state == androidx.work.WorkInfo.State.RUNNING
-            },
+            }
+        assertEquals("failure must leave one immediate work queued: $failed", 1, failed.size)
+        assertEquals(0L, failed.single().initialDelayMillis)
+        assertEquals(
+            androidx.work.NetworkType.CONNECTED,
+            failed.single().constraints.requiredNetworkType,
         )
         controller.pause().stop().destroy()
 
@@ -978,15 +986,24 @@ class ConfigActivityTest {
         successActivity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
         successActivity.findViewById<Button>(R.id.save_coordinates_button).performClick()
         awaitStatus(successActivity, "München, updated on Dec 21 at 21:02, from Open-Meteo")
+        val deadlineSuccess = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadlineSuccess) {
+            val active = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+                .filter {
+                    it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                        it.state == androidx.work.WorkInfo.State.RUNNING
+                }
+            if (active.isEmpty()) break
+            Thread.sleep(10)
+        }
         val immediate = WorkManager.getInstance(context)
             .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
-        assertTrue(
-            "success must not queue immediate work: $immediate",
-            immediate.none {
+            .filter {
                 it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                     it.state == androidx.work.WorkInfo.State.RUNNING
-            },
-        )
+            }
+        assertTrue("success must not leave immediate work: $immediate", immediate.isEmpty())
         successController.pause().stop().destroy()
     }
 
@@ -1087,6 +1104,142 @@ class ConfigActivityTest {
             activity.findViewById<TextView>(R.id.place_search_status).text.toString(),
         )
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `place change retry work uses network constraint per mode`() {
+        val cases = listOf(
+            SourceMode.AUTO to androidx.work.NetworkType.CONNECTED,
+            SourceMode.OPEN_METEO_ONLY to androidx.work.NetworkType.CONNECTED,
+            SourceMode.BREEZY_ONLY to androidx.work.NetworkType.NOT_REQUIRED,
+        )
+        for ((mode, expectedNetwork) in cases) {
+            val settings = SharedPrefsWeatherSettings(context)
+            settings.mode = mode
+            val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+            val activity = controller.get()
+            val breezy = BlockingSource(WeatherSource.BREEZY)
+            val openMeteo = BlockingSource(WeatherSource.OPEN_METEO)
+            val place = Place("München", 48.1372, 11.5756)
+            breezy.result = snapshot(WeatherSource.BREEZY, place)
+            openMeteo.result = snapshot(WeatherSource.OPEN_METEO, place)
+            activity.repository = WeatherRepository(
+                breezy,
+                openMeteo,
+                FileWeatherCache.forContext(context),
+                settings,
+            )
+            WorkManager.getInstance(context).cancelAllWork().result.get()
+            activity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+            activity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+            activity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+            val blockingSource = when (mode) {
+                SourceMode.OPEN_METEO_ONLY -> openMeteo
+                else -> breezy
+            }
+            assertTrue("$mode foreground refresh did not start", blockingSource.started.await(5, TimeUnit.SECONDS))
+            val active = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+                .filter {
+                    it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                        it.state == androidx.work.WorkInfo.State.RUNNING
+                }
+            assertEquals("$mode: exactly one retry expected: $active", 1, active.size)
+            assertEquals("$mode delay", 60_000L, active.single().initialDelayMillis)
+            assertEquals(
+                "$mode network constraint",
+                expectedNetwork,
+                active.single().constraints.requiredNetworkType,
+            )
+            blockingSource.release.countDown()
+            controller.pause().stop().destroy()
+            WorkManager.getInstance(context).cancelAllWork().result.get()
+        }
+    }
+
+    @Test
+    fun `place change after screen destroy cancels retry on success and requeues on failure`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val success = BlockingSource(WeatherSource.OPEN_METEO)
+        success.result = snapshot(WeatherSource.OPEN_METEO, Place("München", 48.1372, 11.5756))
+        activity.repository = WeatherRepository(
+            success,
+            success,
+            FileWeatherCache.forContext(context),
+            settings,
+        )
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        activity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        activity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        activity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        assertTrue(success.started.await(5, TimeUnit.SECONDS))
+        controller.pause().stop().destroy()
+        success.release.countDown()
+        assertTrue(success.finished.await(5, TimeUnit.SECONDS))
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val active = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+                .filter {
+                    it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                        it.state == androidx.work.WorkInfo.State.RUNNING
+                }
+            if (active.isEmpty()) break
+            Thread.sleep(10)
+        }
+        assertTrue(
+            "success after destroy must cancel the delayed retry",
+            WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+                .none {
+                    it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                        it.state == androidx.work.WorkInfo.State.RUNNING
+                },
+        )
+
+        WorkManager.getInstance(context).cancelAllWork().result.get()
+        val failureSettings = SharedPrefsWeatherSettings(context)
+        failureSettings.mode = SourceMode.OPEN_METEO_ONLY
+        val failureController = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val failureActivity = failureController.get()
+        val failure = BlockingSource(WeatherSource.OPEN_METEO)
+        failure.error = NetworkException("Open-Meteo network error: offline")
+        failureActivity.repository = WeatherRepository(
+            failure,
+            failure,
+            FileWeatherCache.forContext(context),
+            failureSettings,
+        )
+        failureActivity.findViewById<EditText>(R.id.manual_lat).setText("48.1372")
+        failureActivity.findViewById<EditText>(R.id.manual_lon).setText("11.5756")
+        failureActivity.findViewById<Button>(R.id.save_coordinates_button).performClick()
+        assertTrue(failure.started.await(5, TimeUnit.SECONDS))
+        failureController.pause().stop().destroy()
+        failure.release.countDown()
+        assertTrue(failure.finished.await(5, TimeUnit.SECONDS))
+        val failureDeadline = System.currentTimeMillis() + 5_000L
+        var activeFailure = emptyList<androidx.work.WorkInfo>()
+        while (System.currentTimeMillis() < failureDeadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            activeFailure = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(RefreshScheduler.IMMEDIATE_WORK_NAME).get()
+                .filter {
+                    it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                        it.state == androidx.work.WorkInfo.State.RUNNING
+                }
+            if (activeFailure.isNotEmpty() && activeFailure.single().initialDelayMillis == 0L) break
+            Thread.sleep(10)
+        }
+        assertEquals("failure after destroy must requeue once", 1, activeFailure.size)
+        assertEquals(0L, activeFailure.single().initialDelayMillis)
+        assertEquals(
+            androidx.work.NetworkType.CONNECTED,
+            activeFailure.single().constraints.requiredNetworkType,
+        )
     }
 
 }
