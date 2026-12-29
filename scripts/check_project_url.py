@@ -32,8 +32,15 @@ def main() -> int:
         found = re.findall(base + r"[^\s)\"'<>]*", content)
         if not found:
             errors.append(f"{relative}: no link starting with {url}")
-        # Every GitHub link that mentions the project organisation must stay under this base.
+        # Every GitHub link that mentions the project organisation or project
+        # repository name must stay under this base.
         for link in re.findall(r"https://github\.com/upbox-org/[^\s)\"'<>]+", content):
+            if not link.startswith(url):
+                errors.append(f"{relative}: {link} does not start with {url}")
+        for link in re.findall(
+            r"https://github\.com/[A-Za-z0-9_.-]+/bitweather(?:\.git)?(?:[/?#][^\s)\"'<>]*)?",
+            content,
+        ):
             if not link.startswith(url):
                 errors.append(f"{relative}: {link} does not start with {url}")
     activity = (ROOT / "app/src/main/java/org/upbox/weatherwidget/MainActivity.kt").read_text(
