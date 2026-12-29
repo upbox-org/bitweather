@@ -130,6 +130,32 @@ class BreezyPlaceAfterFailureTest {
         )
     }
 
+    /** Breezy sends the text null for a located place whose weather it has never loaded. */
+    private fun sentenceWithoutWeather(mode: SourceMode): String? {
+        settings.mode = mode
+        FakeBreezyProvider.weatherJson = "null"
+        refresh()
+        return WeatherStatus.failureSentence(context, settings.lastError)
+    }
+
+    @Test
+    fun `weather that Breezy has never loaded is named as the reason`() {
+        val sentence = "Breezy Weather has no weather for this place yet. Open Breezy Weather once."
+        assertEquals(sentence, sentenceWithoutWeather(SourceMode.BREEZY_ONLY))
+        assertEquals(0, asked.size)
+        assertEquals(sentence, sentenceWithoutWeather(SourceMode.AUTO))
+        assertAskedForVienna("automatic")
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `weather that Breezy has never loaded is named as the reason in German`() {
+        assertEquals(
+            "Breezy Weather hat für diesen Ort noch kein Wetter. Öffne Breezy Weather einmal.",
+            sentenceWithoutWeather(SourceMode.BREEZY_ONLY),
+        )
+    }
+
     @Test
     fun `five days are enough`() {
         FakeBreezyProvider.weatherJson = days(5)

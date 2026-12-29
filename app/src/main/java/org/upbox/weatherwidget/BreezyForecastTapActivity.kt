@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.widget.Toast
 import org.upbox.weatherwidget.data.BreezyForecastResolution
 import org.upbox.weatherwidget.data.BreezyForecastResolver
@@ -128,11 +129,24 @@ class BreezyForecastTapActivity : Activity() {
             resolution.locationId?.let { putExtra(BreezyForecastIntents.KEY_LOCATION_ID, it) }
         }
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (BuildConfig.DEBUG) Log.d(TAG, describe(launch))
         try {
             startActivity(launch)
         } catch (_: Exception) {
             // The provider resolved but Breezy cannot be launched; never crash.
         }
+    }
+
+    /**
+     * What Breezy is sent, for measurements with a debug build: Android hides the
+     * extras of an intent. Breezy's place ids can hold coordinates, so only
+     * whether there is one.
+     */
+    private fun describe(launch: Intent): String {
+        val key = BreezyForecastIntents.KEY_DAILY_INDEX
+        val index = if (launch.hasExtra(key)) launch.getIntExtra(key, 0).toString() else "none"
+        return "day tap: date ${intent.getStringExtra(WidgetTapIntents.EXTRA_DATE)}, index $index, " +
+            "place id ${if (launch.hasExtra(BreezyForecastIntents.KEY_LOCATION_ID)) "sent" else "none"}"
     }
 
     /** Breezy was uninstalled after the widget was drawn. */
@@ -154,6 +168,8 @@ class BreezyForecastTapActivity : Activity() {
     }
 
     companion object {
+        private const val TAG = "bitweather"
+
         /** Android itself gives up on an app whose provider does not start within 10 s. */
         const val MAX_WAIT_MILLIS = 10_000L
 
