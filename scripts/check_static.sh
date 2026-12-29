@@ -26,7 +26,6 @@ run_check python3 scripts/check_maestro_flows.py
 run_check python3 scripts/check_iconpack_docs.py
 run_check python3 scripts/check_wind_arrows.py
 run_check python3 scripts/check_licence_copies.py
-run_check python3 scripts/test_validate_iconpack.py
 run_check python3 scripts/test_check_release_tag.py
 run_check python3 scripts/test_check_sh.py
 run_check python3 scripts/check_private_data.py

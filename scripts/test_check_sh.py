@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECK_SH = ROOT / "scripts" / "check.sh"
+CHECK_STATIC_SH = ROOT / "scripts" / "check_static.sh"
 
 
 def git(repo: Path, *args: str) -> str:
@@ -115,8 +116,34 @@ def run_case(name: str, *, dirty_start: bool, extra_env: dict[str, str] | None) 
         print(f"PASS: check.sh {name}")
 
 
+def check_static_scripts_are_stdlib_only() -> None:
+    text = CHECK_STATIC_SH.read_text(encoding="utf-8")
+    scripts = sorted(set(
+        token
+        for line in text.splitlines()
+        if "run_check" in line and "python3" in line
+        for token in line.split()
+        if token.startswith("scripts/") and token.endswith(".py")
+    ))
+    if not scripts:
+        raise AssertionError("check_static.sh calls no Python scripts")
+    for script in scripts:
+        path = ROOT / script
+        if not path.is_file():
+            raise AssertionError(f"check_static.sh names missing script {script}")
+        source = path.read_text(encoding="utf-8")
+        for module in ("PI" + "L", "font" + "Tools"):
+            if module in source:
+                raise AssertionError(
+                    f"check_static.sh calls {script}, which uses {module}; "
+                    "check_static.sh must run without extra packages"
+                )
+    print(f"PASS: {len(scripts)} check_static.sh Python scripts use only the standard library")
+
+
 def main() -> int:
     try:
+        check_static_scripts_are_stdlib_only()
         run_case("clean", dirty_start=False, extra_env=None)
         run_case("dirty-start", dirty_start=True, extra_env=None)
         run_case(

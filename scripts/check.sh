@@ -56,6 +56,11 @@ for pack in app/src/main/assets/iconpack app/src/main/assets/iconpack-mono app/s
     fi
 done
 
+if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/test_validate_iconpack.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
 # The committed README pictures match the committed generator output.
 if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/build_readme_images.py" --check; then
     echo "FAIL"
