@@ -118,6 +118,34 @@ directly and does not depend on the provider.
 - **Accessibility:** localized plain-text English/German descriptions for the
   widget root and every tap zone; see `WidgetAccessibilityTest`.
 
+## Widget resource numbers
+
+After an app update a launcher can apply the new version's `RemoteViews` to the
+views it built from the old version. Both sides know each other only by resource
+numbers. If these moved, a tap on one forecast day opens another one and the
+picture stands still. Therefore two files in `app/widget-ids/` fix them:
+
+- `stable-ids.txt` holds the number of every id in the widget layout and of the
+  layout itself. The build passes it to aapt2 (`--stable-ids`). All other
+  resources are numbered freely.
+- `layout-versions.txt` has one line per version of the layout: number, name and
+  a checksum of the content. Comments and spacing do not count.
+
+**When you change the widget layout,** raise its number by one in
+`stable-ids.txt` and add a line to `layout-versions.txt`. `scripts/check_widget_ids.py`
+is red until then and prints the line to add. A launcher builds the widget anew
+when the layout has a new number. Give a new id an unused number, and remove the
+line of an id that is gone. Do not change or remove old lines in
+`layout-versions.txt`: a number used by a released version must never come back
+with other content.
+
+**Do not rename** the classes `BitweatherWidgetProvider`, `BreezyForecastTapActivity`,
+`ConfigActivity` and `WidgetActionReceiver`: Android and the commands of the old
+version, which stay in the launcher until the next redraw, name them.
+
+`check_static.sh` checks the files, `check.sh` and the release workflow also the
+numbers in the finished APK.
+
 ## Data sources and caching
 
 - **Breezy Weather** (optional): read through its official data-sharing
@@ -355,6 +383,7 @@ app/                         Android application module
   src/test/java/...          JVM + Robolectric tests (data, provider, icon packs,
                               settings, geocoding, widget rendering/layout/taps)
   src/test/resources/        Recorded Open-Meteo Berlin forecast and geocoding fixtures
+app/widget-ids/              Fixed resource numbers of the widget layout and its versions
 docs/examples/iconpack-example/  Valid example icon pack (mint/pink placeholder palette)
 docs/BREEZY_PROVIDER.md      Breezy ContentProvider contract with source references
 docs/PROVIDER.md             bitweather contract v1 provider, permission and adb grant
@@ -379,6 +408,7 @@ scripts/env.sh               Toolchain discovery environment
 scripts/check.sh             Lint + tests + assemble debug gate
 scripts/check_static.sh      Python-only checks shared by check.sh and the release workflow
 scripts/clock-check.sh       Measures real minute changes of the widget over adb (phone or emulator)
+scripts/check_widget_ids.py  Checks the fixed numbers of the widget resources, in the sources and in APKs
 scripts/check_links.py       Markdown link, anchor and backticked path checker (whole repository)
 scripts/check_app_names.py   Checks README/HOWTO names and issue-form source options against strings.xml
 scripts/check_licence_copies.py Checks shipped licence assets are identical to their repository copies

@@ -1474,3 +1474,30 @@ neither a manual choice nor a Breezy place is remembered.
 A Breezy place at exactly 0/0 is not a place: Breezy lists its current position like
 that until it has found the phone. It is never stored, a stored one reads as none, and
 the last good place stays. A manual 0/0 is allowed.
+
+## 2026-12-29 - Fixed resource numbers for the widget
+
+**Cause.** After an update without a restart of the launcher, a tap on the third
+forecast day opened today. Two new ids in the settings screen had moved all
+following resource numbers by two. The launcher had kept its views of the old
+version and applied the new `RemoteViews` to them, so every command hit the view
+two places further.
+
+**Why the launcher keeps them.** Android tells it that the provider changed, and
+`AppWidgetHostView` then resets the widget with an empty update. Launcher3 holds
+updates back during its open and close animations and remembers only the last one
+(`LauncherAppWidgetHostView`, Android 12 to 16). If the reset and the new
+`RemoteViews` both arrive in that time, for example on the way home after an
+update, the reset is lost. `RemoteViews` then reuses the views, because the layout
+has the same number. This was found in the source; the order of events was not
+recorded.
+
+**Solution.** The numbers of the widget layout and its ids are fixed with aapt2
+`--stable-ids`. The number of the layout is also its version: a new one makes
+every launcher build the widget anew, from Android 8 on. It starts at `0x7f080101`,
+which no earlier build used, so the update to 0.9.0 is safe too. Rules and checks
+are in [DEVELOPMENT.md](DEVELOPMENT.md#widget-resource-numbers).
+
+**Not chosen.** A new layout number for every release would also work, but would
+need a copy of the layout or a build step that nobody sees. Asking the launcher
+for a reset is not possible for an app.
