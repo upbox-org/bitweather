@@ -57,17 +57,50 @@ font list and rejected because they also failed the pixel-grid check (grid unit
 - Licence: Apache License 2.0
 - Licence text: [`Roborazzi-LICENSE.txt`](Roborazzi-LICENSE.txt)
 
+## Runtime dependencies (shipped in the APK)
+
+All runtime libraries are open source and Apache-2.0 licensed:
+
+- Kotlin stdlib 2.2.10 (plus the 1.9.10 jdk7/jdk8 compatibility stubs)
+- kotlinx.serialization-json/core 1.8.1 and kotlinx.coroutines-core/android 1.9.0
+- OkHttp 4.12.0 with Okio 3.6.0 (OkHttp also bundles the Public Suffix List
+  data under MPL-2.0; its NOTICE is already inside the APK at
+  `okhttp3/internal/publicsuffix/NOTICE`)
+- AndroidX WorkManager 2.11.2 and its resolved runtime transitive libraries:
+  Core 1.12.0, Lifecycle 2.6.2 (common, livedata, livedata-core, runtime,
+  service), Room 2.7.0 (common, runtime), SQLite 2.5.0 (sqlite,
+  sqlite-framework), Annotation 1.9.1 (annotation, annotation-experimental),
+  Collection 1.4.2, Concurrent Futures 1.1.0, Interpolator 1.0.0,
+  ProfileInstaller 1.3.0, Startup Runtime 1.1.1, Tracing 1.2.0,
+  VersionedParcelable 1.1.1, Arch Core 2.2.0
+- JSpecify 1.0.0, Guava ListenableFuture 1.0 and JetBrains Java Annotations
+  23.0.0
+
+The full licence and notice package shipped in the APK is in
+`app/src/main/assets/licenses/`: the project [`LICENSE`](../LICENSE) as
+`GPL-3.0-or-later.txt`, [`Apache-2.0.txt`](Apache-2.0.txt) and
+[`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). The three OFL font texts
+are also shipped next to the TTF files in `assets/fonts/`.
+
 ## Other test-only transitive dependencies
 
 Robolectric and the Android Gradle plugin resolve their own open-source test
 libraries (for example ASM, Guava, JUnit, kotlinx, AndroidX test/annotation
 artifacts) from Maven Central/Google Maven. They are compile/test tooling
-only and are not part of the distributed APK. The runtime dependencies are
-limited to Kotlin stdlib, OkHttp, kotlinx.serialization and AndroidX
-WorkManager, all Apache-2.0 licensed.
+only and are not part of the distributed APK.
 
 Development-only scripts under `scripts/` use OSI-licensed tools installed
 user-locally under `~/tools/fonttools-venv` (fontTools 4.69.1, MIT;
 freetype-py 2.5.1, BSD-3-Clause, wrapping FreeType; Pillow 13.0.0, HPND;
 Pillow for the existing placeholder icon generator). They are not packaged in
 the APK.
+
+## Icons and images
+
+The built-in icon packs (`app/src/main/assets/iconpack`,
+`iconpack-mono`, `iconpack-dark`) are original artwork by `upbox-org` under
+GPL-3.0-or-later (stated in each `pack.json`), covered by the project LICENSE.
+The example pack in `docs/examples/iconpack-example/` carries its own
+GPL-3.0-or-later `LICENSE` file and `pack.json`. Documentation screenshots and
+rendered widget goldens are part of the GPL-3.0-or-later repository; the
+screenshots that render bundled fonts carry those fonts under OFL-1.1.
