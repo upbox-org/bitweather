@@ -7,54 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.9.0] - unreleased
 
-bitweather is a free Android weather app with a pixel-art home-screen widget. It runs on Android 8.0 or newer, uses no Google services, needs no account and does not track you. Weather comes from Breezy Weather on the same phone or from Open-Meteo, and the app asks for no location permission.
+First public release. bitweather is a free weather app for Android 8.0 or newer with a pixel-art home-screen widget. It needs no account, uses no Google services, does not track you and asks for no location permission. The weather comes from Breezy Weather on the same phone or from Open-Meteo.
 
-- Clock, date, current weather, a detail row and a 3 to 5 day forecast in one home-screen widget.
-- Three pixel fonts, any text colour, outline or shadow, and three built-in icon packs; custom icon packs install from a folder.
-- Rows, detail values, units, text size, date and time format and tap targets can be changed.
-- Tap the clock, date or a forecast day to open your alarm clock, calendar or Breezy Weather where available.
-- English and German, screen-reader labels and an in-app licences screen.
-
-### Changes since the last test version (0.8.2)
-
-**Widget**
-
-- The detail row now reads "until 22:00" or "60% from 23:00", keeps the percentage of that rain, drops "now" when the forecast is over, gives every value enough room and keeps the same height in every weather.
-- The clock now updates on the full minute, also when the app is not open, and stays correct in battery saver on Android 12 and newer; on Android 8 to 11 see Known limits.
-- The widget fills its whole space right after you add it, even when the launcher reports no size, and no longer shows the landscape drawing on an upright home screen (Android 12 and newer); it also stays whole in a smaller cell, an impossible size no longer crashes the app, and one widget that cannot be drawn no longer stops the others.
-- After an app update, taps on the widget open the right day again and the picture no longer stands still until the launcher restarts.
-- Tapping a forecast day opens that day in Breezy Weather even when Breezy has to start first; with weather from Open-Meteo it opens the nearest Breezy place within 30 km, otherwise Breezy's start page.
-- Micro 5 and Jersey 15 now match the text height of Press Start 2P, with a clearer gap between date and place.
-
-**Weather**
-
-- Rain times are no longer one hour late with Open-Meteo or affected Breezy Weather sources, three-hour forecasts no longer end too early, and times follow the widget clock also for a place in another time zone.
-- Forecast days keep their date across a time change and on phones with old time zone data.
-- In automatic mode, a Breezy Weather location that has not been found yet no longer gives weather for a spot in the sea; if Breezy has too few forecast days or has never loaded weather for a place, Open-Meteo supplies that same place and the Breezy problem is named.
-
-**App and settings**
-
-- Main screen and settings use plain language, show a live widget preview with sample values, and include a licences screen; the app icon is a new pixel-art cloud and rain drawing with a matching single-colour version for themed icons, and the widget picker shows a real preview picture in English and German.
-- On a fresh install the main screen offers "Choose place" at once; a chosen place is used right away for Open-Meteo also after Breezy Weather was used before, and people who do not use Breezy Weather no longer see "Breezy Weather is not installed".
-- A refresh finishes even when you leave the app and no longer leaves a false error behind, open screens update themselves when new weather arrives, and other apps can no longer make bitweather reload the weather again and again.
-- The city search says in plain words why it failed, old weather shows its date, and a full phone storage is named.
-- A GitHub issue form asks for the details needed to reproduce a problem, and "Copy diagnostics" at the end of settings copies everything a bug report needs; error texts and the diagnostics no longer contain the coordinates of your place.
-
-**Icon packs**
-
-- A broken, oversized or wrongly picked icon pack folder is refused with one clear message instead of a long list and cannot slow down or crash the app; the widget keeps the previous or built-in icons.
-- The wind arrow now points where the wind blows, like in Breezy Weather.
+- One widget with clock, date, current weather, a detail row and a forecast for 3 to 5 days.
+- Three pixel fonts, any text colour, outline or shadow, and three icon packs. You can also install your own icon pack from a folder.
+- Rows, detail values, units, text size and the date and time format can be changed, with a live preview.
+- A tap on the clock, the date or a forecast day opens your clock app, your calendar or Breezy Weather where available.
+- English and German, with labels for screen readers.
 
 ### Install
 
-Download the APK attached to this release and open it, or add `https://github.com/upbox-org/bitweather` as an app source in Obtainium. Android asks once to allow installs from this source. If you have an older test version installed, uninstall it first; its settings and widget are lost.
+Download the APK attached to this release and open it, or add `https://github.com/upbox-org/bitweather` to Obtainium. Android asks once whether it may install apps from this source. If a test version from before 0.9.0 is installed, uninstall it first; its settings and widget are lost.
 
 ### Known limits
 
-- Tested on one phone and in the Android emulator; other phones, launchers and OEM builds are not verified.
-- On Android 8 to 11 the widget clock stands still while battery saver is on; exempt bitweather from battery optimisation as described in the README.
+- Tested on one phone and in the Android emulator. Other phones and launchers may behave differently.
+- On Android 8 to 11 the widget clock stands still while battery saver is on. The README says how to prevent that.
 - While battery saver is on, Android may delay weather updates. The widget shows "stale" when its data is older than 3 hours.
-- In Breezy Weather, after opening a forecast day from the widget, Back has to be pressed twice; Breezy Weather itself opens the page twice.
+- A forecast day opened from the widget needs Back twice, because Breezy Weather opens its page twice.
+
+### Changes since the test version 0.8.2
+
+**Widget**
+
+- Rain in the detail row reads "until 22:00" or "60% from 23:00".
+- The clock changes on the full minute, also in battery saver on Android 12 and newer.
+- The widget fills its space right after you add it, and an app in landscape no longer leaves it cut off (Android 12 and newer).
+- A tap on a forecast day opens the right day, also when Breezy Weather has to start first and after an app update.
+- Micro 5 and Jersey 15 have the same text height as Press Start 2P.
+- The wind arrow points where the wind blows, like in Breezy Weather.
+
+**Weather**
+
+- Rain times are no longer one hour late and follow the clock of the widget.
+- Forecast days keep their date across a time change.
+- In automatic mode Open-Meteo takes over when Breezy Weather has no usable weather for a place, and the app says why.
+
+**App**
+
+- Main screen and settings use plain language, show a live preview and name the cause when something fails.
+- "Choose place" is offered at the first start, and a chosen place is used at once.
+- "Copy diagnostics" collects what a bug report needs, without your exact coordinates.
+- New app icon, and a real picture in the widget picker.
+- An icon pack that breaks a rule is refused with a clear reason.
 
 ## [0.8.2] - 2026-12-22
 
