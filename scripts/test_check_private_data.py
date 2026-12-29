@@ -81,6 +81,24 @@ def main() -> int:
         ("PNG zTXt coordinate", {"meta.png": ztxt_png(f"lat: {LAT}")}, 1, LAT),
         ("PNG iTXt coordinate", {"meta2.png": itxt_png(f"lon: {LON}")}, 1, LON),
         ("secret assignment", {"config.txt": secret_line.encode()}, 1, f"secret assignment: {secret_name}"),
+        (
+            "secret assignment with dot in password",
+            {"config.txt": ("KEY" + "_PASSWORD=" + "Ab.cd1234\n").encode()},
+            1,
+            "secret assignment: KEY_PASSWORD",
+        ),
+        (
+            "secret assignment with dotted quoted token",
+            {"config.txt": ("GH" + "_TOKEN: " + '"abc.def.ghi1234"\n').encode()},
+            1,
+            "secret assignment: GH_TOKEN",
+        ),
+        (
+            "secret assignment with trailing dot",
+            {"config.txt": ("KEY" + "_PASSWORD=" + "abcdef.\n").encode()},
+            1,
+            "secret assignment: KEY_PASSWORD",
+        ),
         ("p12 keystore file", {"release.p12": b"not a real keystore"}, 1, "signing keystore material file"),
         ("pfx keystore file", {"release.pfx": b"not a real keystore"}, 1, "signing keystore material file"),
         ("keystore file", {"release.keystore": b"not a real keystore"}, 1, "signing keystore material file"),
@@ -106,6 +124,7 @@ def main() -> int:
                     f'versionName = "0.9.0"\nversionCode = 12\nsize = 48.0 dp x 24.0 dp\n'
                     f"save to {WIN_HARMLESS}\\data\n{suffix_line}\n"
                     'WEATHER_TOKEN = re.compile("[A-Z]+_TOKEN")\n'
+                    'GH_TOKEN = re.compile(r"abc.def")\n'
                 ).encode()
             },
             0,
