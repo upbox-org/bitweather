@@ -32,6 +32,17 @@ class WeatherRepository(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
+    private data class Question(
+        val mode: SourceMode,
+        val manualPlaceChosen: Boolean,
+        val manualPlace: Place,
+    )
+
+    private sealed interface Attempt {
+        data class Stored(val result: RefreshResult) : Attempt
+        data object Restart : Attempt
+    }
+
     /** Last good snapshot; always returned even when stale or refresh failed. */
     fun cachedSnapshot(): WeatherSnapshot? = cache.read()
 
@@ -40,7 +51,21 @@ class WeatherRepository(
     }
 
     fun refresh(): RefreshResult {
-        val chain = when (settings.mode) {
+        repeat(MAX_ROUNDS) {
+            when (val attempt = refreshRound()) {
+                is Attempt.Stored -> return attempt.result
+                Attempt.Restart -> Unit
+            }
+        }
+        return RefreshResult.Failure(errors = emptyList(), cached = cache.read())
+    }
+
+    private fun refreshRound(): Attempt {
+        val (question, startStored) = synchronized(STORE_LOCK) {
+            Question(settings.mode, settings.manualPlaceChosen, settings.manualPlace()) to
+                storedAnswers
+        }
+        val chain = when (question.mode) {
             SourceMode.AUTO -> listOf(breezy, openMeteo)
             SourceMode.BREEZY_ONLY -> listOf(breezy)
             SourceMode.OPEN_METEO_ONLY -> listOf(openMeteo)
@@ -48,46 +73,72 @@ class WeatherRepository(
 
         val errors = mutableListOf<String>()
         var notLocated = false
+        var lastOpenMeteoPlace: Place? = null
         for (dataSource in chain) {
+            val stale = synchronized(STORE_LOCK) { !questionMatches(question, null) }
+            if (stale) return Attempt.Restart
             val requestedPlace = if (dataSource.source == WeatherSource.OPEN_METEO) {
-                settings.placeForOpenMeteo()
+                settings.placeForOpenMeteo().also { lastOpenMeteoPlace = it }
             } else {
                 null
             }
 
             try {
                 val snapshot = PlaceResolver.sanitizeSnapshot(dataSource.fetch(requestedPlace))
-                if (dataSource.source == WeatherSource.BREEZY) {
-                    settings.lastBreezyPlace = snapshot.place
-                }
-                try {
-                    cache.write(snapshot)
-                } catch (e: Exception) {
-                    val label = e.javaClass.simpleName.takeIf { it.isNotBlank() } ?: "Error"
-                    val message = e.message?.takeIf { it.isNotBlank() } ?: label
-                    errors += "$CACHE_WRITE_ERROR: $message"
-                    settings.lastError = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(
-                        errors.joinToString(ERROR_SEPARATOR),
+                return synchronized(STORE_LOCK) {
+                    if (!questionMatches(question, requestedPlace)) {
+                        return@synchronized Attempt.Restart
+                    }
+                    if (dataSource.source == WeatherSource.BREEZY) {
+                        settings.lastBreezyPlace = snapshot.place
+                    }
+                    try {
+                        cache.write(snapshot)
+                    } catch (e: Exception) {
+                        val label = e.javaClass.simpleName.takeIf { it.isNotBlank() } ?: "Error"
+                        val message = e.message?.takeIf { it.isNotBlank() } ?: label
+                        errors += "$CACHE_WRITE_ERROR: $message"
+                        settings.lastError = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(
+                            errors.joinToString(ERROR_SEPARATOR),
+                        )
+                        return@synchronized Attempt.Stored(
+                            RefreshResult.Failure(
+                                errors = safeErrors(errors),
+                                cached = cache.read(),
+                            ),
+                        )
+                    }
+                    storedAnswers++
+                    // Nothing to do for the user while Open-Meteo stands in for a missing location.
+                    val errorText = errors.joinToString(ERROR_SEPARATOR)
+                        .takeIf { it.isNotEmpty() && !notLocated }
+                    settings.lastError = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(errorText)
+                    Attempt.Stored(
+                        RefreshResult.Success(
+                            snapshot = snapshot,
+                            usedFallback = errors.isNotEmpty(),
+                            errors = safeErrors(errors),
+                        ),
                     )
-                    return RefreshResult.Failure(
-                        errors = safeErrors(errors),
-                        cached = cache.read(),
-                    )
                 }
-                // Nothing to do for the user while Open-Meteo stands in for a missing location.
-                val errorText = errors.joinToString(ERROR_SEPARATOR)
-                    .takeIf { it.isNotEmpty() && !notLocated }
-                settings.lastError = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(errorText)
-                return RefreshResult.Success(
-                    snapshot = snapshot,
-                    usedFallback = errors.isNotEmpty(),
-                    errors = safeErrors(errors),
-                )
             } catch (e: Exception) {
-                // Breezy named the place, so Open-Meteo is asked for that one.
-                if (dataSource.source == WeatherSource.BREEZY && e is WeatherSourceException) {
-                    e.place?.let { settings.lastBreezyPlace = PlaceResolver.sanitizePlace(it) }
+                val failedPlace = if (
+                    dataSource.source == WeatherSource.BREEZY && e is WeatherSourceException
+                ) {
+                    e.place?.let(PlaceResolver::sanitizePlace)
+                } else {
+                    null
                 }
+                val restart = synchronized(STORE_LOCK) {
+                    if (!questionMatches(question, requestedPlace)) {
+                        return@synchronized true
+                    }
+                    if (failedPlace != null) {
+                        settings.lastBreezyPlace = failedPlace
+                    }
+                    false
+                }
+                if (restart) return Attempt.Restart
                 if (e is BreezyNotLocatedException) notLocated = true
                 val label = e.javaClass.simpleName.takeIf { it.isNotBlank() } ?: "Error"
                 val message = e.message?.takeIf { it.isNotBlank() } ?: label
@@ -95,12 +146,41 @@ class WeatherRepository(
             }
         }
 
-        val errorText = errors.joinToString(ERROR_SEPARATOR)
-        settings.lastError = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(errorText)
-        return RefreshResult.Failure(
-            errors = safeErrors(errors),
-            cached = cache.read(),
-        )
+        return synchronized(STORE_LOCK) {
+            if (!questionMatches(question, lastOpenMeteoPlace)) {
+                return@synchronized Attempt.Restart
+            }
+            if (storedAnswers != startStored) {
+                val cached = cache.read()
+                if (cached != null) {
+                    return@synchronized Attempt.Stored(
+                        RefreshResult.Success(
+                            snapshot = cached,
+                            usedFallback = false,
+                            errors = emptyList(),
+                        ),
+                    )
+                }
+            }
+            val errorText = errors.joinToString(ERROR_SEPARATOR)
+            settings.lastError = ErrorPrivacy.removeUrlQueriesJsonAndOwnAddress(errorText)
+            Attempt.Stored(
+                RefreshResult.Failure(
+                    errors = safeErrors(errors),
+                    cached = cache.read(),
+                ),
+            )
+        }
+    }
+
+    private fun questionMatches(
+        question: Question,
+        requestedOpenMeteoPlace: Place?,
+    ): Boolean {
+        val current = Question(settings.mode, settings.manualPlaceChosen, settings.manualPlace())
+        if (current != question) return false
+        return requestedOpenMeteoPlace == null ||
+            settings.placeForOpenMeteo() == requestedOpenMeteoPlace
     }
 
     private fun safeErrors(errors: List<String>): List<String> =
@@ -109,6 +189,10 @@ class WeatherRepository(
     companion object {
         const val CACHE_WRITE_ERROR = "CACHE_WRITE_FAILED"
         private const val ERROR_SEPARATOR = " | "
+        private const val MAX_ROUNDS = 3
+
+        private val STORE_LOCK = Any()
+        private var storedAnswers = 0L
 
         fun create(context: Context): WeatherRepository {
             val app = context.applicationContext
