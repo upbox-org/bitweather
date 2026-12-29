@@ -175,16 +175,16 @@ Release builds need the four signing environment variables
 release build fails with a clear error instead of using the debug key. See
 [`RELEASE.md`](RELEASE.md) for keystore creation, secret setup and tagging.
 
-The README pictures in `docs/images/` are generated from committed reference
-screenshots by running:
+The README pictures in `docs/images/` are generated from committed screenshots
+by running:
 
 ```bash
-~/tools/bitweather-icons-venv/bin/python scripts/build_readme_images.py
+python3 scripts/build_readme_images.py
 ```
 
-The script needs Pillow (the same local Python as the icon-pack scripts) and
-only uses files committed in the repository. `scripts/check.sh` runs the same
-script with `--check` to verify that `docs/images/` is up to date.
+The script needs Python with Pillow and only uses files committed in the
+repository. `scripts/check.sh` runs the same script with `--check` to verify
+that `docs/images/` is up to date.
 
 To rebuild the README page screenshots locally, render `README.md` to HTML and
 check it in light and dark mode at desktop and phone widths. The rendered page
@@ -192,10 +192,10 @@ is not part of the build gate.
 
 ## Toolchain notes
 
-`scripts/env.sh` looks for a JDK 17 or 21 under `~/tools`, `/usr/lib/jvm` or an
-existing `JAVA_HOME`, and for a usable Android SDK (with `cmdline-tools/latest`,
-`platforms/` and `build-tools/`) in `ANDROID_HOME`, `ANDROID_SDK_ROOT`,
-`~/tools/android-sdk`, `~/opt/android-sdk` or `~/Android/Sdk`.
+`scripts/env.sh` looks for a JDK 17 or 21 and for a usable Android SDK (with
+`cmdline-tools/latest`, `platforms/` and `build-tools/`) in existing
+environment variables and common install locations, then exports `JAVA_HOME`,
+`ANDROID_HOME`, `ANDROID_SDK_ROOT` and `PATH`.
 
 Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 

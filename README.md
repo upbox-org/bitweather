@@ -2,32 +2,27 @@
 
 A standalone Android weather app with a pixel-art home-screen widget.
 
-![Weather widget with clock, date, current weather, details and a five-day forecast](docs/images/hero.png)
+![Weather widget at 21:02 with clock, date, current weather, details and a five-day forecast](docs/images/hero.png)
 
 ## What it does
 
-- Draws the whole widget as one pixel bitmap: clock, date, current weather, an optional detail row and a 3 to 5 day forecast. Text stays on a pixel grid and icons are scaled without smoothing.
-- Works in any launcher. The widget is resizable (default 4x2) and updates its clock every minute while the screen is on. It sets no wakeup alarms.
-- Shows weather from Breezy Weather on the same phone or from Open-Meteo. The last good result stays cached when a refresh fails and is marked stale after 3 hours.
-- Lets you set the rows and the detail values: feels like, humidity, wind, precipitation, pressure and UV index. It also sets 3 to 5 forecast days, text size, date and time formats, wind unit, pressure unit and temperature unit.
-- Offers three built-in pixel fonts (Press Start 2P, Micro 5, Jersey 15), six text colour presets or any `#RRGGBB` colour, icon colour original or same as text, and Off, Shadow or Outline decoration for text and icons. The default is Outline. Custom font files are not supported yet.
-- Includes three built-in icon packs (colour, white mono, dark mono) and installs icon packs from a folder on the phone. A pack is only PNG images and a JSON file, never code.
-- Opens your alarm clock, calendar or the app settings from taps on the widget. A forecast column opens that day in Breezy Weather when it is installed and access is granted.
-- Speaks English and German and labels the widget and every tap area for screen readers. An optional read-only data provider shares cached data with other apps ([details](docs/PROVIDER.md)).
+It is a normal Android widget for launchers that support widgets.
 
-![Three pixel fonts shown in the widget](docs/images/fonts.png)
+- Clock, date, current weather, a detail row and a 3 to 5 day forecast in one widget.
+- Three pixel fonts, any text colour, and an outline or shadow to stay readable on your wallpaper.
+- Three icon packs, and you can make your own.
+- Weather from Breezy Weather if you use it, otherwise from Open-Meteo. No account needed.
+- Rows, detail values, units, text size, date and time format can be changed.
+- Tap the clock, date or forecast day to open your alarm, calendar or Breezy Weather.
+- English and German. Works with screen readers.
 
-*Three pixel fonts: Press Start 2P (default), Micro 5 and Jersey 15.*
+![Fonts and icon packs on a night and dawn sky](docs/images/styles.png)
 
-![Three built-in icon packs shown in the widget](docs/images/icon-packs.png)
+*Fonts and icon packs: Jersey 15, Micro 5, mono icon pack and dark icon pack.*
 
-*Built-in icon packs: default, white mono and dark mono.*
-
-![Weather settings screen](docs/images/settings.png)
+<img src="docs/images/settings.png" width="360" alt="Weather settings screen with source mode, place search and coordinates">
 
 *Weather settings: source mode, place search and coordinates.*
-
-The picture backgrounds are drawn by [scripts/build_readme_images.py](scripts/build_readme_images.py) (GPL-3.0-or-later, same as the app). The app pictures come from committed screenshots and the widget renderer tests.
 
 ## Installation
 
@@ -54,26 +49,30 @@ Taps on the widget:
 
 ## Privacy
 
-- No accounts, no ads, no analytics and no trackers. No Google Play Services. The app asks for no location permission, and Android backup is off.
-- **Breezy Weather:** weather is read on the phone through Breezy Weather's data provider. The app sends nothing to Breezy servers.
-- **Open-Meteo weather:** on a refresh, the app sends the place coordinates (the last Breezy place or your saved place) and a fixed user agent to `api.open-meteo.com`. No name, account or device ID is sent. Refreshes run every 30 minutes, at boot, when the first widget is added, when Breezy reports new data, after a source mode change and when you tap **Refresh now**. Open-Meteo is contacted only when it is the chosen source or Breezy fails.
-- **Open-Meteo city search:** only when you tap **Search**, the typed city name and the device language are sent to `geocoding-api.open-meteo.com`. No API key is used.
-- Weather data and settings stay in app storage on the phone. The optional data provider for other apps is read-only and needs your grant of the **Read bitweather weather data** permission.
+There is no account, no ads, no trackers and no Google services. The app asks for no location permission. Weather data and settings stay on the phone.
+
+| What is sent | When | To |
+|---|---|---|
+| Place coordinates | On refresh when Open-Meteo is used | `api.open-meteo.com` |
+| Typed city name and device language | When you tap **Search** | `geocoding-api.open-meteo.com` |
+
+As with every web request, the server also sees your IP address. With Breezy Weather as the only source, the app sends nothing.
 
 ## Make your own icon pack
 
-You can make an icon pack without technical knowledge, also with the help of an AI chat. A pack is a folder with `pack.json`, 26 weather icons (16x16) and 13 metric icons (8x8) as PNG files. The step-by-step guide with a copy-and-paste AI prompt is [docs/ICONPACK_HOWTO.md](docs/ICONPACK_HOWTO.md). Copy the finished folder to the phone and install it under **Icon pack** > **Choose folder…**. The exact rules are in [docs/ICONPACK_FORMAT.md](docs/ICONPACK_FORMAT.md).
+You can make an icon pack without technical knowledge, also with an AI chat. A pack is a folder with a `pack.json` file and PNG pictures: 26 weather icons (16x16) and 13 small metric icons (8x8). Follow the step-by-step guide with a copy-and-paste AI prompt: [docs/ICONPACK_HOWTO.md](docs/ICONPACK_HOWTO.md). Copy the folder to your phone and install it under **Icon pack** > **Choose folder…**. The exact rules are in [docs/ICONPACK_FORMAT.md](docs/ICONPACK_FORMAT.md).
 
 ## Build it yourself
 
-You need JDK 17 or 21 and an Android SDK with API 37 and build-tools 37.0.0. From the repository root:
+You need JDK 17 or 21 and `ANDROID_HOME` set to an Android SDK with API 37 and build-tools 37.0.0.
 
 ```bash
-source scripts/env.sh
-bash scripts/check.sh
+git clone https://github.com/upbox-org/bitweather.git
+cd bitweather
+./gradlew assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Tool versions, release signing, tests and the repository layout are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. For the full check and other details, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Licence and credits
 
