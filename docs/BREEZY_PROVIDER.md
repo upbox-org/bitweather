@@ -237,16 +237,16 @@ Steps on the phone:
    keep Breezy's background updates enabled) so Breezy keeps the location's
    weather refreshed in the background.
 3. Grant bitweather the Breezy read permission. Either:
-   - tap **Grant Breezy access** on bitweather's weather debug/config screen
-     and accept the system permission dialog (the app requests
-     `org.breezyweather.READ_PROVIDER` or
+   - open **Settings** in bitweather, tap **Allow access** under **Breezy
+     Weather access** and accept the system permission dialog (the app
+     requests `org.breezyweather.READ_PROVIDER` or
      `org.breezyweather.debug.READ_PROVIDER`), or
    - open Android **Settings → Apps → bitweather → Permissions → Read Breezy
      Weather data** and allow it, or
    - from a development host:
      `adb shell pm grant org.upbox.weatherwidget org.breezyweather.READ_PROVIDER`
      (use `org.breezyweather.debug.READ_PROVIDER` for a debug Breezy build).
-4. Return to bitweather's debug/config screen and tap **Refresh now**.
+4. Return to bitweather's **Settings** screen and tap **Refresh now**.
 
 The permission label shown by Android comes from Breezy's
 `content_provider_permission_label` = "Read Breezy Weather data"; the
