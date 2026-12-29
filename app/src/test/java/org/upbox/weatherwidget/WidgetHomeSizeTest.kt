@@ -20,6 +20,8 @@ import android.os.Bundle
 import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.RemoteViews
 import androidx.work.WorkManager
@@ -28,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -151,16 +154,22 @@ class WidgetHomeSizeTest {
             host.layout(0, 0, w, h)
         }
         layout()
-        // Robolectric replaces updateAppWidget() with a version that ignores all
-        // sizes. This is the method of Android behind it.
+        apply(views, host)
+        layout()
+        return host
+    }
+
+    /**
+     * Robolectric replaces updateAppWidget() with a version that ignores all
+     * sizes. This is the method of Android behind it.
+     */
+    private fun apply(views: RemoteViews, host: AppWidgetHostView) {
         ReflectionHelpers.setField(AppWidgetHostView::class.java, host, "mInfo", providerInfo())
         ReflectionHelpers.callInstanceMethod<Unit>(
             AppWidgetHostView::class.java, host, "applyRemoteViews",
             ReflectionHelpers.ClassParameter.from(RemoteViews::class.java, views),
             ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType!!, false),
         )
-        layout()
-        return host
     }
 
     private fun assertFills(host: View, text: String) {
@@ -208,6 +217,44 @@ class WidgetHomeSizeTest {
             val wide = show(views, 640f * part, 110f * part)
             assertEquals("upright at $part", 382f, drawingWidthDp(upright), 1f)
             assertEquals("landscape at $part", 640f, drawingWidthDp(wide), 1f)
+        }
+    }
+
+    /**
+     * After an app update some launchers keep the views of the old version and
+     * only get the new commands. 0.8.2 had no margins and `center`; a missing
+     * view stands for one that a later version adds.
+     */
+    @Test
+    fun `new commands work on the views of an old version and do not scale the drawing`() {
+        manager.updateAppWidgetOptions(id, fourSizes)
+        val before = tick("port")
+        // One pixel less in the second case: the drawing is then too large through rounding.
+        for ((width, height) in listOf(303.2381f to 287.2381f, 302.9f to 286.9f)) {
+            val host = show(before, width, height) as AppWidgetHostView
+            val image = host.findViewById<ImageView>(R.id.widget_bitmap)
+            image.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+            image.scaleType = ImageView.ScaleType.CENTER
+            val missing = host.findViewById<View>(R.id.tap_forecast_d4)
+            (missing.parent as ViewGroup).removeView(missing)
+            image.setImageDrawable(null)
+            host.findViewById<View>(R.id.tap_forecast_d2).contentDescription = null
+
+            val views = tick("port")
+            apply(views, host)
+            host.measure(
+                View.MeasureSpec.makeMeasureSpec(host.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(host.height, View.MeasureSpec.EXACTLY),
+            )
+            host.layout(0, 0, host.width, host.height)
+
+            val fresh = show(views, width, height)
+            assertSame("the old views were kept", image, host.findViewById(R.id.widget_bitmap))
+            assertEquals(
+                fresh.findViewById<View>(R.id.tap_forecast_d2).contentDescription,
+                host.findViewById<View>(R.id.tap_forecast_d2).contentDescription,
+            )
+            assertTrue("$width x $height dp: every pixel as in new views", paint(fresh).sameAs(paint(host)))
         }
     }
 
