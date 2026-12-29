@@ -248,12 +248,13 @@ def compare_widget_rgb(
     *,
     early_exit: bool = False,
 ) -> tuple[bool, int, int]:
-    """Compare a widget capture against an already-palette-snapped reference.
+    """Compare a widget capture against a raw reference image and palette.
 
-    Only the reference is snapped. A reference pixel near a palette colour
-    (within the snap limit, resolved by closest_palette_color) allows the
-    capture pixel within 8 per channel of that snapped colour; a reference
-    pixel near no palette colour must equal the capture pixel exactly.
+    Only the reference is snapped to the palette. A raw reference pixel near
+    a palette colour (within the snap limit, resolved by closest_palette_color)
+    allows the capture pixel within 8 per channel of that snapped colour; a
+    reference pixel near no palette colour must equal the capture pixel
+    exactly.
     """
     if len(source_rgb) != len(reference_rgb) or len(source_rgb) % 3 != 0:
         raise ValueError("RGB buffers must have the same pixel size")

@@ -5,8 +5,10 @@
 Covers: all committed widget references pass the 8/255 palette check; clean
 reference passes; 0.999 scaled and quarter-pixel shifted captures fail; one
 3x3 font cell of a letter removed fails; text colour change of 10 in one
-channel fails, while a change of 8 snaps back and passes (the documented
-known limit). Also reports palette colour pairs closer than 16 per channel.
+channel fails, while a change of 8 passes (the documented known limit); the
+snap-only-reference rule accepts the rounded white edge and rejects an exact
+wrong palette colour, a pixel 9 away and non-palette differences. Also reports
+palette colour pairs closer than 16 per channel.
 """
 from __future__ import annotations
 
@@ -162,18 +164,29 @@ def main() -> int:
     state_palette = palette.palette_for_image(CLEAN_REFERENCE, width, height, rgb)
     print(f"PASS: clean reference {CLEAN_REFERENCE} passes palette check ({total} colours)")
 
+    def rule_result(
+        mutant: bytes, *, expect_equal: bool, label: str
+    ) -> tuple[bool, int, int]:
+        equal, changed, total = diff.compare_widget_rgb(mutant, rgb, state_palette)
+        if equal != expect_equal:
+            expectation = "EQUAL" if expect_equal else "DIFFERENT"
+            raise AssertionError(
+                f"{label}: expected {expectation} under verify rule, "
+                f"got equal={equal} ({changed}/{total} changed px)"
+            )
+        state = "EQUAL" if equal else "DIFFERENT"
+        print(f"PASS: {label} -> {state} under verify rule ({changed}/{total} changed px)")
+        return equal, changed, total
+
     scaled = scale_bilinear_099(width, height, rgb)
     if scaled == rgb:
         raise AssertionError("scaling by 0.999 produced an unchanged image")
     _assert_mixed(CLEAN_REFERENCE, width, height, scaled, "0.999 scaled capture")
-    snapped_ref = snap_with_palette(width, height, rgb, state_palette)
-    snapped_scaled = snap_with_palette(width, height, scaled, state_palette)
-    _assert_different(snapped_ref, snapped_scaled, "0.999 scaled capture after snap")
+    rule_result(scaled, expect_equal=False, label="0.999 scaled capture")
 
     shifted = shift_quarter_pixel(width, height, rgb)
     _assert_mixed(CLEAN_REFERENCE, width, height, shifted, "quarter-pixel shifted capture")
-    snapped_shifted = snap_with_palette(width, height, shifted, state_palette)
-    _assert_different(snapped_ref, snapped_shifted, "quarter-pixel shifted capture after snap")
+    rule_result(shifted, expect_equal=False, label="quarter-pixel shifted capture")
 
     text = palette.AMBER
     cell = None
@@ -193,9 +206,7 @@ def main() -> int:
     for dy in range(3):
         for dx in range(3):
             _set_pixel(cell_mut, width, cx + dx, cy + dy, wallpaper)
-    snapped_cell = snap_with_palette(width, height, bytes(cell_mut), state_palette)
-    _assert_different(snapped_ref, snapped_cell, "one 3x3 letter cell removed")
-    print(f"PASS: one 3x3 text cell removed at ({cx},{cy}) fails comparison")
+    rule_result(bytes(cell_mut), expect_equal=False, label=f"one 3x3 text cell removed at ({cx},{cy})")
 
     changed_8 = bytearray(rgb)
     for y in range(height):
@@ -203,9 +214,7 @@ def main() -> int:
             r, g, b = _pixel(rgb, width, x, y)
             if (r, g, b) == text:
                 _set_pixel(changed_8, width, x, y, (max(0, r - 8), g, b))
-    snapped_8 = snap_with_palette(width, height, bytes(changed_8), state_palette)
-    _assert_same(snapped_ref, snapped_8, "text colour changed by 8 in red")
-    print("PASS: text colour changed by 8 in one channel snaps back and passes (known limit)")
+    rule_result(bytes(changed_8), expect_equal=True, label="text colour changed by 8 in one channel (known limit)")
 
     changed_10 = bytearray(rgb)
     for y in range(height):
@@ -213,9 +222,7 @@ def main() -> int:
             r, g, b = _pixel(rgb, width, x, y)
             if (r, g, b) == text:
                 _set_pixel(changed_10, width, x, y, (max(0, r - 10), g, b))
-    snapped_10 = snap_with_palette(width, height, bytes(changed_10), state_palette)
-    _assert_different(snapped_ref, snapped_10, "text colour changed by 10 in red")
-    print("PASS: text colour changed by 10 in one channel fails comparison")
+    rule_result(bytes(changed_10), expect_equal=False, label="text colour changed by 10 in one channel")
 
     # New rule: only the reference is snapped; capture pixels within 8 per
     # channel of the snapped reference are equal, everything else exact.
