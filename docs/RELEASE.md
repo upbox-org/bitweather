@@ -143,10 +143,13 @@ Before tagging, make all public facts match the release:
   `CHANGELOG.md` has the release date; the tagged commit must be on
   `origin/main`.
 - On the clean checkout at the exact commit to release, run
-  `bash scripts/check.sh` and wait for `PASS`. On a clean tree it records the
-  checked commit in `build/check-gate-commit.txt` (ignored by Git). The release
-  tag check refuses a missing stamp or one that does not match `HEAD`; fix the
-  cause, commit, push, and run the full gate again if needed.
+  `bash scripts/check.sh` and wait for `PASS`. If the working tree was clean at
+  the start and end and `HEAD` did not change during the run, it records the
+  checked commit in `build/check-gate-commit.txt` (ignored by Git). Otherwise
+  it still prints `PASS` and one note that no release stamp was written; commit
+  and run it again on the clean commit. The release tag check refuses a missing
+  stamp or one that does not match `HEAD`; fix the cause, commit, push, and run
+  the full gate again if needed.
 
 ## 6. Tag the release
 
