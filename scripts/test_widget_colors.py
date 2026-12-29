@@ -216,6 +216,48 @@ def main() -> int:
     snapped_10 = snap_with_palette(width, height, bytes(changed_10), state_palette)
     _assert_different(snapped_ref, snapped_10, "text colour changed by 10 in red")
     print("PASS: text colour changed by 10 in one channel fails comparison")
+
+    # New rule: only the reference is snapped; capture pixels within 8 per
+    # channel of the snapped reference are equal, everything else exact.
+    two_name = "style_settings/style_settings_hex_123abc.png"
+    tw, th, trgb = diff.read_png(GOLDENS / two_name)
+    tp = palette.palette_for_image(two_name, tw, th, trgb)
+    rounded = bytearray(trgb)
+    for x in (207, 540):
+        _set_pixel(rounded, tw, x, 444, (249, 249, 250))
+    equal, changed, total = diff.compare_widget_rgb(bytes(rounded), trgb, tp)
+    if not equal:
+        raise AssertionError(
+            f"same white edge rounded to icon colour: expected EQUAL, got {changed}/{total} changed"
+        )
+    print("PASS: white edge rounded to (249,249,250) is equal (snap only reference)")
+    wrong_palette = bytearray(trgb)
+    _set_pixel(wrong_palette, tw, 207, 444, (244, 247, 251))
+    equal, changed, total = diff.compare_widget_rgb(bytes(wrong_palette), trgb, tp)
+    if equal or changed != 1:
+        raise AssertionError(
+            f"exact wrong palette colour: expected DIFFERENT with 1 changed px, got equal={equal} {changed}/{total}"
+        )
+    print("PASS: exact wrong palette colour (244,247,251) in place of white fails comparison")
+    far = bytearray(trgb)
+    _set_pixel(far, tw, 207, 444, (246, 246, 246))
+    equal, changed, total = diff.compare_widget_rgb(bytes(far), trgb, tp)
+    if equal or changed != 1:
+        raise AssertionError(
+            f"pixel 9 away from reference: expected DIFFERENT with 1 changed px, got equal={equal} {changed}/{total}"
+        )
+    print("PASS: pixel 9 away from white fails comparison")
+    non_palette_ref = bytes((10, 20, 30)) * 4
+    non_palette_src = bytearray(non_palette_ref)
+    non_palette_src[4] += 1
+    equal, changed, total = diff.compare_widget_rgb(
+        bytes(non_palette_src), non_palette_ref, frozenset({(255, 255, 255)})
+    )
+    if equal or changed != 1:
+        raise AssertionError(
+            "reference pixel near no palette colour must compare exactly"
+        )
+    print("PASS: pixel near no palette colour must match exactly")
     return 0
 
 

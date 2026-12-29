@@ -171,19 +171,24 @@ no clock masks):
   (crop rect plus widget tap-zone rects for the regions manifest). The same
   mechanism records Breezy selected-day evidence from `BREEZY_<name>_DAY_<n>`
   markers.
-- **Widget pictures** are snapped to their state palette before the exact
-  comparison, in the reference and in the capture: a pixel that is at most 8
-  per channel away from a palette colour is replaced by that colour (the
-  nearest one if several match). The palette is the wallpaper colour, text
-  colour, text/icon outline contrast colours and the opaque colours of the
-  active icon pack PNGs. This absorbs the emulator software GPU's invisible
-  rounding (max 6 observed) when the launcher draws the page with a matrix
-  that is not a plain whole-number shift; there are two resting states and it
-  can switch between runs. After snapping, comparison is exact: every
-  remaining RGB channel difference makes a pixel changed and one changed
-  pixel fails. **Settings screenshots stay exact without snapping.**
-  `scripts/screenshots_diff.py different` accepts `--threshold` only as `0`;
-  any non-zero value is rejected explicitly.
+- **Widget pictures** snap only the reference to its state palette: a
+  reference pixel that is at most 8 per channel away from a palette colour is
+  replaced by that colour (the nearest one if several match). A capture pixel
+  is equal when it is at most 8 per channel away from the snapped reference
+  pixel at the same place; where the reference pixel is near no palette
+  colour, the capture pixel must match it exactly. The palette is the
+  wallpaper colour, text colour, text/icon outline contrast colours and the
+  opaque colours of the active icon pack PNGs. This absorbs the emulator
+  software GPU's invisible rounding (max 6 observed) when the launcher draws
+  the page with a matrix that is not a plain whole-number shift; there are
+  two resting states and it can switch between runs. Any other RGB channel
+  difference makes a pixel changed and one changed pixel fails. **Settings
+  screenshots stay exact without snapping.** `scripts/screenshots_diff.py
+  different` keeps snapping both widget states independently and then
+  comparing exactly, so two states that differ only by a nearby colour still
+  count as different; it accepts `--threshold` only as `0`, and any non-zero
+  value is rejected explicitly. `wait_until_still` continues to compare raw
+  screencaps exactly and is unchanged.
 - **Known limit:** a text colour change of up to 8 in one channel snaps back
   to the palette and therefore still passes the Maestro emulator comparison.
   A change of 10 in one channel fails. Exact colours are checked by the

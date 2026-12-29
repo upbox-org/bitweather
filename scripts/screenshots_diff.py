@@ -10,16 +10,16 @@ status bar and above the navigation bar. No downscaling and no clock masks are
 applied: the fixture/AVD clock is fixed in the flows so time and date text is
 compared too.
 
-Comparison is pixel-exact after widget palette snapping: for widget crops,
-pixels within 8 per channel of one state palette colour (wallpaper, text,
-outline contrast, or an opaque active icon pack colour) are first replaced by
-that palette colour to absorb invisible software-GPU rounding of the same
-resting state; settings screens are compared without snapping. Any remaining
-RGB channel difference makes a pixel changed, and one changed pixel makes a
-comparison EQUAL fail. There is no area tolerance and no per-channel colour
-tolerance. The `different` option `--threshold` is kept only so that any
-non-zero value is rejected explicitly instead of reintroducing a tolerance
-unnoticed.
+Comparison is pixel-exact after snapping only the reference widget palette:
+for widget crops, reference pixels within 8 per channel of one state palette
+colour (wallpaper, text, outline contrast, or an opaque active icon pack
+colour) are snapped to that colour; a capture pixel is equal when it is within
+8 per channel of that snapped reference pixel. Reference pixels near no
+palette colour must match the capture pixel exactly. Settings screens are
+compared pixel-exactly without snapping. There is no area tolerance and no
+other per-channel colour tolerance. The `different` option `--threshold` is
+kept only so that any non-zero value is rejected explicitly instead of
+reintroducing a tolerance unnoticed.
 
 Usage:
   screenshots_diff.py record --goldens DIR --source DIR --bounds DIR [--regions FILE] NAME [NAME...]
@@ -35,7 +35,7 @@ import sys
 import zlib
 from pathlib import Path
 
-from widget_palette import palette_for_image, snap_rgb_with_palette
+from widget_palette import closest_palette_color, palette_for_image, snap_rgb_with_palette
 
 
 def _paeth(a: int, b: int, c: int) -> int:
@@ -241,6 +241,55 @@ def compare_rgb(
     return changed == 0, changed, total
 
 
+def compare_widget_rgb(
+    source_rgb: bytes,
+    reference_rgb: bytes,
+    palette: frozenset[tuple[int, int, int]],
+    *,
+    early_exit: bool = False,
+) -> tuple[bool, int, int]:
+    """Compare a widget capture against an already-palette-snapped reference.
+
+    Only the reference is snapped. A reference pixel near a palette colour
+    (within the snap limit, resolved by closest_palette_color) allows the
+    capture pixel within 8 per channel of that snapped colour; a reference
+    pixel near no palette colour must equal the capture pixel exactly.
+    """
+    if len(source_rgb) != len(reference_rgb) or len(source_rgb) % 3 != 0:
+        raise ValueError("RGB buffers must have the same pixel size")
+    total = len(source_rgb) // 3
+    if source_rgb == reference_rgb:
+        return True, 0, total
+    ref_cache: dict[int, tuple[int, int, int] | None] = {}
+    changed = 0
+    source = source_rgb
+    reference = reference_rgb
+    limit = 8
+    for i in range(0, len(source), 3):
+        gr, gg, gb = reference[i], reference[i + 1], reference[i + 2]
+        key = (gr << 16) | (gg << 8) | gb
+        try:
+            target = ref_cache[key]
+        except KeyError:
+            candidate, _distance = closest_palette_color((gr, gg, gb), palette)
+            target = candidate
+            ref_cache[key] = target
+        sr, sg, sb = source[i], source[i + 1], source[i + 2]
+        if target is None:
+            equal = sr == gr and sg == gg and sb == gb
+        else:
+            equal = (
+                abs(sr - target[0]) <= limit
+                and abs(sg - target[1]) <= limit
+                and abs(sb - target[2]) <= limit
+            )
+        if not equal:
+            changed += 1
+            if early_exit:
+                return False, changed, total
+    return changed == 0, changed, total
+
+
 def write_diff_png(
     path: Path,
     width: int,
@@ -300,19 +349,24 @@ def compare_paths(
     is_widget = bounds.get("kind") == "widget"
     if is_widget:
         widget_name = golden_name or golden.name
-        palette_rgb = grgb
-        palette = palette_for_image(widget_name, gw, gh, palette_rgb)
-        crgb = snap_rgb_with_palette(crgb, palette)
-        grgb = snap_rgb_with_palette(grgb, palette)
-    equal, changed, total = compare_rgb(crgb, grgb)
-    snap_note = ", widget palette <=8 snapped" if is_widget else ""
+        palette = palette_for_image(widget_name, gw, gh, grgb)
+        equal, changed, total = compare_widget_rgb(crgb, grgb, palette)
+        diff_ref = snap_rgb_with_palette(grgb, palette)
+    else:
+        equal, changed, total = compare_rgb(crgb, grgb)
+        diff_ref = grgb
+    snap_note = (
+        ", reference palette <=8 snapped, capture <=8 to snapped reference"
+        if is_widget
+        else ""
+    )
     message = (
         f"changed={changed}/{total} px "
         f"(exact RGB match{snap_note}, no tolerance) crop={cw}x{ch}"
     )
     if not equal and out_dir is not None:
         flat = golden_name.removesuffix(".png").replace("/", "_")
-        write_diff_png(out_dir / f"maestro_{flat}_diff.png", cw, ch, crgb, grgb)
+        write_diff_png(out_dir / f"maestro_{flat}_diff.png", cw, ch, crgb, diff_ref)
     return equal, message
 
 
@@ -455,6 +509,9 @@ def different_main(args: argparse.Namespace) -> int:
         return 0
     is_widget_a = bounds_a.get("kind") == "widget"
     is_widget_b = bounds_b.get("kind") == "widget"
+    # The difference check keeps its meaning: both widget states are snapped
+    # independently to their own palette, then compared exactly, so two
+    # states that only differ by a nearby colour still count as different.
     if is_widget_a:
         acrgb = snap_widget_rgb(a.name, acw, ach, acrgb)
     if is_widget_b:
