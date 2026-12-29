@@ -61,6 +61,18 @@ if ! "$FONT_PYTHON" scripts/check_fonts.py; then
     exit 1
 fi
 
+# Release tag/versionCode gate self-test (throwaway git repos, stdlib only).
+if ! python3 "$ROOT_DIR/scripts/test_check_release_tag.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
+# Privacy guard for tracked text/binary files and the SQLite test database.
+if ! python3 "$ROOT_DIR/scripts/check_private_data.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
 # Robot-generated screenshot goldens (widget bitmaps and settings screens).
 if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then
     echo "FAIL"
