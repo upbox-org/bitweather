@@ -58,8 +58,8 @@ class DiagnosticsPrivacyTest {
             manualName = "Open sea"
             manualAdminArea = null
             manualCountry = null
-            manualLat = -45.1234
-            manualLon = -135.6789
+            manualLat = -45.16
+            manualLon = -135.68
             manualPlaceChosen = true
         }
     }
@@ -78,8 +78,8 @@ class DiagnosticsPrivacyTest {
 
     @Test
     fun `diagnostics rounds coordinates and cuts query parameters everywhere`() {
-        val lat = -45.1234
-        val lon = -135.6789
+        val lat = -45.16
+        val lon = -135.68
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m"
         FileWeatherCache.forContext(context).write(
             WeatherSnapshot(
@@ -105,8 +105,8 @@ class DiagnosticsPrivacyTest {
         )
         val storedError = prefs.getString("last_error", null).orEmpty()
         assertFalse("stored error keeps query: $storedError", storedError.contains("?"))
-        assertFalse("stored error keeps latitude: $storedError", storedError.contains("45.1234"))
-        assertFalse("stored error keeps longitude: $storedError", storedError.contains("135.6789"))
+        assertFalse("stored error keeps latitude: $storedError", storedError.contains("45.16"))
+        assertFalse("stored error keeps longitude: $storedError", storedError.contains("135.68"))
         assertTrue(storedError.contains("https://api.open-meteo.com/v1/forecast"))
 
         val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
@@ -123,16 +123,16 @@ class DiagnosticsPrivacyTest {
         )
 
         val shown = textOf(activity.findViewById(R.id.diagnostics_panel))
-        for (secret in listOf("-45.1234", "-135.6789", "45.1234", "135.6789")) {
+        for (secret in listOf("-45.16", "-135.68", "45.16", "135.68")) {
             assertFalse("diagnostics panel exposes $secret:\n$shown", shown.contains(secret))
         }
-        assertTrue("rounded latitude missing from raw JSON", shown.contains("\"lat\": -45.1"))
+        assertTrue("rounded latitude missing from raw JSON", shown.contains("\"lat\": -45.2"))
         assertTrue("rounded longitude missing from raw JSON", shown.contains("\"lon\": -135.7"))
         assertTrue(shown.contains("\"name\": \"Open sea\""))
         assertTrue("privacy note should say the name remains", shown.contains("Open sea"))
         val errorText = activity.findViewById<TextView>(R.id.last_error).text.toString()
         assertFalse(errorText.contains("?"))
-        assertFalse(errorText.contains("45.1234"))
+        assertFalse(errorText.contains("45.16"))
         assertTrue(errorText.contains("https://api.open-meteo.com/v1/forecast"))
 
         val stored = FileWeatherCache.forContext(context).read()!!
@@ -151,7 +151,7 @@ class DiagnosticsPrivacyTest {
             override fun fetch(place: Place?): WeatherSnapshot {
                 throw NetworkException(
                     "Open-Meteo network error: could not read " +
-                        "https://api.open-meteo.com/v1/forecast?latitude=-45.1234&longitude=-135.6789",
+                        "https://api.open-meteo.com/v1/forecast?latitude=-45.16&longitude=-135.68",
                 )
             }
         }
@@ -163,8 +163,8 @@ class DiagnosticsPrivacyTest {
         repository.refresh()
         val stored = settings.lastError.orEmpty()
         assertFalse(stored.contains("?"))
-        assertFalse(stored.contains("45.1234"))
-        assertFalse(stored.contains("135.6789"))
+        assertFalse(stored.contains("45.16"))
+        assertFalse(stored.contains("135.68"))
         assertTrue(stored.contains("https://api.open-meteo.com/v1/forecast"))
         val raw = context.getSharedPreferences(
             SharedPrefsWeatherSettings.PREFS_NAME,

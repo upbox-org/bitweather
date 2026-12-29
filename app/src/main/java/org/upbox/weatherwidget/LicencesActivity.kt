@@ -33,6 +33,7 @@ class LicencesActivity : Activity() {
             return
         }
 
+        val themeContext = this
         entries.forEach { entry ->
             val row = TextView(this).apply {
                 textSize = 16f
@@ -44,7 +45,7 @@ class LicencesActivity : Activity() {
                 isClickable = true
                 isFocusable = true
                 val attrs = intArrayOf(android.R.attr.selectableItemBackground)
-                val typed = this@LicencesActivity.obtainStyledAttributes(attrs)
+                val typed = themeContext.obtainStyledAttributes(attrs)
                 val backgroundRes = typed.getResourceId(0, 0)
                 typed.recycle()
                 if (backgroundRes != 0) setBackgroundResource(backgroundRes)
