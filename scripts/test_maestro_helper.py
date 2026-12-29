@@ -265,6 +265,21 @@ class CrashCheckTests(unittest.TestCase):
             helper.no_crash()
         self.assertIn("no lines", str(ctx.exception))
 
+    def test_failed_or_empty_exit_info_fails_never_passes(self) -> None:
+        for result in (self._completed(1, "error: device offline\n"), self._completed(0, b"")):
+            with self.subTest(result=result):
+                def fake_run(args: list[str], timeout: int = 30):
+                    if "logcat" in args:
+                        return self._completed(0, self._clean_logcat())
+                    if "exit-info" in args and args[-1] == "org.upbox.weatherwidget":
+                        return result
+                    package = args[-1] if "exit-info" in args else ""
+                    return self._completed(0, self._clean_exit_info(package))
+
+                helper._run = fake_run  # type: ignore[assignment]
+                with self.assertRaises(RuntimeError):
+                    helper.no_crash()
+
     def test_crash_followed_by_5000_lines_is_found(self) -> None:
         lines = [
             f"{self.start + 0.05:.3f}  100  200 I ActivityTaskManager: start",

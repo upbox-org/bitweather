@@ -42,21 +42,21 @@ class UiFlowLogicTests(unittest.TestCase):
             echo "$*" >> "{tmp}/adb-calls.log"
             case "$*" in
               *"logcat -d -s LoaderTask"*)
-                echo "I LoaderTask: loading workspace complete" ;;
+                echo "12-21 21:01:50.000  1575  1580 I LoaderTask: loading workspace complete" ;;
               "shell logcat -b all -d -v threadtime")
                 printf %s {logcat_lines!r} ;;
               *"getprop sys.boot_completed"*) echo 1 ;;
               *"resolve-activity --brief"*)
                 if [ "$(cat "{state}")" = launcher ]; then
-                  echo "app.lawnchair.upbox.debug/.Launcher"
+                  echo "app.lawnchair.upbox.debug/.LawnchairLauncher"
                 else
-                  echo "android/com.android.internal.app.ResolverActivity"
+                  echo "com.android.settings/.FallbackHome"
                 fi ;;
               *"dumpsys window"*)
                 if [ "$(cat "{state}")" = launcher ]; then
-                  echo "  mCurrentFocus=Window{{1 u0 app.lawnchair.upbox.debug/.Launcher}}"
+                  echo "  mCurrentFocus=Window{{7ce5a77 u0 app.lawnchair.upbox.debug/app.lawnchair.LawnchairLauncher}}"
                 else
-                  echo "  mCurrentFocus=Window{{1 u0 android/com.android.internal.app.ResolverActivity}}"
+                  echo "  mCurrentFocus=Window{{39de3ee u0 com.android.settings/com.android.settings.FallbackHome}}"
                 fi ;;
               *"cmd role add-role-holder --user 0 android.app.role.HOME app.lawnchair.upbox.debug"*)
                 if [ "${{ALLOW_ROLE_FIX:-1}}" = 1 ]; then
