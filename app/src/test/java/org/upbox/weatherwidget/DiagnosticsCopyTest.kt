@@ -133,6 +133,31 @@ class DiagnosticsCopyTest {
         return clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
     }
 
+
+    private fun snapshotFor(place: Place, source: WeatherSource) = WeatherSnapshot(
+        place = place,
+        current = Current(
+            tempC = 8.0,
+            condition = Condition.CLOUDY,
+            isDay = false,
+            humidity = 72.0,
+            pressureHpa = 1013.0,
+        ),
+        daily = listOf(Daily("2026-12-21", 9.0, 2.0, Condition.RAIN)),
+        updatedAt = 1_797_883_320_000L,
+        source = source,
+    )
+
+    private fun copyDiagnostics(activity: ConfigActivity): String {
+        activity.findViewById<Button>(R.id.diagnostics_toggle).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val copy = findWithText(activity.window.decorView, "Copy diagnostics") as? Button
+        assertNotNull("Copy diagnostics button missing", copy)
+        copy!!.performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        return clipboardText(activity)
+    }
+
     @Test
     fun `diagnostics panel has no preview draw time and copy includes preview in first line`() {
         val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
@@ -359,6 +384,84 @@ class DiagnosticsCopyTest {
         assertFalse(text.contains("%wlan0"))
         assertTrue(text.contains("api.open-meteo.com/2001:db8::2 (port 443)"))
         assertTrue(text.contains("after 10000ms"))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `diagnostics uses rounded coordinates when a place has no real name`() {
+        val cases = listOf(
+            Triple(
+                "saved coordinates with empty name",
+                Place("48.21, 16.37", 48.21, 16.37),
+                WeatherSource.OPEN_METEO,
+            ) to Pair("48.2, 16.4", listOf("48.21", "16.37")),
+            Triple(
+                "Breezy place without a name",
+                Place("48.21, 16.37", 48.21, 16.37),
+                WeatherSource.BREEZY,
+            ) to Pair("48.2, 16.4", listOf("48.21", "16.37")),
+            Triple(
+                "negative coordinates without a name",
+                Place("-48.21, -16.37", -48.21, -16.37),
+                WeatherSource.OPEN_METEO,
+            ) to Pair("-48.2, -16.4", listOf("-48.21", "-16.37")),
+        )
+        for ((input, expected) in cases) {
+            val (label, place, source) = input
+            val settings = SharedPrefsWeatherSettings(context)
+            if (label == "saved coordinates with empty name") {
+                settings.mode = SourceMode.OPEN_METEO_ONLY
+                settings.manualName = ""
+                settings.manualAdminArea = null
+                settings.manualCountry = null
+                settings.manualLat = 48.21
+                settings.manualLon = 16.37
+                settings.manualPlaceChosen = true
+            }
+            FileWeatherCache.forContext(context).write(snapshotFor(place, source))
+            val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+            val activity = controller.get()
+            activity.findViewById<Button>(R.id.diagnostics_toggle).performClick()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val raw = activity.findViewById<TextView>(R.id.raw_values).text.toString()
+            assertTrue("$label: raw values missing ${expected.first}: $raw", raw.contains(expected.first))
+            for (fine in expected.second) {
+                assertFalse("$label: raw values expose $fine: $raw", raw.contains(fine))
+            }
+            val copied = clipboardTextAfter(activity)
+            assertTrue("$label: copied text missing ${expected.first}:\n$copied", copied.contains(expected.first))
+            for (fine in expected.second) {
+                assertFalse("$label: copied text exposes $fine:\n$copied", copied.contains(fine))
+            }
+            controller.pause().stop().destroy()
+        }
+    }
+
+    private fun clipboardTextAfter(activity: ConfigActivity): String {
+        val copy = findWithText(activity.window.decorView, "Copy diagnostics") as? Button
+        assertNotNull("Copy diagnostics button missing", copy)
+        copy!!.performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        return clipboardText(activity)
+    }
+
+    @Test
+    fun `diagnostics keeps a real place name and rounds its coordinates`() {
+        FileWeatherCache.forContext(context).write(
+            snapshotFor(
+                Place("Berlin", 52.52, 13.41, "State of Berlin", "Germany"),
+                WeatherSource.OPEN_METEO,
+            ),
+        )
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val copied = copyDiagnostics(activity)
+        assertTrue(copied.contains("\"name\": \"Berlin\""))
+        assertTrue(copied.contains("\"lat\": 52.5"))
+        assertTrue(copied.contains("\"lon\": 13.4"))
+        for (fine in listOf("52.52", "13.41")) {
+            assertFalse("real-name copy exposes fine coordinate $fine:\n$copied", copied.contains(fine))
+        }
         controller.pause().stop().destroy()
     }
 
