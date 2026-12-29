@@ -15,11 +15,12 @@ files do not match the generator.
 
 - `hero.png`: `screenshots/roborazzi/widget_press-start-2p_5x2_en_standard.png`
   (21:02 rain, Press Start 2P) on a drawn night sky.
-- `styles.png`: `screenshots/roborazzi/widget_jersey15_4x2_en_standard.png`,
+- `styles.png`: four tiles on night, dusk, dawn and day skies from
+  `screenshots/roborazzi/widget_jersey15_4x2_en_standard.png`,
   `widget_micro5_4x2_en_standard.png`,
   `widget_press-start-2p_5x2_en_style-mono-pack-dark.png` and
-  `widget_press-start-2p_5x2_en_style-dark-pack-light.png` on a drawn night to
-  dawn sky.
+  `widget_press-start-2p_5x2_en_style-dark-pack-light.png`; transparent gaps
+  separate the tiles.
 - `settings.png`: crop of
   `screenshots/maestro/settings_en_de/settings_en_de_settings_en.png`.
 

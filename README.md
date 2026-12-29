@@ -1,12 +1,10 @@
 # bitweather
 
-A standalone Android weather app with a pixel-art home-screen widget.
+An Android weather app with a pixel-art home-screen widget.
 
 ![Weather widget at 21:02 with clock, date, current weather, details and a five-day forecast](docs/images/hero.png)
 
 ## What it does
-
-It is a normal Android widget for launchers that support widgets.
 
 - Clock, date, current weather, a detail row and a 3 to 5 day forecast in one widget.
 - Three pixel fonts, any text colour, and an outline or shadow to stay readable on your wallpaper.
@@ -16,9 +14,9 @@ It is a normal Android widget for launchers that support widgets.
 - Tap the clock, date or forecast day to open your alarm, calendar or Breezy Weather.
 - English and German. Works with screen readers.
 
-![Fonts and icon packs on a night and dawn sky](docs/images/styles.png)
+![Fonts and icon packs on night, dusk, dawn and day skies](docs/images/styles.png)
 
-*Fonts and icon packs: Jersey 15, Micro 5, mono icon pack and dark icon pack.*
+*Fonts and icon packs: Jersey 15 and Micro 5 on top, both icon packs below.*
 
 <img src="docs/images/settings.png" width="360" alt="Weather settings screen with source mode, place search and coordinates">
 
@@ -33,7 +31,7 @@ Android 8.0 or newer is required. There is no Google Play listing.
 
 ## First steps
 
-1. Open the app and tap **Pin bitweather widget** to place the widget. If your launcher does not offer the pin button, add the widget from the launcher's widget list.
+1. Open the app and tap **Pin bitweather widget** to place the widget. It is a normal Android widget for launchers that support widgets. If your launcher does not offer the pin button, add the widget from the launcher's widget list.
 2. Open **Weather settings & debug** and choose **Source mode**:
    - **Auto** tries Breezy Weather first and falls back to Open-Meteo.
    - **Breezy only** reads weather from the Breezy Weather app on the same phone. Install Breezy Weather, tap **Grant Breezy access** and allow "Read Breezy Weather data".

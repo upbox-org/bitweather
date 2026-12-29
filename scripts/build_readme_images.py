@@ -4,8 +4,8 @@
 
 Needs Pillow. The widget references are pasted at native pixel size: their
 plain background colour is removed exactly (no tolerance) so the drawn sky
-shows through, and nothing is scaled or smoothed. The night/day sky is drawn
-by this script with plain rectangles and needs no external assets.
+shows through, and nothing is scaled or smoothed. The skies are drawn by this
+script with plain rectangles and need no external assets.
 
 Usage:
     python3 scripts/build_readme_images.py
@@ -34,20 +34,32 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "docs" / "images"
 FONT_PATH = ROOT / "app" / "src" / "main" / "assets" / "fonts" / "press_start_2p.ttf"
 
+# Reference state for hero.png. Change this one path when a better reference
+# state exists (for example after the detail row change is merged).
+HERO_REFERENCE = "screenshots/roborazzi/widget_press-start-2p_5x2_en_standard.png"
+
+STYLE_SOURCES = [
+    ("Jersey 15", "screenshots/roborazzi/widget_jersey15_4x2_en_standard.png", "night"),
+    ("Micro 5", "screenshots/roborazzi/widget_micro5_4x2_en_standard.png", "dusk"),
+    ("Mono icon pack", "screenshots/roborazzi/widget_press-start-2p_5x2_en_style-mono-pack-dark.png", "dawn"),
+    ("Dark icon pack on a light sky", "screenshots/roborazzi/widget_press-start-2p_5x2_en_style-dark-pack-light.png", "day"),
+]
+
 SKY_STARS = [(220, 233, 255), (155, 184, 220), (255, 231, 168), (127, 164, 204)]
 MOON_BASE = (242, 228, 174)
 MOON_LIGHT = (255, 243, 200)
 MOON_CRATER = (215, 196, 137)
+SUN_BASE = (255, 214, 102)
+SUN_LIGHT = (255, 236, 160)
 
-HERO_SOURCE = "screenshots/roborazzi/widget_press-start-2p_5x2_en_standard.png"
-STYLE_SOURCES = [
-    ("Jersey 15", "screenshots/roborazzi/widget_jersey15_4x2_en_standard.png", False),
-    ("Mono icon pack", "screenshots/roborazzi/widget_press-start-2p_5x2_en_style-mono-pack-dark.png", False),
-    ("Micro 5", "screenshots/roborazzi/widget_micro5_4x2_en_standard.png", False),
-    ("Dark icon pack on a light sky", "screenshots/roborazzi/widget_press-start-2p_5x2_en_style-dark-pack-light.png", False),
-]
 SETTINGS_SOURCE = "screenshots/maestro/settings_en_de/settings_en_de_settings_en.png"
 SETTINGS_CROP = (0, 36, 1080, 1730)
+
+TILE_PADDING = 60
+TILE_LABEL_TOP = 16
+TILE_LABEL_SIZE = 32
+TILE_GAP = 24
+TILE_MARGIN = 24
 
 
 def load_widget(relative_path: str) -> Image.Image:
@@ -94,16 +106,17 @@ def draw_sky(
     *,
     seed: int,
     safe_rects: list[tuple[int, int, int, int]],
-    stars: bool = True,
+    stars: int = 0,
     band_height: int = 4,
     moon: tuple[int, int, int] | None = None,
+    sun: tuple[int, int, int] | None = None,
     hills_height: int = 0,
     hills_colors: tuple[tuple[int, int, int], tuple[int, int, int]] = (
         (15, 33, 56),
         (8, 18, 33),
     ),
 ) -> Image.Image:
-    """Draw a pixel-styled sky with optional stars, moon and a low hill line."""
+    """Draw a pixel-styled sky with optional stars, moon, sun and low hills."""
     image = Image.new("RGB", (width, height))
     draw = ImageDraw.Draw(image)
     for y0 in range(0, height, band_height):
@@ -116,15 +129,14 @@ def draw_sky(
                 return True
         return False
 
-    if stars:
+    if stars > 0:
         rng = random.Random(seed)
         attempts = 0
         placed = 0
-        target = max(18, width * height // 9000)
-        while placed < target and attempts < target * 30:
+        while placed < stars and attempts < stars * 40:
             attempts += 1
             x = rng.randrange(2, width - 4) // 2 * 2
-            y = rng.randrange(2, int(height * 0.82)) // 2 * 2
+            y = rng.randrange(2, max(4, int(height * 0.9))) // 2 * 2
             if in_safe_rect(x, y, margin=8) or in_safe_rect(x + 2, y + 2, margin=8):
                 continue
             size = 4 if rng.random() < 0.12 else 2
@@ -132,21 +144,28 @@ def draw_sky(
             draw.rectangle((x, y, x + size - 1, y + size - 1), fill=color)
             placed += 1
 
-    if moon is not None:
-        cx, cy, radius = moon
+    def draw_disc(cx: int, cy: int, radius: int, base: tuple[int, int, int], light: tuple[int, int, int]) -> None:
         cell = 4
         for gy in range(-radius, radius + 1, cell):
             for gx in range(-radius, radius + 1, cell):
                 if gx * gx + gy * gy > radius * radius:
                     continue
-                color = MOON_LIGHT if gx + gy < -radius * 0.35 else MOON_BASE
+                color = light if gx + gy < -radius * 0.35 else base
                 draw.rectangle(
                     (cx + gx, cy + gy, cx + gx + cell - 1, cy + gy + cell - 1),
                     fill=color,
                 )
+
+    if moon is not None:
+        cx, cy, radius = moon
+        draw_disc(cx, cy, radius, MOON_BASE, MOON_LIGHT)
         for gx, gy in ((-8, -4), (4, 4), (-4, 8)):
             if abs(gx) + 3 < radius and abs(gy) + 3 < radius:
                 draw.rectangle((cx + gx, cy + gy, cx + gx + 3, cy + gy + 3), fill=MOON_CRATER)
+
+    if sun is not None:
+        cx, cy, radius = sun
+        draw_disc(cx, cy, radius, SUN_BASE, SUN_LIGHT)
 
     if hills_height > 0:
         far_color, near_color = hills_colors
@@ -166,9 +185,9 @@ def draw_pixel_text(
     x: int,
     y: int,
     *,
-    size: int = 16,
-    color: tuple[int, int, int] = (183, 212, 245),
-) -> int:
+    size: int = 24,
+    color: tuple[int, int, int] = (255, 255, 255),
+) -> tuple[int, int]:
     """Draw hard-edged pixel text with the bundled Press Start 2P font."""
     font = ImageFont.truetype(str(FONT_PATH), size=size)
     bbox = font.getbbox(text)
@@ -179,18 +198,17 @@ def draw_pixel_text(
     mask = mask.point(lambda value: 255 if value >= 128 else 0)
     solid = Image.new("RGB", mask.size, color)
     canvas.paste(solid, (x, y), mask)
-    return width
+    return width, height
 
 
 def build_hero() -> Image.Image:
-    widget = load_widget(HERO_SOURCE)
+    widget = load_widget(HERO_REFERENCE)
     width = max(1280, widget.width + 200)
     height = max(600, widget.height + 180)
     x = (width - widget.width) // 2
     y = (height - widget.height) // 2
     hills_height = 70
-    moon_radius = 18
-    moon = (width - 52, 46, moon_radius)
+    moon = (width - 52, 46, 18)
     sky = draw_sky(
         width,
         height,
@@ -201,6 +219,7 @@ def build_hero() -> Image.Image:
         ],
         seed=11,
         safe_rects=[(x, y, x + widget.width, y + widget.height)],
+        stars=120,
         moon=moon,
         hills_height=hills_height,
     )
@@ -209,66 +228,87 @@ def build_hero() -> Image.Image:
 
 
 def build_styles() -> Image.Image:
-    entries = [(label, load_widget(path)) for label, path, _ in STYLE_SOURCES]
-    margin = 20
-    gap_x = 20
-    label_size = 24
-    label_gap = 10
-    row_gap = 32
-    bottom_pad = 20
+    entries = [(label, load_widget(path), kind) for label, path, kind in STYLE_SOURCES]
+    tile_width = max(widget.width for _, widget, _ in entries) + 2 * TILE_PADDING
+    tile_height = TILE_LABEL_TOP + TILE_LABEL_SIZE + TILE_PADDING + max(
+        widget.height for _, widget, _ in entries
+    ) + TILE_PADDING
+    width = 2 * TILE_MARGIN + 2 * tile_width + TILE_GAP
+    height = 2 * TILE_MARGIN + 2 * tile_height + TILE_GAP
+    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
 
-    left_width = max(entries[0][1].width, entries[2][1].width)
-    right_width = max(entries[1][1].width, entries[3][1].width)
-    row_height = max(image.height for _, image in entries)
-    width = margin + left_width + gap_x + right_width + margin
-    label_band = label_size + label_gap
-    row1_label_y = margin
-    row1_widget_y = row1_label_y + label_band
-    row2_label_y = row1_widget_y + row_height + row_gap
-    row2_widget_y = row2_label_y + label_band
-    height = row2_widget_y + row_height + bottom_pad
+    skies = {
+        "night": {
+            "stops": [(0.0, (9, 17, 32)), (0.62, (20, 38, 66)), (1.0, (38, 60, 92))],
+            "stars": 38,
+            "moon": (tile_width - 48, 44, 16),
+            "hills": ((17, 34, 58), (9, 19, 35)),
+            "label": (220, 233, 255),
+            "seed": 23,
+        },
+        "dusk": {
+            "stops": [(0.0, (38, 28, 74)), (0.55, (105, 62, 112)), (0.82, (220, 122, 104)), (1.0, (245, 172, 110))],
+            "stars": 22,
+            "moon": None,
+            "hills": ((54, 38, 76), (29, 24, 55)),
+            "label": (255, 232, 205),
+            "seed": 29,
+        },
+        "dawn": {
+            "stops": [(0.0, (74, 90, 144)), (0.55, (164, 124, 158)), (0.82, (238, 166, 142)), (1.0, (252, 210, 162))],
+            "stars": 10,
+            "moon": None,
+            "hills": ((86, 82, 128), (54, 54, 96)),
+            "label": (255, 244, 230),
+            "seed": 31,
+        },
+        "day": {
+            "stops": [(0.0, (112, 168, 224)), (0.65, (158, 202, 238)), (1.0, (202, 226, 245))],
+            "stars": 0,
+            "sun": (tile_width - 50, 44, 18),
+            "hills": ((122, 164, 196), (78, 126, 160)),
+            "label": (11, 21, 32),
+            "seed": 37,
+        },
+    }
 
-    cells = []
-    for index, (label, widget) in enumerate(entries):
-        if index % 2 == 0:
-            cell_left, cell_width = margin, left_width
-        else:
-            cell_left, cell_width = margin + left_width + gap_x, right_width
+    for index, (label, widget, kind) in enumerate(entries):
+        column = index % 2
         row = index // 2
-        label_y = row1_label_y if row == 0 else row2_label_y
-        widget_y = row1_widget_y if row == 0 else row2_widget_y
-        widget_x = cell_left + (cell_width - widget.width) // 2
-        cells.append((label, widget, cell_left, cell_width, label_y, widget_x, widget_y))
+        tile_x = TILE_MARGIN + column * (tile_width + TILE_GAP)
+        tile_y = TILE_MARGIN + row * (tile_height + TILE_GAP)
+        widget_x = (tile_width - widget.width) // 2
+        widget_y = TILE_LABEL_TOP + TILE_LABEL_SIZE + TILE_PADDING
+        assert widget_x >= TILE_PADDING
+        assert tile_y + widget_y + widget.height + TILE_PADDING == tile_y + tile_height
 
-    safe_rects = []
-    for label, widget, cell_left, cell_width, label_y, widget_x, widget_y in cells:
-        safe_rects.append((widget_x, label_y, widget_x + widget.width, widget_y + widget.height))
+        # Measure the label first so stars stay out of the label box.
+        font = ImageFont.truetype(str(FONT_PATH), size=TILE_LABEL_SIZE)
+        bbox = font.getbbox(label)
+        label_box = (24, TILE_LABEL_TOP, 24 + (bbox[2] - bbox[0]), TILE_LABEL_TOP + (bbox[3] - bbox[1]))
 
-    horizon_dark = (row1_widget_y + row_height) / max(1, height - 1)
-    horizon_light = row2_label_y / max(1, height - 1)
-    sky = draw_sky(
-        width,
-        height,
-        [
-            (0.0, (9, 17, 32)),
-            (horizon_dark, (28, 52, 86)),
-            (horizon_light, (130, 158, 190)),
-            (1.0, (168, 193, 222)),
-        ],
-        seed=23,
-        safe_rects=safe_rects,
-        stars=False,
-        band_height=4,
-        moon=None,
-        hills_height=18,
-        hills_colors=((78, 100, 128), (44, 62, 88)),
-    )
-    for label, widget, cell_left, cell_width, label_y, widget_x, widget_y in cells:
-        dark_row = label_y > row1_widget_y
-        label_color = (11, 21, 32) if dark_row else (183, 212, 245)
-        draw_pixel_text(sky, label, cell_left, label_y, size=label_size, color=label_color)
-        sky.paste(widget, (widget_x, widget_y), widget)
-    return sky
+        config = skies[kind]
+        safe_rects = [
+            (widget_x, widget_y, widget_x + widget.width, widget_y + widget.height),
+            label_box,
+        ]
+        tile = draw_sky(
+            tile_width,
+            tile_height,
+            config["stops"],
+            seed=config["seed"],
+            safe_rects=safe_rects,
+            stars=config["stars"],
+            band_height=4,
+            moon=config.get("moon"),
+            sun=config.get("sun"),
+            hills_height=TILE_PADDING,
+            hills_colors=config["hills"],
+        ).convert("RGBA")
+        tile.paste(widget, (widget_x, widget_y), widget)
+        draw_pixel_text(tile, label, 24, TILE_LABEL_TOP, size=TILE_LABEL_SIZE, color=config["label"])
+        canvas.alpha_composite(tile, (tile_x, tile_y))
+    return canvas
 
 
 def build_settings() -> Image.Image:
@@ -278,9 +318,9 @@ def build_settings() -> Image.Image:
 
 def build_all() -> dict[str, Image.Image]:
     return {
-        "hero.png": build_hero(),
+        "hero.png": build_hero().convert("RGBA"),
         "styles.png": build_styles(),
-        "settings.png": build_settings(),
+        "settings.png": build_settings().convert("RGBA"),
     }
 
 
@@ -308,9 +348,9 @@ def main() -> int:
                 failures.append(f"missing: {path.relative_to(ROOT)}")
                 continue
             with Image.open(path) as existing:
-                existing_rgb = existing.convert("RGB")
-            generated_rgb = image.convert("RGB")
-            if existing_rgb.size != generated_rgb.size or existing_rgb.tobytes() != generated_rgb.tobytes():
+                existing_rgba = existing.convert("RGBA")
+            generated_rgba = image.convert("RGBA")
+            if existing_rgba.size != generated_rgba.size or existing_rgba.tobytes() != generated_rgba.tobytes():
                 failures.append(f"out of date: {path.relative_to(ROOT)}")
         if failures:
             for failure in failures:
