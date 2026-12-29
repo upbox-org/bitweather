@@ -11,10 +11,11 @@ AVD_PORT=${BITWEATHER_AVD_PORT:-5556}
 SERIAL="emulator-$AVD_PORT"
 PACKAGE=org.upbox.weatherwidget
 APK="$ROOT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-GOLDENS="$ROOT_DIR/screenshots/maestro"
+GOLDENS=${BITWEATHER_UI_GOLDENS_DIR:-"$ROOT_DIR/screenshots/maestro"}
 GOLDENS_LIST="$ROOT_DIR/scripts/maestro-goldens.txt"
 HELPER_PORT=18765
 FIXED_CLOCK_COMMAND=122121022026.00
+LAUNCHER_PACKAGE=app.lawnchair.upbox.debug
 
 FLOWS=(
     settings_en_de
@@ -223,6 +224,45 @@ set_fixed_clock() {
     return 0
 }
 
+collect_evidence() {
+    local flow=$1 reason=$2
+    LAST_EVIDENCE_DIR=
+    LAST_WIDGET_DELETIONS=
+    local ev_dir
+    ev_dir=$(python3 "$ROOT_DIR/scripts/ui_evidence.py" \
+        --adb "$ADB" --serial "$SERIAL" --out-dir "$OUT_DIR" \
+        --flow "$flow" --reason "$reason" \
+        --launcher-package "$LAUNCHER_PACKAGE" 2>/dev/null | tail -n1 || true)
+    LAST_EVIDENCE_DIR=$ev_dir
+    if [[ -n $ev_dir && -f "$ev_dir/widget_deletions.txt" ]]; then
+        if ! grep -qx 'none' "$ev_dir/widget_deletions.txt"; then
+            LAST_WIDGET_DELETIONS=$(paste -sd';' "$ev_dir/widget_deletions.txt")
+            say "EVIDENCE: widget deleted by launcher: $LAST_WIDGET_DELETIONS"
+        fi
+    fi
+    if [[ -n $ev_dir ]]; then
+        say "EVIDENCE: saved $ev_dir"
+    else
+        warn "could not save failure evidence for $flow"
+    fi
+    return 0
+}
+
+wait_for_launcher_workspace() {
+    local limit=${1:-60} deadline out
+    deadline=$((SECONDS + limit))
+    while (( SECONDS < deadline )); do
+        out=$("$ADB" -s "$SERIAL" shell logcat -d -s LoaderTask 2>/dev/null | tr -d '\r' || true)
+        if [[ $out == *"loading workspace complete"* ]]; then
+            say "==> launcher home screen loaded (LoaderTask)"
+            return 0
+        fi
+        sleep 2
+    done
+    warn "no 'loading workspace complete' from LoaderTask within ${limit}s; continuing"
+    return 0
+}
+
 boot_emulator() {
     local i focus home_pkg
     mkdir -p "$OUT_DIR"
@@ -255,10 +295,11 @@ boot_emulator() {
         fi
         sleep 2
     done
-    is_booted || {
+    if ! is_booted; then
         tail -n 30 "$OUT_DIR/emulator-ui.log" >&2 || true
+        collect_evidence "boot" "$AVD_NAME did not boot within 300s"
         fail "$AVD_NAME did not boot within 300s"
-    }
+    fi
     "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" shell wm dismiss-keyguard >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" shell svc power stayon true >/dev/null 2>&1 || true
@@ -269,18 +310,31 @@ boot_emulator() {
     "$ADB" -s "$SERIAL" shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
-    home_pkg=$("$ADB" -s "$SERIAL" shell cmd package resolve-activity --brief \
-        -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null |
-        tr -d '\r' | tail -n1 | cut -d/ -f1 || true)
+    local role_fixed=0 role_out
     for ((i = 0; i < 30; i++)); do
+        home_pkg=$("$ADB" -s "$SERIAL" shell cmd package resolve-activity --brief \
+            -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null |
+            tr -d '\r' | tail -n1 | cut -d/ -f1 || true)
         focus=$("$ADB" -s "$SERIAL" shell dumpsys window 2>/dev/null |
             tr -d '\r' | grep 'mCurrentFocus=' || true)
-        if [[ -n $home_pkg && $focus == *"$home_pkg/"* ]]; then
+        if [[ $home_pkg == "$LAUNCHER_PACKAGE" && $focus == *"$LAUNCHER_PACKAGE/"* ]]; then
             break
+        fi
+        if (( i == 3 && role_fixed == 0 )); then
+            role_fixed=1
+            say "==> default HOME launcher missing or not in front (home=${home_pkg:-none}, focus=${focus:-none}); setting role to $LAUNCHER_PACKAGE"
+            role_out=$("$ADB" -s "$SERIAL" shell cmd role add-role-holder --user 0 android.app.role.HOME "$LAUNCHER_PACKAGE" 2>&1 | tr -d '\r' || true)
+            say "==> cmd role add-role-holder: ${role_out:-no output}"
+            "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
         fi
         "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
         sleep 2
     done
+    if [[ $home_pkg != "$LAUNCHER_PACKAGE" || $focus != *"$LAUNCHER_PACKAGE/"* ]]; then
+        collect_evidence "boot" "HOME launcher is not $LAUNCHER_PACKAGE (home=${home_pkg:-none}, focus=${focus:-none})"
+        fail "HOME launcher is not $LAUNCHER_PACKAGE (home=${home_pkg:-none}, focus=${focus:-none}); the widget pin would be lost"
+    fi
+    wait_for_launcher_workspace 60
     # The emulator image is userdebug: run adbd as root so the helper can set
     # the fixed AVD clock and read Breezy's database for the daily-list log.
     "$ADB" -s "$SERIAL" root >/dev/null 2>&1 || true
@@ -293,6 +347,7 @@ boot_emulator() {
         sleep 1
     done
     if ! set_fixed_clock; then
+        collect_evidence "boot" "could not set fixed AVD clock"
         fail "could not set fixed AVD clock on $SERIAL"
     fi
     pass "$AVD_NAME booted (${home_pkg:-unknown launcher})"
@@ -470,7 +525,19 @@ post_check() {
             color_detail=$(grep -m1 '^FAIL' "$MAESTRO_OUT/logs/${flow}_colors.log" || true)
             [[ -n $color_detail ]] || color_detail="blended widget colours; see ${MAESTRO_OUT#"$ROOT_DIR"/}/logs/${flow}_colors.log"
         fi
-        if ! python3 "$ROOT_DIR/scripts/screenshots_diff.py" verify \
+        if [[ ${BITWEATHER_UI_GOLDEN_MODE:-verify} == record ]]; then
+            mkdir -p "$GOLDENS"
+            if ! python3 "$ROOT_DIR/scripts/screenshots_diff.py" record \
+                --goldens "$GOLDENS" \
+                --source "$MAESTRO_OUT/screens" \
+                --bounds "$MAESTRO_OUT/bounds" \
+                --regions "$GOLDENS/regions.json" \
+                "${expected[@]}" >"$MAESTRO_OUT/logs/${flow}_record.log" 2>&1; then
+                POST_DETAIL=$(grep -m1 '^FAIL' "$MAESTRO_OUT/logs/${flow}_record.log" || true)
+                [[ -n $POST_DETAIL ]] || POST_DETAIL="Maestro golden record failed; see ${MAESTRO_OUT#"$ROOT_DIR"/}/logs/${flow}_record.log"
+                return 1
+            fi
+        elif ! python3 "$ROOT_DIR/scripts/screenshots_diff.py" verify \
             --goldens "$GOLDENS" \
             --source "$MAESTRO_OUT/screens" \
             --bounds "$MAESTRO_OUT/bounds" \
@@ -578,67 +645,71 @@ run_flow() {
     local junit="$MAESTRO_OUT/junit-$flow.xml"
     local log="$MAESTRO_OUT/logs/$flow.log"
     local screen_dir="$MAESTRO_OUT/screens/$flow"
-    rm -rf -- "$flow_art" "$screen_dir" "$junit" "$log"
-    if [[ $flow == widget_taps ]]; then
-        rm -f -- "$MAESTRO_OUT/logs/widget_taps_"*.dumpsys.txt
-    fi
-    if [[ $flow == widget_tap_cold ]]; then
-        rm -f -- "$MAESTRO_OUT/logs/widget_tap_cold_proof.log"
-    fi
-    mkdir -p "$flow_art" "$screen_dir"
-    local rc=0 detail=
-    if ! is_booted; then
-        warn "$SERIAL is disconnected or not booted; restarting $AVD_NAME"
-        stop_emulator >/dev/null 2>&1 || true
-        if ! boot_emulator; then
-            fail "$AVD_NAME could not be restarted"
+    local rc=0 detail= flow_try
+    for flow_try in 1 2; do
+        detail=
+        rc=0
+        rm -rf -- "$flow_art" "$screen_dir" "$junit" "$log"
+        if [[ $flow == widget_taps ]]; then
+            rm -f -- "$MAESTRO_OUT/logs/widget_taps_"*.dumpsys.txt
         fi
-    fi
-    say "==> preparing $flow"
-    if ! prepare_flow "$flow"; then
-        rc=1
-        detail="could not prepare debug APK/fixture"
-    else
-        say "==> running $flow"
-        local attempt
-        for attempt in $(seq 1 12); do
-            rc=0
-            "$MAESTRO_BIN" test --udid "$SERIAL" --format junit --output "$junit" \
-                --test-output-dir "$flow_art" "$flow_file" >"$log" 2>&1 || rc=$?
-            if (( rc == 0 )) || [[ -f $junit ]]; then
-                break
+        if [[ $flow == widget_tap_cold ]]; then
+            rm -f -- "$MAESTRO_OUT/logs/widget_tap_cold_proof.log"
+        fi
+        mkdir -p "$flow_art" "$screen_dir"
+        if ! is_booted; then
+            warn "$SERIAL is disconnected or not booted; restarting $AVD_NAME"
+            stop_emulator >/dev/null 2>&1 || true
+            if ! boot_emulator; then
+                collect_evidence "$flow" "$AVD_NAME could not be restarted"
+                fail "$AVD_NAME could not be restarted"
             fi
-            if [[ ! -f $junit ]] && grep -Fq "Device $SERIAL was requested, but it is not connected." "$log"; then
-                warn "Maestro could not connect to $SERIAL before $flow (attempt $attempt); waiting for device"
-                local i
-                for ((i = 0; i < 30; i++)); do
-                    if [[ $("$ADB" -s "$SERIAL" get-state 2>/dev/null || true) == device ]] && is_booted; then
-                        break
-                    fi
-                    sleep 2
-                done
-                if ! is_booted; then
-                    warn "$SERIAL disconnected; restarting $AVD_NAME before retrying $flow"
-                    stop_emulator >/dev/null 2>&1 || true
-                    boot_emulator || break
-                    if ! prepare_flow "$flow"; then
-                        rc=1
-                        break
-                    fi
-                else
-                    sleep 5
+        fi
+        say "==> preparing $flow"
+        if ! prepare_flow "$flow"; then
+            rc=1
+            detail="could not prepare debug APK/fixture"
+        else
+            say "==> running $flow"
+            local attempt
+            for attempt in $(seq 1 12); do
+                rc=0
+                "$MAESTRO_BIN" test --udid "$SERIAL" --format junit --output "$junit" \
+                    --test-output-dir "$flow_art" "$flow_file" >"$log" 2>&1 || rc=$?
+                if (( rc == 0 )) || [[ -f $junit ]]; then
+                    break
                 fi
-                continue
-            fi
-            break
-        done
-    fi
-    find "$flow_art" -type f -name '*.png' -print0 2>/dev/null |
-        while IFS= read -r -d '' shot; do
-            cp -f "$shot" "$screen_dir/"
-        done
-    if (( rc != 0 )); then
-        detail=$(python3 - "$junit" <<'PY'
+                if [[ ! -f $junit ]] && grep -Fq "Device $SERIAL was requested, but it is not connected." "$log"; then
+                    warn "Maestro could not connect to $SERIAL before $flow (attempt $attempt); waiting for device"
+                    local i
+                    for ((i = 0; i < 30; i++)); do
+                        if [[ $("$ADB" -s "$SERIAL" get-state 2>/dev/null || true) == device ]] && is_booted; then
+                            break
+                        fi
+                        sleep 2
+                    done
+                    if ! is_booted; then
+                        warn "$SERIAL disconnected; restarting $AVD_NAME before retrying $flow"
+                        stop_emulator >/dev/null 2>&1 || true
+                        boot_emulator || break
+                        if ! prepare_flow "$flow"; then
+                            rc=1
+                            break
+                        fi
+                    else
+                        sleep 5
+                    fi
+                    continue
+                fi
+                break
+            done
+        fi
+        find "$flow_art" -type f -name '*.png' -print0 2>/dev/null |
+            while IFS= read -r -d '' shot; do
+                cp -f "$shot" "$screen_dir/"
+            done
+        if (( rc != 0 )); then
+            detail=$(python3 - "$junit" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 
@@ -653,21 +724,37 @@ for node in root.iter("failure"):
         sys.exit(0)
 PY
 )
-        [[ -n $detail ]] || detail="Maestro exited with status $rc"
-    else
-        if ! python3 "$ROOT_DIR/scripts/extract_maestro_bounds.py" \
-            --artifact-dir "$flow_art" \
-            --out-dir "$MAESTRO_OUT/bounds" \
-            --log-dir "$MAESTRO_OUT/logs" \
-            >"$MAESTRO_OUT/logs/${flow}_bounds.log" 2>&1; then
-            rc=1
-            detail=$(grep -m1 '^FAIL' "$MAESTRO_OUT/logs/${flow}_bounds.log" || true)
-            [[ -n $detail ]] || detail="could not extract screenshot bounds; see ${MAESTRO_OUT#"$ROOT_DIR"/}/logs/${flow}_bounds.log"
-        elif ! post_check "$flow"; then
-            rc=1
-            detail=$POST_DETAIL
+            [[ -n $detail ]] || detail="Maestro exited with status $rc"
+        else
+            if ! python3 "$ROOT_DIR/scripts/extract_maestro_bounds.py" \
+                --artifact-dir "$flow_art" \
+                --out-dir "$MAESTRO_OUT/bounds" \
+                --log-dir "$MAESTRO_OUT/logs" \
+                >"$MAESTRO_OUT/logs/${flow}_bounds.log" 2>&1; then
+                rc=1
+                detail=$(grep -m1 '^FAIL' "$MAESTRO_OUT/logs/${flow}_bounds.log" || true)
+                [[ -n $detail ]] || detail="could not extract screenshot bounds; see ${MAESTRO_OUT#"$ROOT_DIR"/}/logs/${flow}_bounds.log"
+            elif ! post_check "$flow"; then
+                rc=1
+                detail=$POST_DETAIL
+            fi
         fi
-    fi
+        if (( rc == 0 )); then
+            break
+        fi
+        collect_evidence "$flow" "$detail"
+        if [[ -n ${LAST_WIDGET_DELETIONS:-} ]]; then
+            detail="$detail; widget deleted by launcher: $LAST_WIDGET_DELETIONS"
+            if (( flow_try == 1 )); then
+                local repeat_msg="repeated because the launcher deleted the widget: $LAST_WIDGET_DELETIONS"
+                say "REPEAT: $flow $repeat_msg"
+                printf '%s REPEAT %s %s\n' "$(date -Is)" "$flow" "$repeat_msg" >> "$MAESTRO_OUT/flow-results.txt"
+                continue
+            fi
+            detail="$detail (second widget deletion after repeat)"
+        fi
+        break
+    done
     if (( rc == 0 )); then
         pass "$flow"
         printf '%s PASS %s\n' "$(date -Is)" "$flow" >> "$MAESTRO_OUT/flow-results.txt"
@@ -677,6 +764,10 @@ PY
         FAILURES+=("$flow: $detail")
     fi
 }
+
+if [[ ${BITWEATHER_UI_LIB_ONLY:-0} == 1 ]]; then
+    return 0 2>/dev/null || exit 0
+fi
 
 boot_emulator
 start_helper
