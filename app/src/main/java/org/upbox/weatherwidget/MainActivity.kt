@@ -6,8 +6,11 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.View
@@ -20,6 +23,8 @@ import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.PlaceDisplay
 import org.upbox.weatherwidget.data.RefreshResult
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
+import org.upbox.weatherwidget.data.SourceMode
+import org.upbox.weatherwidget.data.WeatherDataContract
 import org.upbox.weatherwidget.data.WeatherDataProvider
 import org.upbox.weatherwidget.data.WeatherRepository
 import org.upbox.weatherwidget.data.WeatherSource
@@ -41,6 +46,14 @@ class MainActivity : Activity() {
     private var pinWidgetBaseline: Int? = null
     private var pinWidgetArrived = false
     private lateinit var refresher: WeatherRefresher
+    private val weatherObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            super.onChange(selfChange)
+            if (isFinishing || isDestroyed) return
+            render()
+            previewController.render()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -139,6 +152,20 @@ class MainActivity : Activity() {
         render()
     }
 
+    override fun onStart() {
+        super.onStart()
+        contentResolver.registerContentObserver(
+            WeatherDataContract.BASE_URI,
+            true,
+            weatherObserver,
+        )
+    }
+
+    override fun onStop() {
+        contentResolver.unregisterContentObserver(weatherObserver)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         render()
@@ -201,15 +228,19 @@ class MainActivity : Activity() {
         }
         val showRefresh = snapshot == null || failure != null
         refreshButton.visibility = if (showRefresh) View.VISIBLE else View.GONE
-        val showPlaceHint = snapshot != null &&
+        val defaultPlace = !settings.manualPlaceChosen && settings.lastBreezyPlace == null
+        val showSnapshotHint = snapshot != null &&
             snapshot.source == WeatherSource.OPEN_METEO &&
-            !settings.manualPlaceChosen &&
-            settings.lastBreezyPlace == null
-        if (showPlaceHint) {
+            defaultPlace
+        val showFreshHint = snapshot == null && defaultPlace && !breezyWillSupplyPlace()
+        if (showSnapshotHint) {
             placeHint.text = getString(
                 R.string.main_place_hint,
                 PlaceDisplay.displayName(snapshot!!.place),
             )
+            placeHintContainer.visibility = View.VISIBLE
+        } else if (showFreshHint) {
+            placeHint.text = getString(R.string.main_place_hint_fresh)
             placeHintContainer.visibility = View.VISIBLE
         } else {
             placeHintContainer.visibility = View.GONE
@@ -245,6 +276,10 @@ class MainActivity : Activity() {
 
     private fun breezyConnected(): Boolean =
         BreezyAccess.status(this).any { it.installed && it.permissionGranted }
+
+    private fun breezyWillSupplyPlace(): Boolean =
+        settings.mode != SourceMode.OPEN_METEO_ONLY &&
+            breezyConnected()
 
     private fun openRepository() {
         val intent = Intent(

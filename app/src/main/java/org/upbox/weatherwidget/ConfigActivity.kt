@@ -5,6 +5,7 @@ package org.upbox.weatherwidget
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.database.ContentObserver
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -14,6 +15,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -56,9 +59,11 @@ import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.Staleness
 import org.upbox.weatherwidget.data.TemperatureUnit
+import org.upbox.weatherwidget.data.WeatherDataContract
 import org.upbox.weatherwidget.data.WeatherDataProvider
 import org.upbox.weatherwidget.data.WeatherRepository
 import org.upbox.weatherwidget.data.WeatherSnapshot
+import org.upbox.weatherwidget.data.WeatherSource
 import org.upbox.weatherwidget.data.WidgetColor
 import org.upbox.weatherwidget.data.WidgetDateFormat
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
@@ -82,6 +87,14 @@ class ConfigActivity : Activity() {
     private lateinit var iconPackStore: IconPackStore
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var refresher: WeatherRefresher
+    private val weatherObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            super.onChange(selfChange)
+            if (isFinishing || isDestroyed) return
+            render()
+            previewController.render()
+        }
+    }
     private val geocoding = GeocodingClient()
     internal var placeSearch: (String) -> List<GeocodingResult> = { geocoding.search(it) }
     private val prettyJson = Json {
@@ -493,6 +506,20 @@ class ConfigActivity : Activity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        contentResolver.registerContentObserver(
+            WeatherDataContract.BASE_URI,
+            true,
+            weatherObserver,
+        )
+    }
+
+    override fun onStop() {
+        contentResolver.unregisterContentObserver(weatherObserver)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         render()
@@ -807,8 +834,7 @@ class ConfigActivity : Activity() {
         searchResults.removeAllViews()
         searchResults.visibility = View.GONE
         showSearchStatus(getString(R.string.config_place_selected, result.label()))
-        RefreshScheduler.onSettingsChanged(this)
-        render()
+        onPlaceChanged()
         Toast.makeText(this, R.string.config_place_saved, Toast.LENGTH_SHORT).show()
     }
 
@@ -827,15 +853,24 @@ class ConfigActivity : Activity() {
         settings.manualLon = lon
         settings.manualPlaceChosen = true
         settings.lastBreezyPlace = null
-        RefreshScheduler.onSettingsChanged(this)
-        render()
+        onPlaceChanged()
         Toast.makeText(this, R.string.config_coordinates_saved, Toast.LENGTH_SHORT).show()
     }
 
-    private fun refreshNow() {
+    private fun onPlaceChanged() {
+        RefreshScheduler.schedulePeriodic(this)
+        RefreshScheduler.cancelImmediate(this)
+        render()
+        refreshNow(requeueOnFailure = true)
+    }
+
+    private fun refreshNow(requeueOnFailure: Boolean = false) {
         refreshButton.isEnabled = false
         weatherStatusView.text = getString(R.string.config_refreshing)
         refresher.refresh { result ->
+            if (requeueOnFailure && result is RefreshResult.Failure) {
+                RefreshScheduler.enqueueImmediate(applicationContext)
+            }
             if (isFinishing || isDestroyed) return@refresh
             refreshButton.isEnabled = true
             render()
@@ -1350,8 +1385,10 @@ class ConfigActivity : Activity() {
             weatherErrorView.text = failure
             weatherErrorView.visibility = View.VISIBLE
         }
+        val breezyPlaceKnown = settings.lastBreezyPlace != null ||
+            snapshot?.source == WeatherSource.BREEZY
         val placeFromBreezy = settings.mode == SourceMode.BREEZY_ONLY ||
-            (settings.mode == SourceMode.AUTO && connected)
+            (settings.mode == SourceMode.AUTO && connected && breezyPlaceKnown)
         if (placeFromBreezy) {
             placeBreezyNote.text = getString(
                 R.string.config_place_breezy_note,

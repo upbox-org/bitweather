@@ -134,6 +134,10 @@ object RefreshScheduler {
         waitingAfterAttempt = lastAttempt
     }
 
+    fun cancelImmediate(context: Context) {
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(IMMEDIATE_WORK_NAME)
+    }
+
     fun onSettingsChanged(context: Context) {
         schedulePeriodic(context)
         enqueueImmediate(context)

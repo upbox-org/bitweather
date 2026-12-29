@@ -171,7 +171,15 @@ class MainActivityTest {
         assertEquals("No weather yet", activity.findViewById<TextView>(R.id.main_weather_status).text.toString())
         assertEquals(View.GONE, activity.findViewById<View>(R.id.main_weather_error).visibility)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.main_refresh_button).visibility)
-        assertEquals(View.GONE, activity.findViewById<View>(R.id.main_place_hint_container).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.main_place_hint_container).visibility)
+        assertEquals(
+            "Choose your place to see its weather.",
+            activity.findViewById<TextView>(R.id.main_place_hint).text.toString(),
+        )
+        assertEquals(
+            "Choose place",
+            activity.findViewById<Button>(R.id.main_choose_place_button).text.toString(),
+        )
         val preview = activity.findViewById<WidgetPreviewView>(R.id.main_preview_image)
         assertNotNull(preview.contentDescription)
         assertTrue(preview.contentDescription.toString().startsWith("Weather widget."))
@@ -649,6 +657,125 @@ class MainActivityTest {
         assertTrue(
             widgetDescription(shadowManager, 41).orEmpty().contains("München"),
         )
+    }
+
+    private fun installConnectedBreezy() {
+        val info = android.content.pm.PackageInfo().apply {
+            packageName = "org.breezyweather"
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = "org.breezyweather"
+                enabled = true
+            }
+        }
+        (Shadows.shadowOf(context.packageManager) as
+            org.robolectric.shadows.ShadowPackageManager).installPackage(info)
+        Shadows.shadowOf(context as android.app.Application)
+            .grantPermissions("org.breezyweather.READ_PROVIDER")
+    }
+
+    @Test
+    fun `fresh place hint hides when Breezy is connected`() {
+        installConnectedBreezy()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertEquals(
+            View.GONE,
+            controller.get().findViewById<View>(R.id.main_place_hint_container).visibility,
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `fresh place hint shows in Open-Meteo only even when Breezy is connected`() {
+        installConnectedBreezy()
+        SharedPrefsWeatherSettings(context).mode = SourceMode.OPEN_METEO_ONLY
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(
+            View.VISIBLE,
+            activity.findViewById<View>(R.id.main_place_hint_container).visibility,
+        )
+        assertEquals(
+            "Choose your place to see its weather.",
+            activity.findViewById<TextView>(R.id.main_place_hint).text.toString(),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `German fresh place hint is localized`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(
+            "Wähle deinen Ort, dann siehst du sein Wetter.",
+            activity.findViewById<TextView>(R.id.main_place_hint).text.toString(),
+        )
+        assertEquals(
+            "Ort wählen",
+            activity.findViewById<Button>(R.id.main_choose_place_button).text.toString(),
+        )
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `weather notification updates visible main screen only between onStart and onStop`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create()
+        val activity = controller.get()
+        activity.previewController.nowMillisProvider = { updatedAt }
+        // Before onStart the observer is not registered.
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO))
+        org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(context)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(
+            "No weather yet",
+            activity.findViewById<TextView>(R.id.main_weather_status).text.toString(),
+        )
+        controller.start().resume()
+        layoutMain(activity)
+        assertEquals(
+            "Berlin, updated at 21:02, from Open-Meteo",
+            activity.findViewById<TextView>(R.id.main_weather_status).text.toString(),
+        )
+        val versionBefore = activity.previewController.completedVersion
+        val munich = snapshot(WeatherSource.OPEN_METEO).copy(
+            place = Place("München", 48.1372, 11.5756),
+        )
+        FileWeatherCache.forContext(context).write(munich)
+        org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(context)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            (activity.findViewById<TextView>(R.id.main_weather_status).text.toString() !=
+                "München, updated at 21:02, from Open-Meteo" ||
+                activity.previewController.completedVersion <= versionBefore)
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(
+            "München, updated at 21:02, from Open-Meteo",
+            activity.findViewById<TextView>(R.id.main_weather_status).text.toString(),
+        )
+        assertTrue(activity.previewController.completedVersion > versionBefore)
+        controller.pause().stop()
+        val versionStopped = activity.previewController.completedVersion
+        val hamburg = snapshot(WeatherSource.OPEN_METEO).copy(
+            place = Place("Hamburg", 53.55, 9.99),
+        )
+        FileWeatherCache.forContext(context).write(hamburg)
+        org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(context)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(
+            "München, updated at 21:02, from Open-Meteo",
+            activity.findViewById<TextView>(R.id.main_weather_status).text.toString(),
+        )
+        assertEquals(versionStopped, activity.previewController.completedVersion)
+        controller.start().resume()
+        assertEquals(
+            "Hamburg, updated at 21:02, from Open-Meteo",
+            activity.findViewById<TextView>(R.id.main_weather_status).text.toString(),
+        )
+        controller.pause().stop().destroy()
     }
 
 }
