@@ -41,6 +41,10 @@ class BreezyTooFewDaysException(
 class BreezyNotLocatedException :
     EmptyDataException("Breezy Weather has not located this place yet")
 
+/** Breezy knows the place, but has never loaded weather for it. */
+class BreezyNoWeatherException :
+    EmptyDataException("Breezy Weather has no weather for this place yet")
+
 class BreezyIncompatibleException(
     val major: Int,
     val minor: Int?,

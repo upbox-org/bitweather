@@ -234,6 +234,10 @@ remembers such a place and never opens a day in it. If the place that bitweather
 use is not located, bitweather does not take the next one, which can be another town: automatic
 mode uses Open-Meteo, "Breezy Weather only" asks the user to open Breezy once.
 
+A located place whose weather Breezy has never loaded also has the weather `null`.
+Automatic mode then asks Open-Meteo for that place, and the app says that Breezy has no
+weather for it yet.
+
 ### Place name resolution
 
 bitweather resolves `place.name` deterministically and never emits
