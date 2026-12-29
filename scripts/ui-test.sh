@@ -225,6 +225,54 @@ set_fixed_clock() {
     return 0
 }
 
+airplane_mode_on() {
+    "$ADB" -s "$SERIAL" shell cmd connectivity airplane-mode enable >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell settings put global airplane_mode_on 1 >/dev/null 2>&1 || true
+}
+
+airplane_mode_off() {
+    "$ADB" -s "$SERIAL" shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell settings put global airplane_mode_on 0 >/dev/null 2>&1 || true
+}
+
+LAST_ERROR_DETAIL=
+check_stored_last_error() {
+    local flow=$1 stage=$2 out parsed rc
+    LAST_ERROR_DETAIL=
+    [[ $flow == offline ]] && return 0
+    if ! out=$("$ADB" -s "$SERIAL" shell run-as "$PACKAGE" \
+        cat shared_prefs/weather_settings.xml 2>&1); then
+        LAST_ERROR_DETAIL="could not read stored last_error $stage: $(printf '%s' "$out" | tail -n1)"
+        printf 'FAIL: %s\n' "$LAST_ERROR_DETAIL" >&2
+        return 1
+    fi
+    parsed=$(printf '%s' "$out" | python3 -c '
+import sys
+import xml.etree.ElementTree as ET
+try:
+    root = ET.fromstring(sys.stdin.read())
+except Exception as exc:
+    print(f"invalid prefs XML: {exc}", file=sys.stderr)
+    sys.exit(2)
+for node in root.findall("string"):
+    if node.get("name") == "last_error":
+        print((node.text or "").strip())
+        break
+' 2>&1)
+    rc=$?
+    if (( rc != 0 )); then
+        LAST_ERROR_DETAIL="could not parse stored last_error $stage: $parsed"
+        printf 'FAIL: %s\n' "$LAST_ERROR_DETAIL" >&2
+        return 1
+    fi
+    if [[ -n ${parsed//[[:space:]]/} ]]; then
+        LAST_ERROR_DETAIL="stored last_error is not empty $stage: ${parsed//$'\n'/ }"
+        printf 'FAIL: %s\n' "$LAST_ERROR_DETAIL" >&2
+        return 1
+    fi
+    return 0
+}
+
 collect_evidence() {
     local flow=$1 reason=$2
     LAST_EVIDENCE_DIR=
@@ -365,8 +413,7 @@ cleanup() {
     fi
     if [[ -x ${ADB:-} && -d ${OUT_DIR:-} ]]; then
         if [[ -n ${SERIAL:-} && $("$ADB" -s "$SERIAL" get-state 2>/dev/null || true) == device ]]; then
-            "$ADB" -s "$SERIAL" shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
-            "$ADB" -s "$SERIAL" shell settings put global airplane_mode_on 0 >/dev/null 2>&1 || true
+            airplane_mode_off
         fi
     fi
     if (( AVD_PREPARED )); then
@@ -405,11 +452,11 @@ PY
 }
 
 prepare_flow() {
-    local flow=$1 stale=false out
+    local flow=$1 stale=false breezy_flow=false out
     [[ $flow == offline ]] && stale=true
+    [[ $flow == widget_taps || $flow == widget_tap_cold ]] && breezy_flow=true
     "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
-    "$ADB" -s "$SERIAL" shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
-    "$ADB" -s "$SERIAL" shell settings put global airplane_mode_on 0 >/dev/null 2>&1 || true
+    airplane_mode_off
     if "$ADB" -s "$SERIAL" shell pm path "$PACKAGE" 2>/dev/null | grep -q '^package:'; then
         if ! out=$("$ADB" -s "$SERIAL" uninstall "$PACKAGE" 2>&1); then
             printf 'uninstall failed: %s\n' "$out" >&2
@@ -463,13 +510,16 @@ prepare_flow() {
         printf 'could not set fixed AVD clock\n' >&2
         return 1
     fi
+    if [[ $breezy_flow == false ]]; then
+        airplane_mode_on
+    fi
     local fixture_args=(
         shell am broadcast
         -n "$PACKAGE/.debug.FixtureReceiver"
         -a org.upbox.weatherwidget.debug.FIXTURE
         --ez stale "$stale"
     )
-    [[ $flow == offline ]] && fixture_args+=(--ez offline true)
+    [[ $breezy_flow == true ]] && fixture_args+=(--ez breezy true)
     fixture_args+=(--include-stopped-packages)
     out=$("$ADB" -s "$SERIAL" "${fixture_args[@]}" 2>&1) || {
         printf '%s\n' "$out" >&2
@@ -479,6 +529,9 @@ prepare_flow() {
         printf '%s\n' "$out" >&2
         return 1
     }
+    if ! check_stored_last_error "$flow" "after preparing $flow"; then
+        return 1
+    fi
     "$ADB" -s "$SERIAL" logcat -c >/dev/null 2>&1 || true
     return 0
 }
@@ -727,7 +780,10 @@ PY
 )
             [[ -n $detail ]] || detail="Maestro exited with status $rc"
         else
-            if ! python3 "$ROOT_DIR/scripts/extract_maestro_bounds.py" \
+            if ! check_stored_last_error "$flow" "after $flow"; then
+                rc=1
+                detail=$LAST_ERROR_DETAIL
+            elif ! python3 "$ROOT_DIR/scripts/extract_maestro_bounds.py" \
                 --artifact-dir "$flow_art" \
                 --out-dir "$MAESTRO_OUT/bounds" \
                 --log-dir "$MAESTRO_OUT/logs" \
@@ -750,12 +806,14 @@ PY
                 local repeat_msg="repeated because the launcher deleted the widget: $LAST_WIDGET_DELETIONS"
                 say "REPEAT: $flow $repeat_msg"
                 printf '%s REPEAT %s %s\n' "$(date -Is)" "$flow" "$repeat_msg" >> "$MAESTRO_OUT/flow-results.txt"
+                airplane_mode_off
                 continue
             fi
             detail="$detail (second widget deletion after repeat)"
         fi
         break
     done
+    airplane_mode_off
     if (( rc == 0 )); then
         pass "$flow"
         printf '%s PASS %s\n' "$(date -Is)" "$flow" >> "$MAESTRO_OUT/flow-results.txt"
