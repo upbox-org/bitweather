@@ -8,7 +8,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
-import android.widget.SeekBar
 import android.widget.TextView
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -67,7 +66,6 @@ class ConfigActivityTest {
     fun `config activity shows debug screen, place search and advanced fields`() {
         val settings = SharedPrefsWeatherSettings(context)
         settings.temperatureUnit = TemperatureUnit.FAHRENHEIT
-        settings.opacityPercent = 70
 
         val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
         val activity = controller.get()
@@ -103,8 +101,6 @@ class ConfigActivityTest {
         assertTrue(iconPackStatus.contains("built-in pack"))
 
         assertTrue(activity.findViewById<RadioButton>(R.id.unit_fahrenheit).isChecked)
-        assertEquals(70, activity.findViewById<SeekBar>(R.id.opacity_seek).progress)
-        assertEquals("70%", activity.findViewById<TextView>(R.id.opacity_value).text.toString())
         assertEquals(SourceMode.BREEZY_ONLY, settings.mode)
         assertEquals("Berlin", activity.findViewById<EditText>(R.id.manual_name).text.toString())
 

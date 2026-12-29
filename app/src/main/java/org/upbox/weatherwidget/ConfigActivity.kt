@@ -4,20 +4,30 @@ package org.upbox.weatherwidget
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
-import android.widget.SeekBar
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
@@ -26,6 +36,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.upbox.weatherwidget.data.BreezyAccess
 import org.upbox.weatherwidget.data.BuiltinIconPacks
+import org.upbox.weatherwidget.data.ErrorPrivacy
+import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.DetailMetric
 import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.GeocodingClient
@@ -42,7 +54,9 @@ import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.Staleness
 import org.upbox.weatherwidget.data.TemperatureUnit
+import org.upbox.weatherwidget.data.WeatherDataProvider
 import org.upbox.weatherwidget.data.WeatherRepository
+import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WidgetColor
 import org.upbox.weatherwidget.data.WidgetDateFormat
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
@@ -52,11 +66,13 @@ import org.upbox.weatherwidget.data.WidgetTextSize
 import org.upbox.weatherwidget.data.WidgetTimeFormat
 import org.upbox.weatherwidget.data.WindUnit
 import java.text.DateFormat
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
-/** Plain-Views configuration and debug screen for the weather data layer. */
+/** Plain-Views settings screen with a live widget preview. */
 class ConfigActivity : Activity() {
 
     private lateinit var repository: WeatherRepository
@@ -68,11 +84,12 @@ class ConfigActivity : Activity() {
         prettyPrint = true
         encodeDefaults = true
     }
+    internal lateinit var previewController: WidgetPreviewController
 
+    private lateinit var configScroll: ScrollView
+    private lateinit var configContent: LinearLayout
     private lateinit var modeGroup: RadioGroup
     private lateinit var unitGroup: RadioGroup
-    private lateinit var opacitySeek: SeekBar
-    private lateinit var opacityValue: TextView
     private lateinit var currentPlaceView: TextView
     private lateinit var searchInput: EditText
     private lateinit var searchButton: Button
@@ -81,20 +98,33 @@ class ConfigActivity : Activity() {
     private lateinit var nameInput: EditText
     private lateinit var latInput: EditText
     private lateinit var lonInput: EditText
+    private lateinit var coordinatesToggle: Button
+    private lateinit var coordinatesPanel: LinearLayout
+    private lateinit var breezyStateView: TextView
     private lateinit var accessStatus: TextView
     private lateinit var activeSource: TextView
     private lateinit var updatedAtView: TextView
     private lateinit var currentDetailsView: TextView
     private lateinit var lastErrorView: TextView
     private lateinit var rawValuesView: TextView
+    private lateinit var previewDrawTimeView: TextView
+    private lateinit var weatherStatusView: TextView
+    private lateinit var weatherErrorView: TextView
     private lateinit var refreshButton: Button
     private lateinit var grantButton: Button
+    private lateinit var diagnosticsToggle: Button
+    private lateinit var diagnosticsPrivacyNote: TextView
+    private lateinit var diagnosticsPanel: LinearLayout
     private lateinit var fontGroup: RadioGroup
     private lateinit var widgetClockRowSwitch: Switch
     private lateinit var widgetDateRowSwitch: Switch
     private lateinit var widgetForecastRowSwitch: Switch
     private lateinit var widgetDetailSwitch: Switch
     private lateinit var widgetSlotSpinners: List<Spinner>
+    private lateinit var widgetSlotLabels: List<TextView>
+    private lateinit var widgetForecastDaysLabel: TextView
+    private lateinit var widgetDateFormatLabel: TextView
+    private lateinit var widgetTimeFormatLabel: TextView
     private lateinit var widgetWindUnitGroup: RadioGroup
     private lateinit var widgetPressureUnitGroup: RadioGroup
     private lateinit var widgetTextSizeGroup: RadioGroup
@@ -104,7 +134,9 @@ class ConfigActivity : Activity() {
     private lateinit var widgetClockTapTargetSpinner: Spinner
     private lateinit var widgetDateTapTargetSpinner: Spinner
     private lateinit var widgetTextColorPreset: Spinner
+    private lateinit var widgetTextColorAdapter: ColorPresetAdapter
     private lateinit var widgetTextColorHex: EditText
+    private lateinit var widgetTextColorCustomPanel: LinearLayout
     private lateinit var widgetTextColorStatus: TextView
     private lateinit var widgetIconColorGroup: RadioGroup
     private lateinit var widgetOutlineGroup: RadioGroup
@@ -122,10 +154,10 @@ class ConfigActivity : Activity() {
         settings = SharedPrefsWeatherSettings(this)
         iconPackStore = IconPackStore(this)
 
+        configScroll = findViewById(R.id.config_scroll)
+        configContent = findViewById(R.id.config_content)
         modeGroup = findViewById(R.id.mode_group)
         unitGroup = findViewById(R.id.unit_group)
-        opacitySeek = findViewById(R.id.opacity_seek)
-        opacityValue = findViewById(R.id.opacity_value)
         currentPlaceView = findViewById(R.id.current_place)
         searchInput = findViewById(R.id.place_search_input)
         searchButton = findViewById(R.id.place_search_button)
@@ -134,14 +166,23 @@ class ConfigActivity : Activity() {
         nameInput = findViewById(R.id.manual_name)
         latInput = findViewById(R.id.manual_lat)
         lonInput = findViewById(R.id.manual_lon)
+        coordinatesToggle = findViewById(R.id.place_coordinates_toggle)
+        coordinatesPanel = findViewById(R.id.place_coordinates_panel)
+        breezyStateView = findViewById(R.id.breezy_weather_state)
         accessStatus = findViewById(R.id.breezy_access_status)
         activeSource = findViewById(R.id.active_source)
         updatedAtView = findViewById(R.id.updated_at)
         currentDetailsView = findViewById(R.id.current_details)
         lastErrorView = findViewById(R.id.last_error)
         rawValuesView = findViewById(R.id.raw_values)
+        previewDrawTimeView = findViewById(R.id.preview_draw_time)
+        weatherStatusView = findViewById(R.id.config_weather_status)
+        weatherErrorView = findViewById(R.id.config_weather_error)
         refreshButton = findViewById(R.id.refresh_now_button)
         grantButton = findViewById(R.id.grant_breezy_button)
+        diagnosticsToggle = findViewById(R.id.diagnostics_toggle)
+        diagnosticsPrivacyNote = findViewById(R.id.diagnostics_privacy_note)
+        diagnosticsPanel = findViewById(R.id.diagnostics_panel)
         fontGroup = findViewById(R.id.font_group)
         widgetClockRowSwitch = findViewById(R.id.widget_clock_row_switch)
         widgetDateRowSwitch = findViewById(R.id.widget_date_row_switch)
@@ -170,13 +211,20 @@ class ConfigActivity : Activity() {
             R.id.widget_slot_label_5,
         )
         widgetSlotSpinners = slotIds.map { findViewById(it) }
-        slotLabelIds.forEachIndexed { index, id ->
-            findViewById<TextView>(id).text =
+        widgetSlotLabels = slotLabelIds.map { findViewById(it) }
+        widgetSlotLabels.forEachIndexed { index, label ->
+            label.text = if (index == 4) {
+                getString(R.string.config_widget_slot_fifth)
+            } else {
                 getString(R.string.config_widget_slot, index + 1)
+            }
         }
-        renderWidgetSettings()
+        widgetForecastDaysLabel = findViewById(R.id.widget_forecast_days_label)
+        widgetDateFormatLabel = findViewById(R.id.widget_date_format_label)
+        widgetTimeFormatLabel = findViewById(R.id.widget_time_format_label)
         widgetTextColorPreset = findViewById(R.id.widget_text_color_preset)
         widgetTextColorHex = findViewById(R.id.widget_text_color_hex)
+        widgetTextColorCustomPanel = findViewById(R.id.widget_text_color_custom_panel)
         widgetTextColorStatus = findViewById(R.id.widget_text_color_status)
         widgetIconColorGroup = findViewById(R.id.widget_icon_color_group)
         widgetOutlineGroup = findViewById(R.id.widget_outline_group)
@@ -184,7 +232,10 @@ class ConfigActivity : Activity() {
         iconPackStatus = findViewById(R.id.icon_pack_status)
         iconPackErrors = findViewById(R.id.icon_pack_errors)
         chooseIconPackButton = findViewById(R.id.choose_icon_pack_button)
+        setupPreview()
+        renderWidgetSettings()
         setupWidgetStyleSettings()
+        markHeadings()
 
         when (settings.mode) {
             SourceMode.AUTO -> R.id.mode_auto
@@ -198,8 +249,6 @@ class ConfigActivity : Activity() {
                 TemperatureUnit.FAHRENHEIT -> R.id.unit_fahrenheit
             },
         )
-        opacitySeek.progress = settings.opacityPercent
-        opacityValue.text = getString(R.string.config_opacity_value, settings.opacityPercent)
 
         nameInput.setText(settings.manualName)
         latInput.setText(String.format(Locale.US, "%.4f", settings.manualLat))
@@ -213,6 +262,8 @@ class ConfigActivity : Activity() {
             }
             settings.mode = mode
             RefreshScheduler.onSettingsChanged(this)
+            renderWeatherSection()
+            renderDiagnostics()
         }
 
         unitGroup.setOnCheckedChangeListener { _, checkedId ->
@@ -221,18 +272,8 @@ class ConfigActivity : Activity() {
             } else {
                 TemperatureUnit.CELSIUS
             }
+            onSettingChanged()
         }
-
-        opacitySeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                settings.opacityPercent = progress
-                opacityValue.text = getString(R.string.config_opacity_value, progress)
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-        })
 
         searchButton.setOnClickListener {
             searchPlaces()
@@ -258,24 +299,39 @@ class ConfigActivity : Activity() {
             chooseIconPackFolder()
         }
 
+        coordinatesToggle.setOnClickListener {
+            toggleCoordinates()
+        }
+        diagnosticsToggle.setOnClickListener {
+            toggleDiagnostics()
+        }
+
         widgetDetailSwitch.setOnCheckedChangeListener { _, checked ->
             if (settings.widgetDetailEnabled != checked) {
                 settings.widgetDetailEnabled = checked
+                updateControlAvailability()
+                onSettingChanged()
             }
         }
         widgetClockRowSwitch.setOnCheckedChangeListener { _, checked ->
             if (settings.widgetClockRowEnabled != checked) {
                 settings.widgetClockRowEnabled = checked
+                updateControlAvailability()
+                onSettingChanged()
             }
         }
         widgetDateRowSwitch.setOnCheckedChangeListener { _, checked ->
             if (settings.widgetDateRowEnabled != checked) {
                 settings.widgetDateRowEnabled = checked
+                updateControlAvailability()
+                onSettingChanged()
             }
         }
         widgetForecastRowSwitch.setOnCheckedChangeListener { _, checked ->
             if (settings.widgetForecastRowEnabled != checked) {
                 settings.widgetForecastRowEnabled = checked
+                updateControlAvailability()
+                onSettingChanged()
             }
         }
         widgetWindUnitGroup.setOnCheckedChangeListener { _, checkedId ->
@@ -286,6 +342,7 @@ class ConfigActivity : Activity() {
             }
             if (settings.widgetWindUnit != unit) {
                 settings.widgetWindUnit = unit
+                onSettingChanged()
             }
         }
         widgetPressureUnitGroup.setOnCheckedChangeListener { _, checkedId ->
@@ -296,6 +353,7 @@ class ConfigActivity : Activity() {
             }
             if (settings.widgetPressureUnit != unit) {
                 settings.widgetPressureUnit = unit
+                onSettingChanged()
             }
         }
         widgetTextSizeGroup.setOnCheckedChangeListener { _, checkedId ->
@@ -306,6 +364,7 @@ class ConfigActivity : Activity() {
             }
             if (settings.widgetTextSize != size) {
                 settings.widgetTextSize = size
+                onSettingChanged()
             }
         }
         findViewById<Button>(R.id.reset_widget_display_button).setOnClickListener {
@@ -315,14 +374,123 @@ class ConfigActivity : Activity() {
         RefreshScheduler.schedulePeriodic(this)
         renderFonts()
         render()
+        if (savedInstanceState == null &&
+            intent.getBooleanExtra(EXTRA_FOCUS_PLACE_SEARCH, false)
+        ) {
+            focusPlaceSearch()
+        }
+    }
+
+    private fun setupPreview() {
+        val previewView = findViewById<WidgetPreviewView>(R.id.config_preview_image)
+        val previewCaption = findViewById<TextView>(R.id.config_preview_caption)
+        val previewPanel = findViewById<LinearLayout>(R.id.config_preview_panel)
+        val stickyHost = findViewById<FrameLayout>(R.id.config_sticky_preview_host)
+        val inlineHost = findViewById<LinearLayout>(R.id.config_inline_preview_host)
+        val config = resources.configuration
+        val compact = config.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+            config.screenHeightDp < 480
+        val maxPreviewWidth = dp(360)
+        val availableWidth = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(1)
+        val panelWidth = minOf(maxPreviewWidth, availableWidth)
+        if (compact) {
+            (previewPanel.parent as? ViewGroup)?.removeView(previewPanel)
+            stickyHost.visibility = View.GONE
+            inlineHost.addView(
+                previewPanel,
+                LinearLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                },
+            )
+            inlineHost.visibility = View.VISIBLE
+        } else {
+            inlineHost.visibility = View.GONE
+            previewPanel.layoutParams =
+                FrameLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                }
+        }
+        previewController = WidgetPreviewController(
+            context = this,
+            view = previewView,
+            caption = previewCaption,
+            settingsProvider = {
+                WidgetPreviewController.PreviewSettings(
+                    display = settings.widgetDisplaySettings(),
+                    font = FontCatalog.load(this).resolve(settings.fontId),
+                    temperatureUnit = settings.temperatureUnit,
+                    locale = resources.configuration.locales[0] ?: Locale.getDefault(),
+                    is24Hour = android.text.format.DateFormat.is24HourFormat(this),
+                )
+            },
+            snapshotProvider = { repository.cachedSnapshot() },
+        ).apply {
+            onRendered = { result ->
+                previewDrawTimeView.text = getString(R.string.preview_time_value, result.durationMs)
+            }
+        }
+    }
+
+    private fun markHeadings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val headingIds = intArrayOf(
+            R.id.config_section_weather_heading,
+            R.id.widget_settings_section_label,
+            R.id.config_section_content_heading,
+            R.id.config_section_units_heading,
+            R.id.widget_tap_targets_label,
+            R.id.config_diagnostics_heading,
+        )
+        headingIds.forEach { id ->
+            findViewById<View>(id)?.let { view ->
+                (view as? TextView)?.isAccessibilityHeading = true
+            }
+        }
+    }
+
+    private fun onSettingChanged() {
+        previewController.render()
+    }
+
+    private fun toggleCoordinates() {
+        val expanded = coordinatesPanel.visibility == View.VISIBLE
+        coordinatesPanel.visibility = if (expanded) View.GONE else View.VISIBLE
+        coordinatesToggle.text = getString(
+            if (expanded) R.string.config_place_advanced_label
+            else R.string.config_place_advanced_hide,
+        )
+        coordinatesToggle.contentDescription = coordinatesToggle.text
+    }
+
+    private fun toggleDiagnostics() {
+        val expanded = diagnosticsPanel.visibility == View.VISIBLE
+        val newVisibility = if (expanded) View.GONE else View.VISIBLE
+        diagnosticsPanel.visibility = newVisibility
+        diagnosticsPrivacyNote.visibility = newVisibility
+        diagnosticsToggle.text = getString(
+            if (expanded) R.string.config_diagnostics_show
+            else R.string.config_diagnostics_hide,
+        )
+        diagnosticsToggle.contentDescription = diagnosticsToggle.text
+    }
+
+    private fun focusPlaceSearch() {
+        configScroll.post {
+            searchInput.requestFocus()
+            configScroll.scrollTo(0, searchInput.top)
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         render()
+        previewController.render()
     }
 
     override fun onDestroy() {
+        previewController.shutdown()
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -340,15 +508,8 @@ class ConfigActivity : Activity() {
 
     private fun setupWidgetStyleSettings() {
         val presets = WidgetTextColorPreset.entries
-        val labels = presets.map(::colorPresetLabel) +
-            getString(R.string.config_widget_text_color_custom)
-        widgetTextColorPreset.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
-            labels,
-        ).apply {
-            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
+        widgetTextColorAdapter = ColorPresetAdapter()
+        widgetTextColorPreset.adapter = widgetTextColorAdapter
         widgetTextColorPreset.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(
                 parent: AdapterView<*>?,
@@ -357,11 +518,18 @@ class ConfigActivity : Activity() {
                 id: Long,
             ) {
                 if (updatingColorUi) return
-                val preset = presets.getOrNull(position) ?: return
-                if (settings.widgetTextColor != preset.argb) {
-                    settings.widgetTextColor = preset.argb
+                val preset = presets.getOrNull(position)
+                if (preset != null) {
+                    if (settings.widgetTextColor != preset.argb) {
+                        settings.widgetTextColor = preset.argb
+                        onSettingChanged()
+                    }
+                    renderTextColorUi(updateHexField = true)
+                } else {
+                    widgetTextColorCustomPanel.visibility = View.VISIBLE
+                    widgetTextColorHex.setText(WidgetColor.toHex(settings.widgetTextColor))
+                    widgetTextColorStatus.visibility = View.GONE
                 }
-                renderTextColorUi(updateHexField = true)
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -370,10 +538,12 @@ class ConfigActivity : Activity() {
             val parsed = WidgetColor.parseHex(widgetTextColorHex.text.toString())
             if (parsed == null) {
                 widgetTextColorStatus.text = getString(R.string.config_widget_text_color_invalid)
+                widgetTextColorStatus.visibility = View.VISIBLE
                 return@setOnClickListener
             }
             if (settings.widgetTextColor != parsed) {
                 settings.widgetTextColor = parsed
+                onSettingChanged()
             }
             renderTextColorUi(updateHexField = true)
         }
@@ -393,6 +563,7 @@ class ConfigActivity : Activity() {
             }
             if (settings.widgetIconColorMode != mode) {
                 settings.widgetIconColorMode = mode
+                onSettingChanged()
             }
         }
 
@@ -411,6 +582,7 @@ class ConfigActivity : Activity() {
             }
             if (settings.widgetOutlineMode != mode) {
                 settings.widgetOutlineMode = mode
+                onSettingChanged()
             }
         }
     }
@@ -419,15 +591,24 @@ class ConfigActivity : Activity() {
         val color = settings.widgetTextColor
         val presets = WidgetTextColorPreset.entries
         val presetIndex = presets.indexOfFirst { it.argb == color }
+        val customStored = presetIndex < 0
+        val selection = if (customStored) presets.size else presetIndex
+        val ownLabel = if (customStored) {
+            getString(R.string.config_widget_text_color_custom_value, WidgetColor.toHex(color))
+        } else {
+            getString(R.string.config_widget_text_color_custom)
+        }
+        val labels = presets.map(::colorPresetLabel) + ownLabel
+        val colors = presets.map { it.argb } + color
         updatingColorUi = true
-        widgetTextColorPreset.setSelection(if (presetIndex >= 0) presetIndex else presets.size)
+        widgetTextColorAdapter.update(labels, colors)
+        widgetTextColorPreset.setSelection(selection)
         if (updateHexField) {
             widgetTextColorHex.setText(WidgetColor.toHex(color))
         }
-        widgetTextColorStatus.text = getString(
-            R.string.config_widget_text_color_current,
-            WidgetColor.toHex(color),
-        )
+        widgetTextColorCustomPanel.visibility =
+            if (selection == presets.size) View.VISIBLE else View.GONE
+        widgetTextColorStatus.visibility = View.GONE
         updatingColorUi = false
     }
 
@@ -438,83 +619,104 @@ class ConfigActivity : Activity() {
             iconPackStore.selectBuiltin(tag)
         }
         renderIconPackStatus()
+        onSettingChanged()
     }
 
     private fun renderIconPackStatus() {
-        val metadata = iconPackStore.activeMetadata()
-        val custom = iconPackStore.isCustomActive()
-        iconPackStatus.text = when {
-            metadata == null -> getString(R.string.config_icon_pack_unknown)
-            custom -> getString(
-                R.string.config_icon_pack_active_custom,
-                metadata.name,
-                metadata.author,
-                metadata.license,
-            )
-            else -> getString(
-                R.string.config_icon_pack_active_default,
+        if (!iconPackStore.hasInstalledPack()) {
+            iconPackStatus.text = ""
+            iconPackStatus.visibility = View.GONE
+            return
+        }
+        val metadata = iconPackStore.installedMetadata()
+        iconPackStatus.text = if (metadata == null) {
+            getString(R.string.config_icon_pack_unknown)
+        } else {
+            getString(
+                R.string.config_icon_pack_installed_details,
                 metadata.name,
                 metadata.author,
                 metadata.license,
             )
         }
+        iconPackStatus.visibility = View.VISIBLE
     }
 
     private fun renderIconPack() {
         val selection = iconPackStore.activeSelection()
         iconPackGroup.removeAllViews()
-        fun addOption(tag: String, label: String, checked: Boolean, enabled: Boolean = true) {
+        fun addOption(tag: String, label: String, checked: Boolean) {
             val radio = RadioButton(this).apply {
                 id = View.generateViewId()
                 this.tag = tag
                 text = label
                 setTextColor(getColor(R.color.app_text))
                 isChecked = checked
-                isEnabled = enabled
+                minimumHeight = dp(48)
+                compoundDrawablePadding = dp(8)
+                layoutParams = RadioGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
             }
-            if (enabled) {
-                radio.setOnCheckedChangeListener { _, isChecked ->
-                    if (isChecked) onIconPackSelected(tag)
-                }
+            val samples = loadIconPackSamples(tag)
+            if (samples.isNotEmpty()) {
+                radio.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    null,
+                    null,
+                    IconPackSampleDrawable(this, samples, lightPlate = tag == "dark"),
+                    null,
+                )
+            }
+            radio.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) onIconPackSelected(tag)
             }
             iconPackGroup.addView(radio)
         }
         BuiltinIconPacks.ALL.forEach { builtin ->
-            val name = iconPackStore.builtinMetadata(builtin.id)?.name ?: builtin.id
-            addOption(
-                builtin.id,
-                getString(R.string.config_icon_pack_builtin_entry, name),
-                selection == builtin.id,
-            )
+            val label = when (builtin.id) {
+                "default" -> getString(R.string.config_icon_pack_builtin_default)
+                "mono" -> getString(R.string.config_icon_pack_builtin_mono)
+                "dark" -> getString(R.string.config_icon_pack_builtin_dark)
+                else -> builtin.id
+            }
+            addOption(builtin.id, label, selection == builtin.id)
         }
         if (iconPackStore.hasInstalledPack()) {
             val name = iconPackStore.installedMetadata()?.name ?: "Installed"
-            addOption(
-                "custom",
-                getString(R.string.config_icon_pack_installed_entry, name),
-                selection == "custom",
-            )
-        } else {
-            addOption(
-                "none",
-                getString(R.string.config_icon_pack_none_installed),
-                checked = false,
-                enabled = false,
-            )
+            addOption("custom", name, selection == "custom")
         }
         renderIconPackStatus()
         chooseIconPackButton.isEnabled = true
     }
 
+    private fun loadIconPackSamples(selection: String): List<Bitmap> {
+        val conditions = listOf(Condition.CLEAR, Condition.CLOUDY, Condition.RAIN, Condition.SNOW)
+        return conditions.mapNotNull { condition ->
+            val bytes = iconPackStore.readFileForSelection(
+                selection,
+                WeatherIcons.dailyFile(condition),
+            ) ?: return@mapNotNull null
+            val options = BitmapFactory.Options().apply {
+                inScaled = false
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            runCatching {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            }.getOrNull()
+        }
+    }
+
     private fun searchPlaces() {
         val query = searchInput.text.toString().trim()
         if (query.isEmpty()) {
-            searchStatus.text = getString(R.string.config_place_search_empty)
+            showSearchStatus(getString(R.string.config_place_search_empty))
             return
         }
         searchButton.isEnabled = false
-        searchStatus.text = getString(R.string.config_place_searching)
+        showSearchStatus(getString(R.string.config_place_searching))
         searchResults.removeAllViews()
+        searchResults.visibility = View.GONE
         executor.execute {
             val outcome = runCatching { geocoding.search(query) }
             runOnUiThread {
@@ -522,19 +724,30 @@ class ConfigActivity : Activity() {
                 searchButton.isEnabled = true
                 outcome.onSuccess { results ->
                     if (results.isEmpty()) {
-                        searchStatus.text = getString(R.string.config_place_search_no_results)
+                        searchResults.visibility = View.GONE
+                        showSearchStatus(getString(R.string.config_place_search_no_results))
                     } else {
-                        searchStatus.text = getString(R.string.config_place_search_results, results.size)
+                        showSearchStatus(
+                            getString(R.string.config_place_search_results, results.size),
+                        )
                         renderSearchResults(results)
                     }
                 }.onFailure { error ->
-                    searchStatus.text = getString(
-                        R.string.config_place_search_failed,
-                        error.message ?: error.javaClass.simpleName,
+                    searchResults.visibility = View.GONE
+                    showSearchStatus(
+                        getString(
+                            R.string.config_place_search_failed,
+                            error.message ?: error.javaClass.simpleName,
+                        ),
                     )
                 }
             }
         }
+    }
+
+    private fun showSearchStatus(text: String) {
+        searchStatus.text = text
+        searchStatus.visibility = View.VISIBLE
     }
 
     private fun renderSearchResults(results: List<GeocodingResult>) {
@@ -543,10 +756,12 @@ class ConfigActivity : Activity() {
             val button = Button(this).apply {
                 text = result.label()
                 isAllCaps = false
-                setTextColor(getColor(R.color.app_background))
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(getColor(R.color.app_accent))
                 backgroundTintList = android.content.res.ColorStateList.valueOf(
-                    getColor(R.color.app_accent),
+                    getColor(R.color.app_surface),
                 )
+                minimumHeight = dp(48)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -557,6 +772,7 @@ class ConfigActivity : Activity() {
             }
             searchResults.addView(button)
         }
+        searchResults.visibility = if (searchResults.childCount > 0) View.VISIBLE else View.GONE
     }
 
     private fun selectGeocodingResult(result: GeocodingResult) {
@@ -565,11 +781,13 @@ class ConfigActivity : Activity() {
         settings.manualCountry = result.country
         settings.manualLat = result.lat
         settings.manualLon = result.lon
+        settings.manualPlaceChosen = true
         nameInput.setText(result.name)
         latInput.setText(String.format(Locale.US, "%.4f", result.lat))
         lonInput.setText(String.format(Locale.US, "%.4f", result.lon))
         searchResults.removeAllViews()
-        searchStatus.text = getString(R.string.config_place_selected, result.label())
+        searchResults.visibility = View.GONE
+        showSearchStatus(getString(R.string.config_place_selected, result.label()))
         RefreshScheduler.onSettingsChanged(this)
         render()
         Toast.makeText(this, R.string.config_place_saved, Toast.LENGTH_SHORT).show()
@@ -588,6 +806,7 @@ class ConfigActivity : Activity() {
         settings.manualCountry = null
         settings.manualLat = lat
         settings.manualLon = lon
+        settings.manualPlaceChosen = true
         RefreshScheduler.onSettingsChanged(this)
         render()
         Toast.makeText(this, R.string.config_coordinates_saved, Toast.LENGTH_SHORT).show()
@@ -595,25 +814,25 @@ class ConfigActivity : Activity() {
 
     private fun refreshNow() {
         refreshButton.isEnabled = false
-        activeSource.text = getString(R.string.config_refreshing)
+        weatherStatusView.text = getString(R.string.config_refreshing)
         executor.execute {
             val result = repository.refresh()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 refreshButton.isEnabled = true
                 render()
-                org.upbox.weatherwidget.data.WeatherDataProvider.notifyChanged(this)
+                WeatherDataProvider.notifyChanged(this)
                 BitweatherWidgetProvider.updateAllWidgets(this)
+                previewController.render()
                 val message = when (result) {
-                    is RefreshResult.Success -> getString(
-                        R.string.config_refresh_success,
-                        result.snapshot.source.name,
-                        if (result.usedFallback) " (fallback)" else "",
-                    )
-                    is RefreshResult.Failure -> getString(
-                        R.string.config_refresh_failed,
-                        result.cached != null,
-                    )
+                    is RefreshResult.Success -> {
+                        val source = WeatherStatus.sourceLabel(this, result.snapshot.source)
+                        getString(R.string.config_refresh_success, source)
+                    }
+                    is RefreshResult.Failure -> WeatherStatus.failureSentence(
+                        this,
+                        settings.lastError,
+                    ) ?: getString(R.string.config_refresh_failed)
                 }
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             }
@@ -643,7 +862,9 @@ class ConfigActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_BREEZY_PERMISSION) {
             render()
-            if (grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (grantResults.isNotEmpty() &&
+                grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
                 Toast.makeText(this, R.string.config_breezy_granted, Toast.LENGTH_SHORT).show()
                 refreshNow()
             } else {
@@ -677,6 +898,8 @@ class ConfigActivity : Activity() {
         val treeUri = data?.data ?: return
         setIconPackBusy(true)
         iconPackErrors.text = ""
+        iconPackErrors.visibility = View.GONE
+        iconPackStatus.visibility = View.VISIBLE
         iconPackStatus.text = getString(R.string.config_icon_pack_checking)
         executor.execute {
             val result = iconPackStore.installFromTree(treeUri)
@@ -686,7 +909,9 @@ class ConfigActivity : Activity() {
                 when (result) {
                     is IconPackInstallResult.Success -> {
                         iconPackErrors.text = ""
+                        iconPackErrors.visibility = View.GONE
                         render()
+                        previewController.render()
                         Toast.makeText(
                             this,
                             getString(R.string.config_icon_pack_installed, result.metadata.name),
@@ -707,6 +932,7 @@ class ConfigActivity : Activity() {
                                 append('\n')
                             }
                         }.trimEnd()
+                        iconPackErrors.visibility = View.VISIBLE
                         Toast.makeText(
                             this,
                             R.string.config_icon_pack_failed,
@@ -735,13 +961,7 @@ class ConfigActivity : Activity() {
         widgetForecastRowSwitch.isChecked = settings.widgetForecastRowEnabled
         widgetSlotSpinners.forEachIndexed { index, spinner ->
             spinner.onItemSelectedListener = null
-            val adapter = ArrayAdapter(
-                this,
-                android.R.layout.simple_spinner_item,
-                metricLabels,
-            ).apply {
-                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
+            val adapter = wrappingSpinnerAdapter(metricLabels)
             spinner.adapter = adapter
             spinner.setSelection(metricEntries.indexOf(settings.widgetSlot(index)).coerceAtLeast(0))
             spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -754,6 +974,7 @@ class ConfigActivity : Activity() {
                     val metric = metricEntries.getOrNull(position) ?: return
                     if (settings.widgetSlot(index) != metric) {
                         settings.setWidgetSlot(index, metric)
+                        onSettingChanged()
                     }
                 }
 
@@ -767,13 +988,9 @@ class ConfigActivity : Activity() {
             WidgetForecastLength.MAX,
         )
         widgetForecastDaysSpinner.onItemSelectedListener = null
-        widgetForecastDaysSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
+        widgetForecastDaysSpinner.adapter = wrappingSpinnerAdapter(
             daysOptions.map(::forecastDaysLabel),
-        ).apply {
-            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
+        )
         widgetForecastDaysSpinner.setSelection(
             daysOptions.indexOf(settings.widgetForecastDays).coerceAtLeast(0),
         )
@@ -787,6 +1004,7 @@ class ConfigActivity : Activity() {
                 val days = daysOptions.getOrNull(position) ?: return
                 if (settings.widgetForecastDays != days) {
                     settings.widgetForecastDays = days
+                    onSettingChanged()
                 }
             }
 
@@ -795,13 +1013,9 @@ class ConfigActivity : Activity() {
 
         val dateFormats = WidgetDateFormat.entries
         widgetDateFormatSpinner.onItemSelectedListener = null
-        widgetDateFormatSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
+        widgetDateFormatSpinner.adapter = wrappingSpinnerAdapter(
             dateFormats.map(::dateFormatLabel),
-        ).apply {
-            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
+        )
         widgetDateFormatSpinner.setSelection(dateFormats.indexOf(settings.widgetDateFormat))
         widgetDateFormatSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(
@@ -813,6 +1027,7 @@ class ConfigActivity : Activity() {
                 val format = dateFormats.getOrNull(position) ?: return
                 if (settings.widgetDateFormat != format) {
                     settings.widgetDateFormat = format
+                    onSettingChanged()
                 }
             }
 
@@ -821,13 +1036,9 @@ class ConfigActivity : Activity() {
 
         val timeFormats = WidgetTimeFormat.entries
         widgetTimeFormatSpinner.onItemSelectedListener = null
-        widgetTimeFormatSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
+        widgetTimeFormatSpinner.adapter = wrappingSpinnerAdapter(
             timeFormats.map(::timeFormatLabel),
-        ).apply {
-            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
+        )
         widgetTimeFormatSpinner.setSelection(timeFormats.indexOf(settings.widgetTimeFormat))
         widgetTimeFormatSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(
@@ -839,6 +1050,7 @@ class ConfigActivity : Activity() {
                 val format = timeFormats.getOrNull(position) ?: return
                 if (settings.widgetTimeFormat != format) {
                     settings.widgetTimeFormat = format
+                    onSettingChanged()
                 }
             }
 
@@ -865,6 +1077,41 @@ class ConfigActivity : Activity() {
             },
         )
         renderTapTargetSpinners()
+        updateControlAvailability()
+    }
+
+    private fun wrappingSpinnerAdapter(labels: List<String>): ArrayAdapter<String> =
+        ArrayAdapter(this, R.layout.spinner_item, labels).apply {
+            setDropDownViewResource(R.layout.spinner_dropdown_item)
+        }
+
+    private fun updateControlAvailability() {
+        val detailOn = settings.widgetDetailEnabled
+        widgetSlotSpinners.forEachIndexed { index, spinner ->
+            setControlEnabled(detailOn, spinner, widgetSlotLabels[index])
+        }
+        setControlEnabled(
+            settings.widgetForecastRowEnabled,
+            widgetForecastDaysSpinner,
+            widgetForecastDaysLabel,
+        )
+        setControlEnabled(
+            settings.widgetDateRowEnabled,
+            widgetDateFormatSpinner,
+            widgetDateFormatLabel,
+        )
+        setControlEnabled(
+            settings.widgetClockRowEnabled,
+            widgetTimeFormatSpinner,
+            widgetTimeFormatLabel,
+        )
+    }
+
+    private fun setControlEnabled(enabled: Boolean, vararg views: View) {
+        views.forEach { view ->
+            view.isEnabled = enabled
+            view.alpha = if (enabled) 1f else 0.45f
+        }
     }
 
     private fun forecastDaysLabel(days: Int): String = getString(
@@ -875,21 +1122,48 @@ class ConfigActivity : Activity() {
         },
     )
 
-    private fun dateFormatLabel(format: WidgetDateFormat): String = getString(
-        when (format) {
-            WidgetDateFormat.WEEKDAY_DAY_MONTH -> R.string.config_widget_date_format_weekday
-            WidgetDateFormat.DAY_MONTH -> R.string.config_widget_date_format_day_month
-            WidgetDateFormat.NUMERIC -> R.string.config_widget_date_format_numeric
-        },
-    )
+    private fun dateFormatLabel(format: WidgetDateFormat): String {
+        val locale = resources.configuration.locales[0] ?: Locale.getDefault()
+        val pattern = android.text.format.DateFormat.getBestDateTimePattern(
+            locale,
+            format.skeleton,
+        )
+        val sampleMillis = ZonedDateTime.of(
+            2026,
+            12,
+            21,
+            12,
+            0,
+            0,
+            0,
+            ZoneId.systemDefault(),
+        ).toInstant().toEpochMilli()
+        return WidgetLabels.formatDate(
+            nowMillis = sampleMillis,
+            locale = locale,
+            bestPattern = pattern,
+            zoneId = ZoneId.systemDefault(),
+        )
+    }
 
-    private fun timeFormatLabel(format: WidgetTimeFormat): String = getString(
-        when (format) {
-            WidgetTimeFormat.SYSTEM -> R.string.config_widget_time_format_system
-            WidgetTimeFormat.HOUR_12 -> R.string.config_widget_time_format_12h
-            WidgetTimeFormat.HOUR_24 -> R.string.config_widget_time_format_24h
-        },
-    )
+    private fun timeFormatLabel(format: WidgetTimeFormat): String {
+        val locale = resources.configuration.locales[0] ?: Locale.getDefault()
+        val system24 = android.text.format.DateFormat.is24HourFormat(this)
+        return when (format) {
+            WidgetTimeFormat.SYSTEM -> getString(
+                R.string.config_widget_time_format_system,
+                WidgetLabels.formatClock(21, 2, locale, system24),
+            )
+            WidgetTimeFormat.HOUR_12 -> getString(
+                R.string.config_widget_time_format_12h,
+                WidgetLabels.formatClock(21, 2, locale, false),
+            )
+            WidgetTimeFormat.HOUR_24 -> getString(
+                R.string.config_widget_time_format_24h,
+                WidgetLabels.formatClock(21, 2, locale, true),
+            )
+        }
+    }
 
     private fun renderTapTargetSpinners() {
         val apps = TapTargetApps.launchableApps(this)
@@ -897,6 +1171,7 @@ class ConfigActivity : Activity() {
             spinner = widgetClockTapTargetSpinner,
             apps = apps,
             selectedComponent = settings.widgetClockTapTarget,
+            systemLabel = getString(R.string.config_widget_clock_tap_target_system),
         ) { component ->
             if (settings.widgetClockTapTarget != component) {
                 settings.widgetClockTapTarget = component
@@ -906,6 +1181,7 @@ class ConfigActivity : Activity() {
             spinner = widgetDateTapTargetSpinner,
             apps = apps,
             selectedComponent = settings.widgetDateTapTarget,
+            systemLabel = getString(R.string.config_widget_date_tap_target_system),
         ) { component ->
             if (settings.widgetDateTapTarget != component) {
                 settings.widgetDateTapTarget = component
@@ -917,20 +1193,14 @@ class ConfigActivity : Activity() {
         spinner: Spinner,
         apps: List<LaunchableApp>,
         selectedComponent: String?,
+        systemLabel: String,
         onSelected: (String?) -> Unit,
     ) {
-        val labels = listOf(getString(R.string.config_widget_tap_target_system)) +
-            apps.map { it.label }
+        val labels = listOf(systemLabel) + apps.map { it.label }
         val found = apps.indexOfFirst { it.flattened == selectedComponent }
         val selectedIndex = if (found >= 0) found + 1 else 0
         spinner.onItemSelectedListener = null
-        spinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
-            labels,
-        ).apply {
-            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
+        spinner.adapter = wrappingSpinnerAdapter(labels)
         spinner.setSelection(selectedIndex)
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(
@@ -974,6 +1244,9 @@ class ConfigActivity : Activity() {
             },
         )
         renderTextColorUi(updateHexField = true)
+        updateControlAvailability()
+        onSettingChanged()
+        renderDiagnostics()
         Toast.makeText(this, R.string.config_widget_reset_done, Toast.LENGTH_SHORT).show()
     }
 
@@ -1000,10 +1273,23 @@ class ConfigActivity : Activity() {
                 text = font.name
                 setTextColor(getColor(R.color.app_text))
                 isChecked = font.id == active.id
+                minimumHeight = dp(48)
+                compoundDrawablePadding = dp(8)
+                layoutParams = RadioGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+                setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    null,
+                    null,
+                    PixelFontSampleDrawable(this@ConfigActivity, font),
+                    null,
+                )
             }
             radio.setOnCheckedChangeListener { _, checked ->
                 if (checked && settings.fontId != font.id) {
                     settings.fontId = font.id
+                    onSettingChanged()
                 }
             }
             fontGroup.addView(radio)
@@ -1011,17 +1297,56 @@ class ConfigActivity : Activity() {
     }
 
     private fun render() {
+        renderWeatherSection()
+        renderDiagnostics()
+        renderIconPack()
+        previewDrawTimeView.text = previewController.lastDurationMs?.let {
+            getString(R.string.preview_time_value, it)
+        }.orEmpty()
+    }
+
+    private fun renderWeatherSection() {
         val snapshot = repository.cachedSnapshot()
-        val now = System.currentTimeMillis()
-
         currentPlaceView.text = currentPlaceText()
+        weatherStatusView.text = WeatherStatus.statusLine(this, snapshot)
+        val failure = WeatherStatus.failureSentence(this, settings.lastError)
+        if (failure == null) {
+            weatherErrorView.visibility = View.GONE
+        } else {
+            weatherErrorView.text = failure
+            weatherErrorView.visibility = View.VISIBLE
+        }
+        val statuses = BreezyAccess.status(this)
+        val installed = statuses.filter { it.installed }
+        val connected = installed.any { it.permissionGranted }
+        val breezyMatters = settings.mode != SourceMode.OPEN_METEO_ONLY
+        breezyStateView.visibility = if (breezyMatters) View.VISIBLE else View.GONE
+        grantButton.visibility = if (breezyMatters && installed.isNotEmpty() && !connected) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        if (breezyMatters) {
+            breezyStateView.text = getString(
+                when {
+                    connected -> R.string.config_breezy_state_connected
+                    installed.isNotEmpty() -> R.string.config_breezy_state_access_missing
+                    else -> R.string.config_breezy_state_not_installed
+                },
+            )
+        }
+        grantButton.text = getString(R.string.config_grant_breezy)
+    }
 
+    private fun renderDiagnostics() {
+        val snapshot = repository.cachedSnapshot()
+        val displaySnapshot = snapshot?.let(::diagnosticsSnapshot)
+        val now = System.currentTimeMillis()
         activeSource.text = getString(
             R.string.config_active_source_value,
             settings.mode.name,
             snapshot?.source?.name ?: getString(R.string.config_none),
         )
-
         updatedAtView.text = if (snapshot == null) {
             getString(R.string.config_updated_at_none)
         } else {
@@ -1037,42 +1362,41 @@ class ConfigActivity : Activity() {
                 if (stale) "STALE (> 3 h)" else "fresh",
             )
         }
-
-        currentDetailsView.text = if (snapshot == null) {
+        currentDetailsView.text = if (displaySnapshot == null) {
             getString(R.string.config_no_cached_data)
         } else {
-            formatCurrentDetails(snapshot)
+            formatCurrentDetails(displaySnapshot)
         }
-
-        lastErrorView.text = settings.lastError?.takeIf { it.isNotBlank() }
+        val error = ErrorPrivacy.cutUrlQueries(settings.lastError)
+        lastErrorView.text = error?.takeIf { it.isNotBlank() }
             ?: getString(R.string.config_none)
-
-        rawValuesView.text = if (snapshot == null) {
+        rawValuesView.text = if (displaySnapshot == null) {
             getString(R.string.config_no_cached_data)
         } else {
-            prettyJson.encodeToString(snapshot)
+            prettyJson.encodeToString(displaySnapshot)
         }
-
         val statuses = BreezyAccess.status(this)
-        val statusText = statuses.joinToString("\n") { status ->
+        accessStatus.text = statuses.joinToString("\n") { status ->
             val install = if (status.installed) "installed" else "not installed"
             val grant = if (status.permissionGranted) "granted" else "not granted"
             "${status.variant.packageName}: $install, ${status.variant.readPermission} $grant"
         }
-        accessStatus.text = statusText
-
-        renderIconPack()
-
-        val allInstalledGranted = statuses.any { it.installed && it.permissionGranted }
-        grantButton.isEnabled = statuses.any { it.installed && !it.permissionGranted }
-        grantButton.text = if (allInstalledGranted) {
-            getString(R.string.config_breezy_granted_short)
-        } else {
-            getString(R.string.config_grant_breezy)
-        }
     }
 
-    private fun formatCurrentDetails(snapshot: org.upbox.weatherwidget.data.WeatherSnapshot): String {
+    private fun diagnosticsSnapshot(snapshot: WeatherSnapshot): WeatherSnapshot =
+        snapshot.copy(
+            place = snapshot.place.copy(
+                lat = roundOneDecimal(snapshot.place.lat),
+                lon = roundOneDecimal(snapshot.place.lon),
+            ),
+        )
+
+    private fun roundOneDecimal(value: Double): Double {
+        val rounded = kotlin.math.round(value * 10.0) / 10.0
+        return if (rounded == 0.0) 0.0 else rounded
+    }
+
+    private fun formatCurrentDetails(snapshot: WeatherSnapshot): String {
         val current = snapshot.current
         val precip = snapshot.precip
         val precipText = if (precip == null) {
@@ -1098,6 +1422,7 @@ class ConfigActivity : Activity() {
             settings.manualLat,
             settings.manualLon,
         )
+        if (!settings.manualPlaceChosen) return displayName
         val details = listOfNotNull(
             settings.manualAdminArea?.takeIf { it.isNotBlank() },
             settings.manualCountry?.takeIf { it.isNotBlank() },
@@ -1105,11 +1430,84 @@ class ConfigActivity : Activity() {
         return if (details.isEmpty()) {
             displayName
         } else {
-            "$displayName — $details"
+            "$displayName, $details"
         }
     }
 
+    private data class ColorOption(val label: String, val color: Int)
+
+    private inner class ColorPresetAdapter : BaseAdapter() {
+        private var options: List<ColorOption> = emptyList()
+
+        fun update(labels: List<String>, colors: List<Int>) {
+            options = labels.indices.map { index ->
+                ColorOption(labels[index], colors[index])
+            }
+            notifyDataSetChanged()
+        }
+
+        override fun getCount(): Int = options.size
+
+        override fun getItem(position: Int): Any = options[position].label
+
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View =
+            optionView(position, dropdown = false)
+
+        override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup?): View =
+            optionView(position, dropdown = true)
+
+        private fun optionView(position: Int, dropdown: Boolean): View {
+            val option = options[position]
+            val row = LinearLayout(this@ConfigActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = dp(48)
+                setPadding(
+                    if (dropdown) dp(12) else dp(8),
+                    0,
+                    if (dropdown) dp(12) else dp(8),
+                    0,
+                )
+            }
+            val square = View(this@ConfigActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(option.color)
+                    setStroke(dp(1), getColor(R.color.app_muted))
+                    cornerRadius = dp(2).toFloat()
+                }
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val text = TextView(this@ConfigActivity).apply {
+                this.text = option.label
+                setTextColor(getColor(R.color.app_text))
+                textSize = 15f
+                setPadding(dp(10), 0, 0, 0)
+                setSingleLine(false)
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f,
+                )
+            }
+            row.addView(square)
+            row.addView(text)
+            return row
+        }
+    }
+
+    private fun dp(value: Int): Int =
+        android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            resources.displayMetrics,
+        ).toInt()
+
     companion object {
+        const val EXTRA_FOCUS_PLACE_SEARCH = "focus_place_search"
         private const val REQUEST_BREEZY_PERMISSION = 4201
         private const val REQUEST_ICON_PACK_TREE = 4202
     }

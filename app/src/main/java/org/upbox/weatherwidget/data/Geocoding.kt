@@ -33,7 +33,7 @@ data class GeocodingResult(
             adminArea?.takeIf { it.isNotBlank() },
             country?.takeIf { it.isNotBlank() },
         ).joinToString(", ")
-        return if (details.isEmpty()) name else "$name — $details"
+        return if (details.isEmpty()) name else "$name, $details"
     }
 }
 

@@ -76,7 +76,6 @@ class ConfigActivityScreenshotTest {
         settings.manualLat = 52.52
         settings.manualLon = 13.41
         settings.temperatureUnit = TemperatureUnit.CELSIUS
-        settings.opacityPercent = 100
         IconPackStore(app).selectBuiltin("default")
         FileWeatherCache.forContext(app).write(ScreenshotSupport.configSnapshot())
 

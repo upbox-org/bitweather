@@ -50,7 +50,6 @@ class WidgetSettings080Test {
         settings.manualLat = 48.1372
         settings.manualLon = 11.5756
         settings.temperatureUnit = TemperatureUnit.FAHRENHEIT
-        settings.opacityPercent = 40
 
         settings.widgetDetailEnabled = false
         settings.setWidgetSlot(0, DetailMetric.UV)
@@ -90,7 +89,6 @@ class WidgetSettings080Test {
         assertEquals(48.1372, settings.manualLat, 0.0001)
         assertEquals(11.5756, settings.manualLon, 0.0001)
         assertEquals(TemperatureUnit.FAHRENHEIT, settings.temperatureUnit)
-        assertEquals(40, settings.opacityPercent)
     }
 
     @Test
@@ -105,7 +103,6 @@ class WidgetSettings080Test {
             .putString("manual_country", "Germany")
             .putBoolean("manual_place_migrated_v1", true)
             .putString("temperature_unit", "FAHRENHEIT")
-            .putInt("opacity_percent", 65)
             .putString("font_id", "micro5")
             .putBoolean("widget_detail_enabled", false)
             .putString("widget_slot_1", "uv")
@@ -130,7 +127,6 @@ class WidgetSettings080Test {
         assertEquals("Bavaria", settings.manualAdminArea)
         assertEquals("Germany", settings.manualCountry)
         assertEquals(TemperatureUnit.FAHRENHEIT, settings.temperatureUnit)
-        assertEquals(65, settings.opacityPercent)
         assertEquals("micro5", settings.fontId)
 
         assertEquals(false, display.detailEnabled)
