@@ -259,6 +259,7 @@ class DesignProofScreenshotTest {
         pinMissing: Boolean = false,
         technicalError: String? = null,
         prefixOverride: String? = null,
+        exactName: String? = null,
     ) {
         if (outputDir() == null) return
         prepareApp(languageTag, withWeather, stale)
@@ -289,7 +290,11 @@ class DesignProofScreenshotTest {
             (field.get(shadow) as MutableMap<Int, Any>).clear()
             controller.pause().resume()
         }
-        renderActivity(controller, "${prefixOverride ?: prefix()}_$name", viewportHeightDp = 891)
+        renderActivity(
+            controller,
+            exactName ?: "${prefixOverride ?: prefix()}_$name",
+            viewportHeightDp = 891,
+        )
         controller.pause().stop().destroy()
     }
 
@@ -447,6 +452,24 @@ class DesignProofScreenshotTest {
         withWeather = true,
         pinMissing = true,
         prefixOverride = "after420",
+    )
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-420dpi")
+    fun mainFresh420En() = captureMain(
+        "fresh",
+        "en",
+        withWeather = false,
+        exactName = "main_fresh_en",
+    )
+
+    @Test
+    @Config(qualifiers = "de-rDE-w411dp-h891dp-420dpi")
+    fun mainFresh420De() = captureMain(
+        "fresh",
+        "de",
+        withWeather = false,
+        exactName = "main_fresh_de",
     )
 
     @Test

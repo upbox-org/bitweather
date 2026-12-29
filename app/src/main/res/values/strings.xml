@@ -17,6 +17,7 @@
     <string name="main_source_breezy">Breezy Weather</string>
     <string name="main_source_open_meteo">Open-Meteo</string>
     <string name="main_place_hint">This is the weather for %1$s. Choose your place.</string>
+    <string name="main_place_hint_fresh">Choose your place to see its weather.</string>
     <string name="main_choose_place">Choose place</string>
     <string name="main_source_code">Source code</string>
     <string name="main_licences">Licences</string>

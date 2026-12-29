@@ -16,6 +16,7 @@
     <string name="main_source_breezy">Breezy Weather</string>
     <string name="main_source_open_meteo">Open-Meteo</string>
     <string name="main_place_hint">Das ist das Wetter für %1$s. Wähle deinen Ort.</string>
+    <string name="main_place_hint_fresh">Wähle deinen Ort, dann siehst du sein Wetter.</string>
     <string name="main_choose_place">Ort wählen</string>
     <string name="main_source_code">Quellcode</string>
     <string name="main_licences">Lizenzen</string>
