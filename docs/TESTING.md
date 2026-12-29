@@ -1,5 +1,7 @@
 # Testing
 
+`ManifestSecurityTest` checks backup, cleartext traffic, permissions and exported components of the merged manifest through the package manager.
+
 ## Maestro UI tests
 
 Maestro CLI 2.14.0 is installed outside the repository at
