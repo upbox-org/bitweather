@@ -18,7 +18,9 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import android.os.Looper
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import org.robolectric.Shadows
@@ -986,6 +988,105 @@ class ConfigActivityTest {
             },
         )
         successController.pause().stop().destroy()
+    }
+
+    @Test
+    fun `editor search action starts one city search`() {
+        var calls = 0
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        activity.placeSearch = {
+            calls++
+            emptyList()
+        }
+        val input = activity.findViewById<EditText>(R.id.place_search_input)
+        input.setText("Berlin")
+        assertEquals(EditorInfo.IME_ACTION_SEARCH, input.imeOptions and EditorInfo.IME_MASK_ACTION)
+        input.onEditorAction(EditorInfo.IME_ACTION_SEARCH)
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline && calls == 0) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(1, calls)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `hardware Enter down and up starts one city search`() {
+        var calls = 0
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        activity.placeSearch = {
+            calls++
+            emptyList()
+        }
+        val input = activity.findViewById<EditText>(R.id.place_search_input)
+        input.setText("Berlin")
+        input.requestFocus()
+        input.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+        input.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline && calls == 0) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(1, calls)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `running city search is not started again`() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var calls = 0
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        activity.placeSearch = {
+            calls++
+            started.countDown()
+            release.await()
+            emptyList()
+        }
+        val input = activity.findViewById<EditText>(R.id.place_search_input)
+        input.setText("Berlin")
+        input.onEditorAction(EditorInfo.IME_ACTION_SEARCH)
+        assertTrue("search did not start", started.await(5, TimeUnit.SECONDS))
+        input.onEditorAction(EditorInfo.IME_ACTION_SEARCH)
+        input.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+        input.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        assertEquals(1, calls)
+        release.countDown()
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline &&
+            activity.findViewById<Button>(R.id.place_search_button).isEnabled.not()
+        ) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(1, calls)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `empty city search from editor action shows the existing message`() {
+        var calls = 0
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        activity.placeSearch = {
+            calls++
+            emptyList()
+        }
+        val input = activity.findViewById<EditText>(R.id.place_search_input)
+        input.setText("")
+        input.onEditorAction(EditorInfo.IME_ACTION_SEARCH)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, calls)
+        assertEquals(
+            "Enter a city name first.",
+            activity.findViewById<TextView>(R.id.place_search_status).text.toString(),
+        )
+        controller.pause().stop().destroy()
     }
 
 }

@@ -20,9 +20,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -169,6 +171,7 @@ class ConfigActivity : Activity() {
     private lateinit var chooseIconPackButton: Button
     private var updatingColorUi = false
     private var lastSearchError: String? = null
+    private var searchRunning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -305,6 +308,24 @@ class ConfigActivity : Activity() {
 
         searchButton.setOnClickListener {
             searchPlaces()
+        }
+        searchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                searchPlaces()
+                true
+            } else {
+                false
+            }
+        }
+        searchInput.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_ENTER) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    searchPlaces()
+                }
+                true
+            } else {
+                false
+            }
         }
 
         findViewById<Button>(R.id.save_coordinates_button).setOnClickListener {
@@ -827,11 +848,14 @@ class ConfigActivity : Activity() {
     }
 
     private fun searchPlaces() {
+        if (searchRunning) return
         val query = searchInput.text.toString().trim()
         if (query.isEmpty()) {
             showSearchStatus(getString(R.string.config_place_search_empty))
             return
         }
+        searchRunning = true
+        hideSearchKeyboard()
         searchButton.isEnabled = false
         showSearchStatus(getString(R.string.config_place_searching))
         searchResults.removeAllViews()
@@ -839,6 +863,7 @@ class ConfigActivity : Activity() {
         executor.execute {
             val outcome = runCatching { placeSearch(query) }
             runOnUiThread {
+                searchRunning = false
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 searchButton.isEnabled = true
                 outcome.onSuccess { results ->
@@ -863,6 +888,11 @@ class ConfigActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun hideSearchKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(searchInput.windowToken, 0)
     }
 
     private fun showSearchStatus(text: String) {
