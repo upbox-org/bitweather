@@ -60,9 +60,8 @@ Maestro logs (`out/maestro/logs/<flow>.log`), raw artifacts
 (`out/maestro/bounds/<screenshot>.json`) and proof logs such as
 `out/maestro/logs/widget_taps_breezy_daily.log`,
 `out/maestro/logs/widget_taps_breezy_<case>.txt` and
-`out/maestro/logs/widget_taps_nocrash.log`. It also logs the home-widget page
-attempts in `out/maestro/logs/home_widget_attempts.log` and screen-settle
-times in `out/maestro/logs/screen_settle.log`. It prints `PASS` or `FAIL` for
+`out/maestro/logs/widget_taps_nocrash.log`. It also logs screen-settle times in
+`out/maestro/logs/screen_settle.log`. It prints `PASS` or `FAIL` for
 every flow, keeps going after a failure, verifies the committed Maestro
 screenshots and the widget palette check for captured widget areas, and stops
 the emulator on exit, including failures.
@@ -193,14 +192,19 @@ no clock masks):
   stable control id, so screenshots do not depend on a fixed number of swipes.
   The `offline_refresh_failed` capture is scrolled back to the weather section
   heading before the screenshot.
-- `scripts/maestro_helper.py` shows the home-widget page with at most 4
-  attempts. Every attempt starts with `KEYCODE_HOME` (which also closes an open
-  launcher menu), then checks whether `org.upbox.weatherwidget:id/widget_root`
-  is present and visible in the UI hierarchy, and if not swipes left and checks
-  again. Every attempt and retry is logged in
-  `out/maestro/logs/home_widget_attempts.log`; after the fourth failed attempt
-  it fails with `widget_root ... missing on home screen after 4 attempts`
-  instead of a generic "widget_root is visible" assertion.
+- `maestro/_home_widget.yaml` calls the helper only to set the clock, send the
+  redraw broadcast and press `KEYCODE_HOME`. Maestro itself then finds the
+  widget: a short optional `extendedWaitUntil` on
+  `org.upbox.weatherwidget:id/widget_root`, a `repeat` (at most 4 times,
+  `while: notVisible`) that presses HOME, waits briefly, and swipes left only
+  when the widget is still not visible, and finally a hard `extendedWaitUntil`
+  that fails if the widget is missing. This never swipes away from a widget
+  that is only slow to draw.
+- Do not call `uiautomator dump` or otherwise use UiAutomation from
+  `scripts/maestro_helper.py` or flow JavaScript: Maestro's driver owns the
+  single UiAutomation connection while a flow runs, and registering another
+  one fails with `IllegalStateException: UiAutomationService ... already
+  registered`.
 - Before every `takeScreenshot` the flows call the helper endpoint
   `/settle-screen` (`maestro/settle_screen.js`). It takes two screenshots at
   least 300 ms apart, decodes them and compares the pixels below the status bar
@@ -305,6 +309,13 @@ app: on an overloaded emulator a late redraw says nothing about the app, and
 without freezing the easy case was measured. The emulator's processor never
 really sleeps, so waking from deep sleep has to be checked on a phone.
 
+Last measured on 2026-12-29 on the Android 16 emulator without Google services,
+with battery saver on: 0.31 to 0.65 s after the minute, 2.05 s for the first
+minute after the process was killed, 1.1 s after switching the screen on. Not
+measured: a real phone, deep sleep, and Android 8 to 15. The full table is in
+`docs/DECISIONS.md` under "Clock at the full minute and day tap with Breezy
+stopped".
+
 ## Roborazzi screenshot regression tests
 
 The widget and ConfigActivity settings screen have Roborazzi screenshot
@@ -377,9 +388,13 @@ every weather.
 
 The same class writes the lowest digits of every row per font, widget size and
 density to `app/build/reports/widget-text-height.tsv`, and the icon sizes to
-`widget-detail-icons.tsv`. This is information, not a limit: the forecast row
-can be below the minimum with Micro 5 and Jersey 15. A test on the JVM cannot
-say how readable the text is on a real display.
+`widget-detail-icons.tsv`. This is information, not a limit. A test on the JVM
+cannot say how readable the text is on a real display.
+
+`WidgetLetterHeightTest` checks that Micro 5 looks about as large as Press Start
+2P, that date and forecast stay above the minimum with Micro 5 and Jersey 15,
+that forecast icons are not squeezed by larger text, and that date and place are
+at least two digits apart.
 
 ## Edge readability gate
 

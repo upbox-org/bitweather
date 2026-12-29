@@ -1,0 +1,62 @@
+name: Bug report
+description: Report a problem with the app or the widget.
+labels:
+  - bug
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem in your own words.
+    validations:
+      required: true
+  - type: textarea
+    id: what-expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: Shown on the main screen and in the diagnostics text.
+      placeholder: "0.8.2"
+    validations:
+      required: true
+  - type: input
+    id: android-system
+    attributes:
+      label: Android version and system
+      description: For example Android 15 on LineageOS.
+      placeholder: "Android 15 on LineageOS"
+  - type: input
+    id: launcher
+    attributes:
+      label: Launcher
+      placeholder: "Pixel Launcher, Nova, ..."
+  - type: dropdown
+    id: weather-source
+    attributes:
+      label: Weather source
+      options:
+        - Auto (Breezy, then Open-Meteo)
+        - Breezy only
+        - Open-Meteo only
+        - Not sure
+  - type: markdown
+    attributes:
+      value: "**Diagnostics text (optional).** Coordinates are rounded in this text, but the name of your place is still in there. Remove it if you do not want to publish it."
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics text (optional)
+      description: Copy the diagnostics text from the app settings.
+  - type: upload
+    id: screenshot
+    attributes:
+      label: Screenshot (optional)
+      description: Attach a screenshot of the widget or screen if it helps.
+    validations:
+      accept: ".png,.jpg,.jpeg,.webp,.gif"
+      required: false

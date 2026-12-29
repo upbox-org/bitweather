@@ -34,15 +34,17 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "docs" / "images"
 FONT_PATH = ROOT / "app" / "src" / "main" / "assets" / "fonts" / "press_start_2p.ttf"
 
-# Reference state for hero.png. Change this one path when a better reference
-# state exists (for example after the detail row change is merged).
-HERO_REFERENCE = "screenshots/roborazzi/widget_press-start-2p_5x2_en_standard.png"
+# Example weather shared with the launcher widget previews (see ExampleWeather
+# in app/src/test/java/org/upbox/weatherwidget/screenshot/ExampleWeather.kt).
+# Change the weather there only, re-record screenshots/example with
+# ExampleWeatherImagesTest, then rebuild these pictures.
+HERO_REFERENCE = "screenshots/example/readme_hero_5x2_en.png"
 
 STYLE_SOURCES = [
-    ("Jersey 15", "screenshots/roborazzi/widget_jersey15_4x2_en_standard.png", "night"),
-    ("Micro 5", "screenshots/roborazzi/widget_micro5_4x2_en_standard.png", "dusk"),
-    ("Mono icon pack", "screenshots/roborazzi/widget_press-start-2p_5x2_en_style-mono-pack-dark.png", "dawn"),
-    ("Dark icon pack on a light sky", "screenshots/roborazzi/widget_press-start-2p_5x2_en_style-dark-pack-light.png", "day"),
+    ("Jersey 15", "screenshots/example/readme_styles_jersey15_4x2_en.png", "night"),
+    ("Micro 5", "screenshots/example/readme_styles_micro5_4x2_en.png", "dusk"),
+    ("Mono icon pack", "screenshots/example/readme_styles_mono_5x2_en.png", "dawn"),
+    ("Dark icon pack on a light sky", "screenshots/example/readme_styles_dark_light_5x2_en.png", "day"),
 ]
 
 SKY_STARS = [(220, 233, 255), (155, 184, 220), (255, 231, 168), (127, 164, 204)]
@@ -63,19 +65,24 @@ TILE_MARGIN = 24
 
 
 def load_widget(relative_path: str) -> Image.Image:
-    """Load a reference widget and make its exact background colour transparent."""
+    """Load a reference widget, keying out an opaque background colour if present."""
     with Image.open(ROOT / relative_path) as opened:
-        rgb = opened.convert("RGB")
-    width, height = rgb.size
-    corners = {
-        rgb.getpixel((0, 0)),
-        rgb.getpixel((width - 1, 0)),
-        rgb.getpixel((0, height - 1)),
-        rgb.getpixel((width - 1, height - 1)),
-    }
-    if len(corners) != 1:
+        image = opened.convert("RGBA")
+    width, height = image.size
+    corners = [
+        image.getpixel((0, 0)),
+        image.getpixel((width - 1, 0)),
+        image.getpixel((0, height - 1)),
+        image.getpixel((width - 1, height - 1)),
+    ]
+    if all(pixel[3] == 0 for pixel in corners):
+        if image.getchannel("A").getextrema()[0] < 255:
+            return image
+        raise ValueError(f"{relative_path}: expected transparent corners")
+    if len({pixel[:3] for pixel in corners}) != 1 or any(pixel[3] != 255 for pixel in corners):
         raise ValueError(f"{relative_path}: corners do not share one background colour: {corners}")
-    background = corners.pop()
+    background = corners[0][:3]
+    rgb = image.convert("RGB")
     difference = ImageChops.difference(rgb, Image.new("RGB", rgb.size, background))
     red, green, blue = difference.split()
     any_difference = ImageChops.lighter(ImageChops.lighter(red, green), blue)
