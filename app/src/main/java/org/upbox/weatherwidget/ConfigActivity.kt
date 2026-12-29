@@ -966,7 +966,7 @@ class ConfigActivity : Activity() {
 
     private fun onPlaceChanged() {
         RefreshScheduler.schedulePeriodic(this)
-        RefreshScheduler.cancelImmediate(this)
+        RefreshScheduler.enqueueAfterPlaceChange(this, PLACE_RETRY_DELAY_MILLIS)
         render()
         refreshNow(requeueOnFailure = true)
     }
@@ -975,8 +975,13 @@ class ConfigActivity : Activity() {
         refreshButton.isEnabled = false
         weatherStatusView.text = getString(R.string.config_refreshing)
         refresher.refresh { result ->
-            if (requeueOnFailure && result is RefreshResult.Failure) {
-                RefreshScheduler.enqueueImmediate(applicationContext)
+            if (requeueOnFailure) {
+                when (result) {
+                    is RefreshResult.Success ->
+                        RefreshScheduler.cancelImmediate(applicationContext)
+                    is RefreshResult.Failure ->
+                        RefreshScheduler.enqueueAfterPlaceChange(applicationContext, 0L)
+                }
             }
             if (isFinishing || isDestroyed) return@refresh
             refreshButton.isEnabled = true
@@ -1717,6 +1722,7 @@ class ConfigActivity : Activity() {
     companion object {
         const val EXTRA_FOCUS_PLACE_SEARCH = "focus_place_search"
         private const val REQUEST_BREEZY_PERMISSION = 4201
+        private const val PLACE_RETRY_DELAY_MILLIS = 60_000L
         private const val REQUEST_ICON_PACK_TREE = 4202
         private const val MAX_ICON_PACK_PROBLEMS = 10
     }

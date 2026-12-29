@@ -12,6 +12,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 
 class RefreshWorker(
@@ -22,12 +23,14 @@ class RefreshWorker(
     override fun doWork(): Result {
         // Before Breezy is read: an update that arrives from now on needs another refresh.
         RefreshAttempts.record(applicationContext)
+        val retry = inputData.getBoolean(RefreshScheduler.INPUT_RETRY, false)
         val result = WeatherRepository.create(applicationContext).refresh()
         WeatherDataProvider.notifyChanged(applicationContext)
         org.upbox.weatherwidget.BitweatherWidgetProvider.updateAllWidgets(applicationContext)
         return when {
             result is RefreshResult.Success -> Result.success()
-            result is RefreshResult.Failure && result.cached != null -> Result.success()
+            result is RefreshResult.Failure && result.cached != null && !retry ->
+                Result.success()
             else -> Result.retry()
         }
     }
@@ -72,12 +75,25 @@ object RefreshPolicy {
         }
         return builder.build()
     }
+
+    /** Place changes need a network in automatic and Open-Meteo-only modes. */
+    fun requiresNetworkConstraintAfterPlaceChange(mode: SourceMode): Boolean =
+        mode != SourceMode.BREEZY_ONLY
+
+    fun placeChangeConstraints(mode: SourceMode): Constraints {
+        val builder = Constraints.Builder()
+        if (requiresNetworkConstraintAfterPlaceChange(mode)) {
+            builder.setRequiredNetworkType(NetworkType.CONNECTED)
+        }
+        return builder.build()
+    }
 }
 
 object RefreshScheduler {
     const val PERIODIC_WORK_NAME = "bitweather_weather_refresh_periodic"
     const val IMMEDIATE_WORK_NAME = "bitweather_weather_refresh_immediate"
     const val BROADCAST_WORK_NAME = "bitweather_weather_refresh_broadcast"
+    const val INPUT_RETRY = "retry"
 
     /** The attempt after which a refresh for broadcasts is already waiting. */
     @Volatile
@@ -132,6 +148,21 @@ object RefreshScheduler {
             request,
         )
         waitingAfterAttempt = lastAttempt
+    }
+
+    fun enqueueAfterPlaceChange(context: Context, delayMillis: Long) {
+        val app = context.applicationContext
+        val mode = SharedPrefsWeatherSettings(app).mode
+        val request = OneTimeWorkRequestBuilder<RefreshWorker>()
+            .setConstraints(RefreshPolicy.placeChangeConstraints(mode))
+            .setInputData(workDataOf(INPUT_RETRY to true))
+            .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
+            .build()
+        WorkManager.getInstance(app).enqueueUniqueWork(
+            IMMEDIATE_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request,
+        )
     }
 
     fun cancelImmediate(context: Context) {
