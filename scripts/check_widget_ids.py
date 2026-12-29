@@ -3,9 +3,10 @@
 """Checks that the widget survives an app update in a launcher that keeps the old views.
 
 Such a launcher applies the RemoteViews of the new version to the views it built
-from the old one. Both only know each other by resource numbers, so the layout and
-its views keep their numbers for ever: see "Widget resource numbers" in
-docs/DEVELOPMENT.md. The names that Android and launchers remember stay too.
+from the old one. Both only know each other by resource numbers, so the widget
+keeps its one layout and its views keep their numbers for ever: see "Widget
+resource numbers" in docs/DEVELOPMENT.md. The names that Android and launchers
+remember stay too.
 
 usage: check_widget_ids.py [APK ...]   without an APK only the sources are checked
 """
@@ -102,6 +103,14 @@ def check_sources(root):
     layouts = widget_layouts(root)
     if not layouts:
         return ["No widget layout found in the sources, so nothing was checked: adapt widget_layouts()."]
+    if layouts != ["widget_bitweather"]:
+        extra = ", ".join(f"layout/{name}" for name in layouts if name != "widget_bitweather")
+        extra = extra or "no layout/widget_bitweather"
+        return [
+            f"The widget has one layout for good, layout/widget_bitweather with its number in {STABLE}; "
+            f"{extra} is refused as a second widget layout because a launcher that keeps the old views "
+            f"can leave the widget invisible after a layout switch; see {GUIDE}."
+        ]
     types = {}
     for name in layouts:
         for view, tags in view_types(root, name).items():

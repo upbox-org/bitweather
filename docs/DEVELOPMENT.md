@@ -135,12 +135,15 @@ files in `app/widget-ids/`:
 **When you change the widget layout,** think of a launcher that still has the old
 views:
 
-- The number of the layout never changes.
+- The widget has one layout for good: `R.layout.widget_bitweather`, with its
+  number in `stable-ids.txt`. Never add a second widget layout: a launcher that
+  keeps the old views can leave the widget invisible after a layout switch.
+- New views go into this one layout, each with a new number that is in neither
+  file. Commands for a missing view are ignored, so the widget must be usable
+  without it.
+- A view is never removed, only hidden with `setViewVisibility(GONE)`. An old
+  view that gets no more commands stays visible with its last tap.
 - A view keeps its number, type and meaning. For another type, add a new view.
-- Do not remove a view, hide it with `setViewVisibility(GONE)`. An old view that
-  gets no more commands stays visible with its last tap.
-- A new view gets a number that is in neither file. Commands for a view that is
-  missing are ignored, so the widget must be usable without it.
 - Only commands reach the old views. Sizes, weights and order from the XML
   arrive when the launcher builds the widget again, so a new drawing must still
   fit the old tap areas.

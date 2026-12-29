@@ -1530,8 +1530,12 @@ From the sources only: Lawnchair 15 and Launcher3 14 and 15 do this on the main
 thread. Launcher3 16 does not catch the exception, so it would restart. The
 Quickstep variant of Launcher3 16 moves the work to the main thread.
 
-**Solution.** The layout and its views keep the numbers of 0.8.2 for ever, fixed
-with aapt2 `--stable-ids`. A launcher that handles the message builds the widget
+**Solution.** The widget has one layout for good, `R.layout.widget_bitweather`,
+with its number in `stable-ids.txt` for ever, fixed with aapt2 `--stable-ids`.
+New views go into this layout with new numbers; a view is never removed, only
+hidden. A second layout is never added: a launcher that keeps old views can
+leave the widget invisible after a layout switch. The layout and its views keep
+the numbers of 0.8.2, and a launcher that handles the message builds the widget
 anew by itself, whatever the number is. One that loses it keeps the old views,
 and all commands still hit the right ones. Commands for a missing view do nothing
 (`RemoteViews`, read in Android 8, 12, 14 and 16; the reset path in Android 16).

@@ -74,14 +74,15 @@ def main() -> int:
     with_defect("removed view", LAYOUT, 'android:id="@+id/tap_detail_d"', "", "id/tap_detail_d is gone", "setViewVisibility(GONE)", count=2)
     with_defect("view with another type", LAYOUT, "<ImageView", "<TextView", "was of type ImageView and is now TextView", count=2)
 
+    refusal = ("one layout for good", "layout/widget_bitweather", "layout/spinner_item", "refused")
     with_defect("another first layout", f"{check.MAIN}/res/xml/bitweather_widget_info.xml",
-                "@layout/widget_bitweather", "@layout/spinner_item", "layout/spinner_item is new")
+                "@layout/widget_bitweather", "@layout/spinner_item", *refusal)
     with_defect("another layout chosen with if", PROVIDER, "context.packageName, R.layout.widget_bitweather",
                 "context.packageName, if (nowMillis > 0) R.layout.widget_bitweather else R.layout.spinner_item",
-                "layout/spinner_item is new")
+                *refusal)
     with_defect("another layout in a variable", PROVIDER, "val views = RemoteViews(context.packageName, R.layout.widget_bitweather)",
                 "val chosen = R.layout.spinner_item\n        val views = RemoteViews(context.packageName, chosen)",
-                "layout/spinner_item is new")
+                *refusal)
 
     for name in check.FIXED_CLASSES:
         short = name.removeprefix("org.upbox.weatherwidget")
