@@ -1,0 +1,49 @@
+bitweather third-party notices
+==============================
+
+This file is shipped inside the bitweather APK (assets/licenses/). The project
+itself is licensed under GPL-3.0-or-later; see GPL-3.0-or-later.txt.
+
+Apache License, Version 2.0
+---------------------------
+The full licence text is in Apache-2.0.txt in this directory. The following
+runtime components are licensed under Apache License 2.0:
+
+- Kotlin standard library 2.2.10 and the kotlin-stdlib-jdk7/jdk8 1.9.10
+  compatibility modules - Copyright JetBrains s.r.o. and contributors
+- kotlinx.serialization-json and kotlinx.serialization-core 1.8.1 -
+  Copyright JetBrains s.r.o.
+- kotlinx.coroutines-core and kotlinx.coroutines-android 1.9.0 -
+  Copyright JetBrains s.r.o.
+- OkHttp 4.12.0 and Okio 3.6.0 - Copyright Square, Inc.
+- AndroidX libraries:
+  WorkManager (work-runtime) 2.11.2, Core 1.12.0, Lifecycle 2.6.2
+  (lifecycle-common, lifecycle-livedata, lifecycle-livedata-core,
+  lifecycle-runtime, lifecycle-service), Room 2.7.0 (room-common,
+  room-runtime), SQLite 2.5.0 (sqlite, sqlite-framework), Annotation 1.9.1
+  (annotation, annotation-experimental), Collection 1.4.2, Concurrent Futures
+  1.1.0 (concurrent-futures, concurrent-futures-ktx), Interpolator 1.0.0,
+  ProfileInstaller 1.3.0, Startup Runtime 1.1.1, Tracing 1.2.0
+  (tracing, tracing-ktx), VersionedParcelable 1.1.1, Arch Core 2.2.0
+  (core-common, core-runtime) - Copyright The Android Open Source Project
+- JSpecify 1.0.0 - Copyright The JSpecify Authors
+- Guava ListenableFuture 1.0 - Copyright The Guava Authors
+- JetBrains Java Annotations 23.0.0 - Copyright JetBrains s.r.o.
+
+OkHttp also bundles the Public Suffix List (publicsuffixes.gz). That data is
+subject to the Mozilla Public License, v. 2.0
+(https://mozilla.org/MPL/2.0/); see okhttp3/internal/publicsuffix/NOTICE
+inside the APK.
+
+Pixel fonts
+-----------
+The bundled fonts Press Start 2P, Micro 5 and Jersey 15 are licensed under the
+SIL Open Font License, Version 1.1. Their unchanged OFL texts are shipped in
+assets/fonts/ next to the TTF files (PressStart2P-OFL.txt, Micro5-OFL.txt,
+Jersey15-OFL.txt) and mirrored in the repository's licenses/ directory.
+
+Icons and images
+----------------
+The built-in icon packs (assets/iconpack, iconpack-mono, iconpack-dark) are
+original bitweather artwork licensed under GPL-3.0-or-later, as stated in each
+pack.json. The launcher icon is part of the same GPL-3.0-or-later work.

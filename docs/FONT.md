@@ -301,7 +301,7 @@ equal. The before/after emulator captures are in `docs/REPORT-0.8.1.md`.
 
 ## Adding a checked font (maintainers only)
 
-Dennis owns the final pixel font. Until then, the fixed list stays small and
+The maintainer owns the final pixel font. Until then, the fixed list stays small and
 checked; there is no user-font upload.
 
 1. **Draw the glyphs on a pixel grid.** Use a consistent square cell grid and

@@ -2,12 +2,23 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Open-Meteo weather and city-search requests use HTTPS only. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- BootReceiver reschedules the periodic refresh and refreshes after reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Clock tap opens the system alarm clock via AlarmClock.ACTION_SHOW_ALARMS. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Optional read-only integration with Breezy Weather (standard/freenet). -->
     <uses-permission android:name="org.breezyweather.READ_PROVIDER" />
+    <!-- Optional read-only integration with Breezy Weather debug builds. -->
     <uses-permission android:name="org.breezyweather.debug.READ_PROVIDER" />
+    <!-- AndroidX WorkManager declares this for foreground workers; bitweather only
+         runs short Worker jobs (RefreshWorker) and never starts a foreground worker. -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE"
+        tools:node="remove" />
 
+    <!-- Protects the exported contract v1 WeatherDataProvider for third-party readers. -->
     <permission
         android:name="org.upbox.weatherwidget.permission.READ_WEATHER"
         android:description="@string/permission_read_weather_description"
@@ -48,6 +59,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.BitWeather"
+        android:usesCleartextTraffic="false"
         tools:ignore="DataExtractionRules">
 
         <activity
