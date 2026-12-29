@@ -17,6 +17,11 @@ data class PrecipWindow(
     val ongoing: Boolean = false,
 )
 
+/**
+ * One hour of precipitation. [timeMillis] is the start of the hour the values
+ * cover. Weather services that stamp an hour with its end are shifted by their
+ * parser.
+ */
 data class HourlyPrecipitation(
     val timeMillis: Long,
     val precipitationMm: Double?,

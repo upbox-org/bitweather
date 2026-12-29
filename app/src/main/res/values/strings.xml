@@ -31,6 +31,7 @@
     <string name="failure_breezy_permission">Access to Breezy Weather is not allowed.</string>
     <string name="failure_breezy_sharing">Data sharing is turned off in Breezy Weather.</string>
     <string name="failure_breezy_version">This version of Breezy Weather is not supported.</string>
+    <string name="failure_breezy_too_few_days">Breezy Weather has fewer than 5 forecast days for this place.</string>
     <string name="failure_breezy_other">Could not read Breezy Weather.</string>
     <string name="failure_other">Refresh failed.</string>
 

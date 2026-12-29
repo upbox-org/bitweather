@@ -145,6 +145,10 @@ precipitation values.
 
 Rules:
 
+- A bucket is the hour its values cover. Open-Meteo stamps an hour with its end
+  ("Preceding hour sum"), so its 15:00 value is the bucket 14:00 to 15:00.
+  For Breezy Weather see "Which hour the precipitation covers" in
+  `docs/BREEZY_PROVIDER.md`.
 - The window is the 12 hourly buckets starting with the hour containing "now"
   in the place's time zone (current hour + next 11 hours). Time-zone offsets and
   DST transitions follow the place's IANA zone (e.g. `Europe/Berlin` on

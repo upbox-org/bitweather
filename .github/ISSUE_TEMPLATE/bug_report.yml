@@ -20,8 +20,8 @@ body:
     id: app-version
     attributes:
       label: App version
-      description: Shown on the main screen and in the diagnostics text.
-      placeholder: "0.8.2"
+      description: Shown on the main screen.
+      placeholder: "0.9.0"
     validations:
       required: true
   - type: input
@@ -40,9 +40,9 @@ body:
     attributes:
       label: Weather source
       options:
-        - Auto (Breezy, then Open-Meteo)
-        - Breezy only
-        - Open-Meteo only
+        - "Automatic: Breezy Weather, otherwise Open-Meteo"
+        - "Breezy Weather only"
+        - "Open-Meteo only"
         - Not sure
   - type: markdown
     attributes:
@@ -51,7 +51,7 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics text (optional)
-      description: Copy the diagnostics text from the app settings.
+      description: In the app, open **Settings**, tap **Show diagnostics**, and copy the text.
   - type: upload
     id: screenshot
     attributes:

@@ -11,6 +11,7 @@ import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.TimeZone
 
 class BreezyParserTest {
 
@@ -254,5 +255,87 @@ class BreezyParserTest {
             nowMillis,
         )
         assertEquals(Condition.FOG, snapshot.daily[0].condition)
+    }
+
+    @Test
+    fun `time zone unknown to the phone falls back to the zone of the phone`() {
+        val previous = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+        try {
+            val midnight = LocalDate.of(2026, 12, 21).atStartOfDay(ZoneId.of("Europe/Berlin"))
+            val daily = (0L until 5L).joinToString(",") {
+                val date = midnight.plusDays(it).toInstant().toEpochMilli()
+                """{"date": $date, "day": {"temperature": {"temperature": {"value": 1.0, "unit": "c"}}}}"""
+            }
+            val json = """{"current":{"temperature":{"temperature":{"value":1.0,"unit":"c"}}},"daily":[$daily]}"""
+            val now = midnight.toInstant().toEpochMilli()
+            for (unknown in listOf("Europe/Newname", "")) {
+                val snapshot = BreezyParser.parse(json, Place("Berlin", 52.52, 13.41), unknown, now)
+                assertEquals("2026-12-21", snapshot.daily.first().date)
+                assertEquals(
+                    2,
+                    BreezyForecastResolver.indexForDate(
+                        BreezyForecastResolver.parseRawDailyDates(json), "2026-12-23", unknown,
+                    ),
+                )
+            }
+            // A zone the phone knows still wins over the phone's own.
+            assertEquals(
+                "2026-12-20",
+                BreezyParser.parse(json, Place("X", 0.0, 0.0), "UTC", now).daily.first().date,
+            )
+        } finally {
+            TimeZone.setDefault(previous)
+        }
+    }
+
+    /** Rain only in the hour stamped 14:00 UTC, seen at 11:20 UTC; [sources] as Breezy sends it. */
+    private fun rainStamped14(sources: String?): PrecipWindow {
+        val midnight = LocalDate.of(2026, 12, 21).atStartOfDay(ZoneId.of("UTC"))
+        val daily = (0L until 5L).joinToString(",") {
+            val date = midnight.plusDays(it).toInstant().toEpochMilli()
+            """{"date": $date, "day": {"temperature": {"temperature": {"value": 1.0, "unit": "c"}}}}"""
+        }
+        val hourly = (0L until 24L).joinToString(",") {
+            val date = midnight.plusHours(it).toInstant().toEpochMilli()
+            val rain = if (it == 14L) 0.6 else 0.0
+            """{"date": $date, "precipitation": {"total": {"value": $rain, "unit": "mm"}}}"""
+        }
+        val sourcesField = sources?.let { ""","sources": $it""" }.orEmpty()
+        val json = """{"current":{"temperature":{"temperature":{"value":1.0,"unit":"c"}}},""" +
+            """"daily":[$daily],"hourly":[$hourly]$sourcesField}"""
+        val now = midnight.plusMinutes(11 * 60 + 20).toInstant().toEpochMilli()
+        return BreezyParser.parse(json, Place("Berlin", 52.52, 13.41), "UTC", now).precip!!
+    }
+
+    private fun source(feature: String, text: String) =
+        """"$feature": {"type": "Vorhersage", "text": "$text", "links": {"x": "https://example.org/"}}"""
+
+    @Test
+    fun `sources that stamp the end of the hour are shifted to its start`() {
+        for (text in listOf(
+            "Open-Meteo (CC BY 4.0)",
+            "Bright Sky, Data basis: Deutscher Wetterdienst. Daten bearbeitet durch Breezy Weather",
+        )) {
+            val rain = rainStamped14("{${source("forecast", text)}}")
+            assertEquals(text, "2026-12-21T13:00:00Z", rain.startsAt)
+            assertEquals(text, "2026-12-21T14:00:00Z", rain.endsAt)
+        }
+    }
+
+    @Test
+    fun `hours of every other source stay as Breezy sends them`() {
+        val others = listOf(
+            null,
+            "null",
+            "{}",
+            """{"forecast": {"type": "Forecast", "text": null, "links": null}}""",
+            "{${source("forecast", "MET Norway (NLOD / CC BY 4.0)")}}",
+            // Only the forecast source delivers the hours.
+            "{${source("forecast", "MET Norway (NLOD / CC BY 4.0)")},${source("current", "Open-Meteo (CC BY 4.0)")}}",
+        )
+        for (sources in others) {
+            assertEquals("$sources", "2026-12-21T14:00:00Z", rainStamped14(sources).startsAt)
+        }
     }
 }

@@ -88,13 +88,12 @@ It must print `PASS`.
 3. Scroll to **Icon pack**.
 4. Tap **Choose folder…**.
 5. In the phone's folder picker, open the pack folder (the one that directly
-   contains `pack.json`) and confirm with **Use this folder**.
-6. bitweather checks every file. On success it says **Icon pack installed:**
-   followed by the pack name, and the installed pack shows its name, author
-   and licence in the **Icon pack** list.
-7. To switch back, choose any built-in pack (for example **Colour**) in the
-   Icon pack list; your installed pack stays in the list so you can select it
-   again.
+   contains `pack.json`) and confirm the folder.
+6. bitweather checks every file. On success a message names the installed pack,
+   and the pack shows its name, author and licence in the **Icon pack** list.
+7. To switch back, choose any built-in pack, for example **Colour**, in the
+   **Icon pack** list; your installed pack stays in the list so you can select
+   it again.
 
 The old pack stays active if anything is wrong. Nothing is installed until
 every check passes.

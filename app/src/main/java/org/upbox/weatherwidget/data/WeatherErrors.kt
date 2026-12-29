@@ -6,7 +6,10 @@ package org.upbox.weatherwidget.data
 sealed class WeatherSourceException(
     message: String,
     cause: Throwable? = null,
-) : Exception(message, cause)
+) : Exception(message, cause) {
+    /** The place the source had already named when it failed, or null. */
+    var place: Place? = null
+}
 
 class ProviderAbsentException(
     message: String = "Breezy Weather provider is not installed",
@@ -23,10 +26,16 @@ class BreezyDataSharingDisabledException(
     message: String = "Breezy Weather data sharing is disabled for this app",
 ) : WeatherSourceException(message)
 
-class EmptyDataException(
+open class EmptyDataException(
     message: String,
     cause: Throwable? = null,
 ) : WeatherSourceException(message, cause)
+
+/** Breezy knows the place, but its weather service forecasts too few days for the widget. */
+class BreezyTooFewDaysException(
+    days: Int,
+    needed: Int,
+) : EmptyDataException("Breezy weather has $days daily entries (need at least $needed)")
 
 class BreezyIncompatibleException(
     val major: Int,

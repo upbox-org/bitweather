@@ -15,14 +15,17 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import math
 import random
+import re
 import sys
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 try:
-    from PIL import Image, ImageChops, ImageDraw, ImageFont
+    from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFont
 except ImportError:  # pragma: no cover - help text for a missing local tool
     sys.stderr.write(
         "Pillow is required. Install it for your Python, then run:\n"
@@ -33,6 +36,7 @@ except ImportError:  # pragma: no cover - help text for a missing local tool
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "docs" / "images"
 FONT_PATH = ROOT / "app" / "src" / "main" / "assets" / "fonts" / "press_start_2p.ttf"
+ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 
 # Example weather shared with the launcher widget previews (see ExampleWeather
 # in app/src/test/java/org/upbox/weatherwidget/screenshot/ExampleWeather.kt).
@@ -43,8 +47,8 @@ HERO_REFERENCE = "screenshots/example/readme_hero_5x2_en.png"
 STYLE_SOURCES = [
     ("Jersey 15", "screenshots/example/readme_styles_jersey15_4x2_en.png", "night"),
     ("Micro 5", "screenshots/example/readme_styles_micro5_4x2_en.png", "dusk"),
-    ("Mono icon pack", "screenshots/example/readme_styles_mono_5x2_en.png", "dawn"),
-    ("Dark icon pack on a light sky", "screenshots/example/readme_styles_dark_light_5x2_en.png", "day"),
+    ("Light, one colour", "screenshots/example/readme_styles_mono_5x2_en.png", "dawn"),
+    ("Dark, one colour", "screenshots/example/readme_styles_dark_light_5x2_en.png", "day"),
 ]
 
 SKY_STARS = [(220, 233, 255), (155, 184, 220), (255, 231, 168), (127, 164, 204)]
@@ -54,8 +58,16 @@ MOON_CRATER = (215, 196, 137)
 SUN_BASE = (255, 214, 102)
 SUN_LIGHT = (255, 236, 160)
 
+# The settings reference is re-recorded on the emulator for the new settings
+# screen. Until that new file replaces the legacy reference, keep the old crop
+# so docs/images/settings.png (which still shows the old screen) stays in sync.
 SETTINGS_SOURCE = "screenshots/maestro/settings_en_de/settings_en_de_settings_en.png"
-SETTINGS_CROP = (0, 36, 1080, 1730)
+LEGACY_SETTINGS_SHA256 = "8c9975e11b46d6ff98bd7556940564ca847c897f773e3a00e64c2ae577020253"
+LEGACY_SETTINGS_CROP = (0, 36, 1080, 1730)
+# Top part of the new settings screen: title, live preview and Weather section.
+SETTINGS_CROP = (0, 0, 1080, 2080)
+
+APP_ICON_FILES = ("background", "foreground")
 
 TILE_PADDING = 60
 TILE_LABEL_TOP = 16
@@ -319,12 +331,137 @@ def build_styles() -> Image.Image:
 
 
 def build_settings() -> Image.Image:
-    with Image.open(ROOT / SETTINGS_SOURCE) as opened:
-        return opened.convert("RGB").crop(SETTINGS_CROP)
+    source = ROOT / SETTINGS_SOURCE
+    legacy = hashlib.sha256(source.read_bytes()).hexdigest() == LEGACY_SETTINGS_SHA256
+    crop = LEGACY_SETTINGS_CROP if legacy else SETTINGS_CROP
+    with Image.open(source) as opened:
+        right = min(opened.width, crop[2])
+        bottom = min(opened.height, crop[3])
+        return opened.convert("RGB").crop((crop[0], crop[1], right, bottom))
+
+
+def parse_svg_path(data: str) -> list[list[tuple[float, float]]]:
+    tokens = [
+        (match.group(1), match.group(2))
+        for match in re.finditer(r"([MmLlHhVvZz])|(-?\d+(?:\.\d+)?)", data)
+    ]
+    polygons: list[list[tuple[float, float]]] = []
+    current: list[tuple[float, float]] = []
+    x = y = start_x = start_y = 0.0
+    command = ""
+    index = 0
+
+    def number() -> float:
+        nonlocal index
+        token = tokens[index]
+        if token[0]:
+            raise ValueError(f"expected number in path near {data[index:index + 20]!r}")
+        index += 1
+        return float(token[1])
+
+    while index < len(tokens):
+        letter, _ = tokens[index]
+        if letter:
+            command = letter
+            index += 1
+            if command in "Zz":
+                if current:
+                    polygons.append(current)
+                    current = []
+                x, y = start_x, start_y
+                continue
+        if command in "Mm":
+            nx, ny = number(), number()
+            if command == "m":
+                nx, ny = x + nx, y + ny
+            x, y = nx, ny
+            start_x, start_y = x, y
+            if current:
+                polygons.append(current)
+            current = [(x, y)]
+            command = "l" if command == "m" else "L"
+        elif command in "Hh":
+            value = number()
+            x = value if command == "H" else x + value
+            current.append((x, y))
+        elif command in "Vv":
+            value = number()
+            y = value if command == "V" else y + value
+            current.append((x, y))
+        elif command in "Ll":
+            nx, ny = number(), number()
+            if command == "l":
+                nx, ny = x + nx, y + ny
+            x, y = nx, ny
+            current.append((x, y))
+        else:
+            raise ValueError(f"unsupported path command {command!r}")
+    if current:
+        polygons.append(current)
+    return polygons
+
+
+def inside_polygons(polygons: list[list[tuple[float, float]]], px: float, py: float) -> bool:
+    winding = 0
+    for polygon in polygons:
+        for (x0, y0), (x1, y1) in zip(polygon, polygon[1:] + polygon[:1]):
+            if y0 <= py:
+                if y1 > py and (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) > 0:
+                    winding += 1
+            elif y1 <= py and (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0) < 0:
+                winding -= 1
+    return winding != 0
+
+
+def build_app_icon() -> Image.Image:
+    res = ROOT / "app" / "src" / "main" / "res"
+    adaptive = ElementTree.parse(res / "mipmap-anydpi-v26" / "ic_launcher.xml").getroot()
+    layers: list[list[tuple[str, list[list[tuple[float, float]]]]]] = []
+    viewport = 36
+    for layer in APP_ICON_FILES:
+        element = adaptive.find(layer)
+        if element is None:
+            raise ValueError(f"ic_launcher.xml has no {layer} layer")
+        reference = element.get(f"{ANDROID_NS}drawable", "")
+        if not reference.startswith("@drawable/"):
+            raise ValueError(f"ic_launcher.xml {layer} has unexpected drawable {reference!r}")
+        vector = ElementTree.parse(res / "drawable" / f"{reference.removeprefix('@drawable/')}.xml").getroot()
+        viewport = int(float(vector.get(f"{ANDROID_NS}viewportWidth", "36")))
+        paths = []
+        for path in vector.findall("path"):
+            fill = path.get(f"{ANDROID_NS}fillColor", "#000000")
+            paths.append((fill, parse_svg_path(path.get(f"{ANDROID_NS}pathData", ""))))
+        layers.append(paths)
+    visible = round(viewport * 2 / 3)  # 72 of 108 units are visible under launcher masks
+    start = (viewport - visible) // 2
+    grid = [[(0, 0, 0, 0) for _ in range(visible)] for _ in range(visible)]
+    for paths in layers:
+        for fill, polygons in paths:
+            colour = ImageColor.getrgb(fill) if len(fill) == 7 else (0, 0, 0)
+            for row in range(visible):
+                for column in range(visible):
+                    px = start + column + 0.5
+                    py = start + row + 0.5
+                    if inside_polygons(polygons, px, py):
+                        grid[row][column] = (*colour, 255)
+    tiny = Image.new("RGBA", (visible, visible))
+    for row in range(visible):
+        for column in range(visible):
+            tiny.putpixel((column, row), grid[row][column])
+    large = tiny.resize((visible * 16, visible * 16), Image.Resampling.NEAREST)
+    mask = Image.new("L", large.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (0, 0, large.width - 1, large.height - 1),
+        radius=large.width * 3 // 16,
+        fill=255,
+    )
+    large.putalpha(mask)
+    return large.resize((128, 128), Image.Resampling.LANCZOS)
 
 
 def build_all() -> dict[str, Image.Image]:
     return {
+        "app-icon.png": build_app_icon(),
         "hero.png": build_hero().convert("RGBA"),
         "styles.png": build_styles(),
         "settings.png": build_settings().convert("RGBA"),

@@ -57,6 +57,9 @@ object BreezyForecastIntents {
     const val ACTION_SUFFIX = ".ACTION_SHOW_DAILY_FORECAST"
     const val KEY_DAILY_INDEX = "DAILY_INDEX"
 
+    /** Place the index belongs to; Breezy opens its first place without it. */
+    const val KEY_LOCATION_ID = "MAIN_ACTIVITY_LOCATION_FORMATTED_ID"
+
     /** Request codes are distinct per forecast column so PendingIntents are never reused. */
     const val REQUEST_CODE_BASE = 0x4257
 

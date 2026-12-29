@@ -73,9 +73,19 @@ internal object BreezyProviderAccess {
 
     /** Queries locations?limit=5 and prefers the current-position row, else the first. */
     fun queryPrimaryLocation(context: Context, variant: BreezyVariant): LocationRow {
+        val rows = queryLocations(context, variant, BreezyContract.LOCATIONS_LIMIT)
+        return rows.firstOrNull { it.isCurrentPosition } ?: rows.first()
+    }
+
+    /** Breezy's places in its own order, all of them without a [limit]; never empty. */
+    fun queryLocations(
+        context: Context,
+        variant: BreezyVariant,
+        limit: Int? = null,
+    ): List<LocationRow> {
         val uri = Uri.parse(variant.contentUri(BreezyContract.PATH_LOCATIONS))
             .buildUpon()
-            .appendQueryParameter("limit", BreezyContract.LOCATIONS_LIMIT.toString())
+            .apply { limit?.let { appendQueryParameter("limit", it.toString()) } }
             .build()
         val cursor = try {
             context.contentResolver.query(uri, null, null, null, null)
@@ -97,7 +107,7 @@ internal object BreezyProviderAccess {
                     lat = c.getDouble(latIdx),
                     lon = c.getDouble(lonIdx),
                     isCurrentPosition = c.getInt(currentIdx) > 0,
-                    timeZone = c.getStringOrNull(tzIdx) ?: "UTC",
+                    timeZone = c.getStringOrNull(tzIdx).orEmpty(),
                     names = BreezyPlaceNames(
                         customName = c.getStringOrNull(BreezyContract.COLUMN_CUSTOM_NAME),
                         city = c.getStringOrNull(BreezyContract.COLUMN_CITY),
@@ -115,7 +125,7 @@ internal object BreezyProviderAccess {
         if (rows.isEmpty()) {
             throw EmptyDataException("Breezy Weather has no locations")
         }
-        return rows.firstOrNull { it.isCurrentPosition } ?: rows.first()
+        return rows
     }
 
     /** Queries the weather row for [locationId] and returns the decompressed JSON. */
