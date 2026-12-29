@@ -321,6 +321,88 @@ class BreezyForecastTapTest {
         assertTrue(tap.get().isFinishing)
     }
 
+    private val cityId = "52.520000&13.410000&openmeteo"
+    private val city = FakeBreezyProvider.FakeLocation(cityId, 52.52, 13.41, false, "Europe/Berlin")
+    private val here =
+        FakeBreezyProvider.FakeLocation("CURRENT_POSITION", 3.0, 4.0, true, "Europe/Berlin")
+
+    /** Lists that start on different days, so the same index means different days. */
+    private fun twoPlaces(vararg order: FakeBreezyProvider.FakeLocation) {
+        FakeBreezyProvider.locations = order.toList()
+        FakeBreezyProvider.weatherJsonById = mapOf(
+            cityId to weatherJson(weekFromYesterday.drop(1).map { localMidnight(it) }),
+            here.id to weatherJson(weekFromYesterday.map { localMidnight(it) }),
+        )
+    }
+
+    /** What Breezy opens: the place of the extra, or its first place if that is unknown. */
+    private fun openedByBreezy(intent: Intent): Pair<String?, LocalDate?> {
+        val asked = intent.getStringExtra("MAIN_ACTIVITY_LOCATION_FORMATTED_ID")
+        val places = FakeBreezyProvider.locations
+        val place = places.firstOrNull { it.id == asked } ?: places.first()
+        val dates = BreezyForecastResolver.parseRawDailyDates(
+            FakeBreezyProvider.weatherJsonById[place.id] ?: FakeBreezyProvider.weatherJson,
+        )
+        return place.id to dateBehindBreezyIndex(intent.getIntExtra("DAILY_INDEX", 0), dates)
+    }
+
+    private fun tapAndOpen(date: String): Intent {
+        tap(date)
+        awaitLookup()
+        return nextStarted()!!
+    }
+
+    @Test
+    fun `tap opens the current position when it is Breezy's second place`() {
+        twoPlaces(city, here)
+        val started = tapAndOpen("2026-12-23")
+        assertEquals(here.id to LocalDate.parse("2026-12-23"), openedByBreezy(started))
+    }
+
+    @Test
+    fun `tap opens the current position when it is Breezy's first place`() {
+        twoPlaces(here, city)
+        val started = tapAndOpen("2026-12-23")
+        assertEquals(here.id to LocalDate.parse("2026-12-23"), openedByBreezy(started))
+        assertEquals(here.id, started.getStringExtra("MAIN_ACTIVITY_LOCATION_FORMATTED_ID"))
+    }
+
+    @Test
+    fun `tap opens the only place`() {
+        twoPlaces(city)
+        val started = tapAndOpen("2026-12-23")
+        assertEquals(cityId to LocalDate.parse("2026-12-23"), openedByBreezy(started))
+        assertEquals(cityId, started.getStringExtra("MAIN_ACTIVITY_LOCATION_FORMATTED_ID"))
+    }
+
+    @Test
+    fun `day missing in the list opens today of the same place`() {
+        twoPlaces(city, here)
+        val started = tapAndOpen("2026-12-29")
+        assertEquals(-1, started.getIntExtra("DAILY_INDEX", -99))
+        assertEquals(here.id to LocalDate.parse("2026-12-21"), openedByBreezy(started))
+    }
+
+    @Test
+    fun `place without id or without days opens today and names no place`() {
+        val week = weatherJson(weekFromYesterday.map { localMidnight(it) })
+        val cases = listOf<Pair<String, () -> Unit>>(
+            "id missing" to { FakeBreezyProvider.locations = listOf(here.copy(id = null)) },
+            "id empty" to { FakeBreezyProvider.locations = listOf(here.copy(id = "")) },
+            "no days" to {
+                FakeBreezyProvider.locations = listOf(city, here)
+                FakeBreezyProvider.weatherJsonById = mapOf(here.id to weatherJson(emptyList()))
+            },
+        )
+        for ((name, prepare) in cases) {
+            FakeBreezyProvider.weatherJson = week
+            prepare()
+            val started = tapAndOpen("2026-12-23")
+            assertEquals(name, -1, started.getIntExtra("DAILY_INDEX", -99))
+            assertFalse(name, started.hasExtra("MAIN_ACTIVITY_LOCATION_FORMATTED_ID"))
+        }
+    }
+
     private fun openingToasts(): List<ShadowToast> =
         Shadows.shadowOf(context as Application).shownToasts
             .map { Shadows.shadowOf(it) }
@@ -484,7 +566,7 @@ class BreezyForecastTapTest {
 
 class FakeBreezyProvider : ContentProvider() {
     data class FakeLocation(
-        val id: String,
+        val id: String?,
         val lat: Double,
         val lon: Double,
         val isCurrent: Boolean,
@@ -530,7 +612,8 @@ class FakeBreezyProvider : ContentProvider() {
                 weatherGate?.await()
                 if (weatherRowNull) return MatrixCursor(arrayOf("weather"))
                 MatrixCursor(arrayOf("weather")).apply {
-                    addRow(arrayOf<Any>(Gzip.compress(weatherJson)))
+                    val json = weatherJsonById[selection?.removePrefix("id=")] ?: weatherJson
+                    addRow(arrayOf<Any>(Gzip.compress(json)))
                 }
             }
             else -> null
@@ -551,6 +634,8 @@ class FakeBreezyProvider : ContentProvider() {
         var versionMajor = 0
         var locations = listOf(FakeLocation("loc", 52.52, 13.41, true, "Europe/Berlin"))
         var weatherJson = "{}"
+        /** Weather per place id; other places get [weatherJson]. */
+        var weatherJsonById = emptyMap<String?, String>()
         /** The weather query blocks until this latch opens. */
         @Volatile
         var weatherGate: CountDownLatch? = null
@@ -563,6 +648,7 @@ class FakeBreezyProvider : ContentProvider() {
             versionMajor = 0
             locations = listOf(FakeLocation("loc", 52.52, 13.41, true, "Europe/Berlin"))
             weatherJson = "{}"
+            weatherJsonById = emptyMap()
             weatherGate?.countDown()
             weatherGate = null
             weatherCursorNull = false

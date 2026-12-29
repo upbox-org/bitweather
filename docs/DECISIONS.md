@@ -1241,6 +1241,10 @@ the invisible activity is in front: Back, Home or another tap drop the lookup.
 The home screen stays visible while waiting. After 800 ms without an answer a
 short toast says that Breezy Weather is being opened; it disappears with the
 answer or when the user leaves.
+The intent also names the place whose list was used
+(`MAIN_ACTIVITY_LOCATION_FORMATTED_ID`). The widget prefers the current position,
+but Breezy opens its first place when none is named, so with several places the
+tap could show another place and, with a list starting on another day, another day.
 `maestro/widget_tap_cold.yaml` holds Breezy's start for 3 s; 0.8.2 selects
 21 December there, the new code the tapped 23 December.
 Without that artificial delay, with battery saver on and a busy computer, the

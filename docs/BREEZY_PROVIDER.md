@@ -168,6 +168,22 @@ carries `refreshTime`, `bulletin`, `current`, `daily`, `hourly`, `minutely`,
 `alerts`, `normals`, `sources` and `pollenLevels`. Location names therefore
 come from the `locations` cursor row.
 
+### Opening a day in Breezy
+
+A tap on a forecast day starts `<package>.ACTION_SHOW_DAILY_FORECAST` with two
+extras:
+
+- `DAILY_INDEX`: position in the raw `daily[]` list, or `-1` for today
+- `MAIN_ACTIVITY_LOCATION_FORMATTED_ID`: the place this list belongs to. It is the
+  `id` column of the locations URI, unchanged; the provider fills it with
+  Breezy's `formattedId`, which is `CURRENT_POSITION` for the current position.
+
+Without the second extra, or with an unknown id, `DetailsViewModel` opens the
+first place in Breezy's list, and the index then counts in the wrong list. Every
+version with the provider that was read (6.0.6, 6.0.12, 6.1.0, 6.1.3, 6.2.0 and
+6.2.3) knows both extras. A known place without days gives an empty page, so
+bitweather sends no place in that case and Breezy opens on today.
+
 ### Place name resolution
 
 bitweather resolves `place.name` deterministically and never emits

@@ -21,9 +21,15 @@ private data class RawBreezyDailyDateDto(
     val date: Long? = null,
 )
 
+/**
+ * What Breezy is asked to open. [dailyIndex] counts in the list of [locationId],
+ * Breezy's own id of that place (its `formattedId`). Without an id Breezy opens
+ * its first place, so an index other than today never comes without one.
+ */
 data class BreezyForecastResolution(
     val variant: BreezyVariant,
     val dailyIndex: Int,
+    val locationId: String? = null,
 )
 
 /**
@@ -52,7 +58,7 @@ object BreezyForecastResolver {
         // The provider is unreadable without its dangerous read permission.
         if (!BreezyProviderAccess.hasPermission(app, today.variant)) return today
         return try {
-            today.copy(dailyIndex = resolveNow(app, today.variant, targetDate))
+            resolveNow(app, today, targetDate)
         } catch (_: Exception) {
             today
         }
@@ -73,14 +79,21 @@ object BreezyForecastResolver {
 
     private fun resolveNow(
         context: Context,
-        variant: BreezyVariant,
+        today: BreezyForecastResolution,
         targetDate: String,
-    ): Int {
+    ): BreezyForecastResolution {
+        val variant = today.variant
         BreezyProviderAccess.requireCompatibleVersion(context, variant)
         val location = BreezyProviderAccess.queryPrimaryLocation(context, variant)
+        if (location.id.isBlank()) return today
         val jsonText = BreezyProviderAccess.queryWeatherJson(context, variant, location.id)
         val rawDates = parseRawDailyDates(jsonText)
-        return indexForDate(rawDates, targetDate, location.timeZone)
+        // Breezy shows an empty page for a place without days, so do not ask for it.
+        if (rawDates.isEmpty()) return today
+        return today.copy(
+            dailyIndex = indexForDate(rawDates, targetDate, location.timeZone),
+            locationId = location.id,
+        )
     }
 
     /** Reads raw `daily[].date` values in array order; entries are never dropped. */
