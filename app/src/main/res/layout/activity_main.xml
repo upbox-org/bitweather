@@ -73,6 +73,17 @@
             android:textSize="15sp"
             android:visibility="gone" />
 
+        <TextView
+            android:id="@+id/main_pin_missing"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:lineSpacingExtra="3dp"
+            android:text="@string/main_pin_missing"
+            android:textColor="@color/app_text"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
         <Button
             android:id="@+id/open_config_button"
             style="@style/AppButton.Dark"

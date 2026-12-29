@@ -3,6 +3,8 @@
 package org.upbox.weatherwidget
 
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.os.Bundle
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -304,12 +306,148 @@ class MainActivityTest {
         val browserIntent = Shadows.shadowOf(activity).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, browserIntent.action)
         assertEquals(
-            Uri.parse("https://github.com/upbox-org/bitweather"),
+            Uri.parse(context.getString(R.string.project_url)),
             browserIntent.data,
+        )
+        assertEquals(
+            "https://github.com/upbox-org/bitweather",
+            context.getString(R.string.project_url),
         )
         activity.findViewById<Button>(R.id.main_licences_button).performClick()
         val licencesIntent = Shadows.shadowOf(activity).nextStartedActivity
         assertEquals(LicencesActivity::class.java.name, licencesIntent.component?.className)
+        controller.pause().stop().destroy()
+    }
+
+    private fun appWidgetManager(): AppWidgetManager =
+        AppWidgetManager.getInstance(context)
+
+    private fun widgetCount(): Int = appWidgetManager().getAppWidgetIds(
+        ComponentName(context, BitweatherWidgetProvider::class.java),
+    ).size
+
+    private fun addWidgets(count: Int) {
+        Shadows.shadowOf(appWidgetManager()).createWidgets(
+            BitweatherWidgetProvider::class.java,
+            R.layout.widget_bitweather,
+            count,
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun removeAllWidgets() {
+        val shadow = Shadows.shadowOf(appWidgetManager())
+        val field = shadow.javaClass.getDeclaredField("widgetInfos")
+        field.isAccessible = true
+        (field.get(shadow) as MutableMap<Int, Any>).clear()
+    }
+
+    private fun visibleMissing(activity: MainActivity): Boolean =
+        activity.findViewById<View>(R.id.main_pin_missing).visibility == View.VISIBLE
+
+    @Test
+    fun `pin arrived, removed later, and a newer widget arrives again`() {
+        setPinSupported(true)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(0, widgetCount())
+        activity.findViewById<Button>(R.id.pin_widget_button).performClick()
+        assertEquals(1, widgetCount())
+        // First return: the widget placed during the dialog exists, so no hint.
+        controller.pause().resume()
+        assertFalse(visibleMissing(activity))
+        // Second return: the launcher dropped the widget after going home.
+        removeAllWidgets()
+        controller.pause().resume()
+        assertTrue("removed widget must show the hint", visibleMissing(activity))
+        // Third return: a new widget arrived; the hint disappears again.
+        addWidgets(1)
+        controller.pause().resume()
+        assertFalse(visibleMissing(activity))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `fresh activity shows no pin hint without a remembered count`() {
+        setPinSupported(true)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertFalse(visibleMissing(activity))
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.main_pin_missing).visibility)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `pin cancelled or not arrived shows the missing line until a widget appears`() {
+        setPinSupported(true)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.findViewById<Button>(R.id.pin_widget_button).performClick()
+        // The launcher dropped or cancelled the request: no widget arrived.
+        removeAllWidgets()
+        assertEquals(0, widgetCount())
+        controller.pause().resume()
+        assertTrue(visibleMissing(activity))
+        assertEquals(
+            "No widget there? Touch and hold your home screen, then choose Widgets.",
+            activity.findViewById<TextView>(R.id.main_pin_missing).text.toString(),
+        )
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.pin_widget_button).visibility)
+        // Still nothing on the next resume.
+        controller.pause().resume()
+        assertTrue(visibleMissing(activity))
+        // A later widget arrives; the next resume hides the line.
+        addWidgets(1)
+        controller.pause().resume()
+        assertFalse(visibleMissing(activity))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `fewer widgets than before counts as not arrived`() {
+        setPinSupported(true)
+        addWidgets(1)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(1, widgetCount())
+        activity.findViewById<Button>(R.id.pin_widget_button).performClick()
+        removeAllWidgets()
+        assertEquals(0, widgetCount())
+        controller.pause().resume()
+        assertTrue(visibleMissing(activity))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `pending pin count survives rotation`() {
+        setPinSupported(true)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        activity.findViewById<Button>(R.id.pin_widget_button).performClick()
+        removeAllWidgets()
+        val state = Bundle()
+        controller.pause().saveInstanceState(state).stop().destroy()
+
+        val recreated = Robolectric.buildActivity(MainActivity::class.java).setup(state)
+        val second = recreated.get()
+        assertTrue("missing line returns after rotation", visibleMissing(second))
+        addWidgets(1)
+        recreated.pause().resume()
+        assertFalse(visibleMissing(second))
+        recreated.pause().stop().destroy()
+    }
+
+    @Test
+    fun `second widget next to an existing one counts as arrived`() {
+        setPinSupported(true)
+        addWidgets(1)
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertEquals(1, widgetCount())
+        activity.findViewById<Button>(R.id.pin_widget_button).performClick()
+        assertEquals(2, widgetCount())
+        controller.pause().resume()
+        assertFalse(visibleMissing(activity))
         controller.pause().stop().destroy()
     }
 }

@@ -194,14 +194,21 @@ class LivePreviewTest {
             activity.findViewById<EditText>(R.id.widget_text_color_hex).setText("#123ABC")
             activity.findViewById<Button>(R.id.widget_text_color_apply).performClick()
         }
+        assertChange("icon pack") {
+            activity.findViewById<RadioButton>(R.id.icon_pack_mono).performClick()
+        }
         assertChange("icon colour") {
             activity.findViewById<RadioButton>(R.id.widget_icon_color_text).performClick()
         }
         assertChange("edge") {
             activity.findViewById<RadioButton>(R.id.widget_outline_off).performClick()
         }
-        assertChange("icon pack") {
-            activity.findViewById<RadioButton>(R.id.icon_pack_mono).performClick()
+        // Change wind and pressure units while their default detail slots are still visible.
+        assertChange("wind unit") {
+            activity.findViewById<RadioButton>(R.id.widget_wind_beaufort).performClick()
+        }
+        assertChange("pressure unit") {
+            activity.findViewById<RadioButton>(R.id.widget_pressure_mmhg).performClick()
         }
 
         val slots = listOf(
@@ -228,12 +235,6 @@ class LivePreviewTest {
         }
         assertChange("temperature unit") {
             activity.findViewById<RadioButton>(R.id.unit_fahrenheit).performClick()
-        }
-        assertChange("wind unit") {
-            activity.findViewById<RadioButton>(R.id.widget_wind_beaufort).performClick()
-        }
-        assertChange("pressure unit") {
-            activity.findViewById<RadioButton>(R.id.widget_pressure_mmhg).performClick()
         }
 
         assertChange("clock row") {

@@ -59,6 +59,18 @@ if ! python3 "$ROOT_DIR/scripts/check_links.py"; then
     exit 1
 fi
 
+# The project URL lives in one translatable=false string; README, issue link and app agree.
+if ! python3 "$ROOT_DIR/scripts/check_project_url.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
+# Maestro flow ids, texts and golden names match layouts, strings and goldens.
+if ! python3 "$ROOT_DIR/scripts/check_maestro_flows.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
 # The committed README pictures match the committed generator output.
 if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/build_readme_images.py" --check; then
     echo "FAIL"

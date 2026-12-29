@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">bitweather</string>
+    <string name="project_url" translatable="false">https://github.com/upbox-org/bitweather</string>
     <string name="permission_read_weather_label">Read weather data</string>
     <string name="permission_read_weather_description">Allows an app to read the latest weather data, pixel font and weather icons.</string>
 
@@ -8,6 +9,7 @@
     <string name="main_status">Version %1$s</string>
     <string name="main_pin_widget_button">Add widget</string>
     <string name="main_pin_unsupported">Touch and hold your home screen, then choose Widgets.</string>
+    <string name="main_pin_missing">No widget there? Touch and hold your home screen, then choose Widgets.</string>
     <string name="main_settings_button">Settings</string>
     <string name="main_refresh_button">Refresh</string>
     <string name="main_no_weather">No weather yet</string>

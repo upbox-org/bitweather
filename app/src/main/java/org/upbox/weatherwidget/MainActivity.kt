@@ -34,8 +34,11 @@ class MainActivity : Activity() {
     private lateinit var weatherStatus: TextView
     private lateinit var weatherError: TextView
     private lateinit var refreshButton: Button
+    private lateinit var pinButton: Button
+    private lateinit var pinMissing: TextView
     private lateinit var placeHintContainer: View
     private lateinit var placeHint: TextView
+    private var pendingPinWidgetCount: Int? = null
     private val refreshExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,6 +47,9 @@ class MainActivity : Activity() {
 
         repository = WeatherRepository.create(this)
         settings = SharedPrefsWeatherSettings(this)
+        pendingPinWidgetCount = savedInstanceState?.takeIf {
+            it.containsKey(KEY_PENDING_PIN_WIDGET_COUNT)
+        }?.getInt(KEY_PENDING_PIN_WIDGET_COUNT)
 
         findViewById<TextView>(R.id.main_status).text =
             getString(R.string.main_status, BuildConfig.VERSION_NAME)
@@ -73,24 +79,30 @@ class MainActivity : Activity() {
             snapshotProvider = { repository.cachedSnapshot() },
         )
 
-        val pinButton = findViewById<Button>(R.id.pin_widget_button)
+        pinButton = findViewById(R.id.pin_widget_button)
+        pinMissing = findViewById(R.id.main_pin_missing)
         val pinUnsupported = findViewById<TextView>(R.id.main_pin_unsupported)
         val appWidgetManager = AppWidgetManager.getInstance(this)
         if (appWidgetManager.isRequestPinAppWidgetSupported) {
             pinButton.visibility = View.VISIBLE
             pinUnsupported.visibility = View.GONE
             pinButton.setOnClickListener {
+                pendingPinWidgetCount = widgetCount()
+                pinMissing.visibility = View.GONE
                 if (appWidgetManager.isRequestPinAppWidgetSupported) {
                     appWidgetManager.requestPinAppWidget(
                         ComponentName(this, BitweatherWidgetProvider::class.java),
                         null,
                         null,
                     )
+                } else {
+                    pinMissing.visibility = View.VISIBLE
                 }
             }
         } else {
             pinButton.visibility = View.GONE
             pinUnsupported.visibility = View.VISIBLE
+            pinMissing.visibility = View.GONE
         }
 
         findViewById<Button>(R.id.open_config_button).setOnClickListener {
@@ -124,7 +136,28 @@ class MainActivity : Activity() {
         super.onResume()
         render()
         previewController.render()
+        checkPendingPin()
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingPinWidgetCount?.let {
+            outState.putInt(KEY_PENDING_PIN_WIDGET_COUNT, it)
+        }
+    }
+
+    private fun checkPendingPin() {
+        val expected = pendingPinWidgetCount ?: run {
+            pinMissing.visibility = View.GONE
+            return
+        }
+        pinMissing.visibility = if (widgetCount() > expected) View.GONE else View.VISIBLE
+    }
+
+    private fun widgetCount(): Int =
+        AppWidgetManager.getInstance(this).getAppWidgetIds(
+            ComponentName(this, BitweatherWidgetProvider::class.java),
+        ).size
 
     override fun onDestroy() {
         previewController.shutdown()
@@ -189,7 +222,7 @@ class MainActivity : Activity() {
     private fun openRepository() {
         val intent = Intent(
             Intent.ACTION_VIEW,
-            Uri.parse("https://github.com/upbox-org/bitweather"),
+            Uri.parse(getString(R.string.project_url)),
         )
         runCatching { startActivity(intent) }
     }
@@ -203,5 +236,6 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_FOCUS_PLACE_SEARCH = "focus_place_search"
+        private const val KEY_PENDING_PIN_WIDGET_COUNT = "pending_pin_widget_count"
     }
 }

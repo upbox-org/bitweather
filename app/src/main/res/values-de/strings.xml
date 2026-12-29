@@ -8,6 +8,7 @@
     <string name="main_status">Version %1$s</string>
     <string name="main_pin_widget_button">Widget hinzufügen</string>
     <string name="main_pin_unsupported">Halte deinen Startbildschirm gedrückt und wähle dann Widgets.</string>
+    <string name="main_pin_missing">Kein Widget da? Halte deinen Startbildschirm gedrückt und wähle dann Widgets.</string>
     <string name="main_settings_button">Einstellungen</string>
     <string name="main_refresh_button">Aktualisieren</string>
     <string name="main_no_weather">Noch keine Wetterdaten</string>

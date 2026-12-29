@@ -255,6 +255,7 @@ class DesignProofScreenshotTest {
         failed: Boolean = false,
         stale: Boolean = false,
         pinSupported: Boolean = true,
+        pinMissing: Boolean = false,
         prefixOverride: String? = null,
     ) {
         if (outputDir() == null) return
@@ -270,6 +271,18 @@ class DesignProofScreenshotTest {
             .create().start()
         controller.get().previewController.nowMillisProvider = { FIXED_NOW_MILLIS }
         controller.resume().visible()
+        if (pinMissing) {
+            val activity = controller.get()
+            activity.findViewById<android.widget.Button>(R.id.pin_widget_button).performClick()
+            val manager = AppWidgetManager.getInstance(app)
+            val shadow = Shadows.shadowOf(manager)
+            val field = shadow.javaClass.getDeclaredField("widgetInfos").apply {
+                isAccessible = true
+            }
+            @Suppress("UNCHECKED_CAST")
+            (field.get(shadow) as MutableMap<Int, Any>).clear()
+            controller.pause().resume()
+        }
         renderActivity(controller, "${prefixOverride ?: prefix()}_$name", viewportHeightDp = 891)
         controller.pause().stop().destroy()
     }
@@ -408,6 +421,27 @@ class DesignProofScreenshotTest {
         scrollY = 300,
     )
 
+
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-420dpi")
+    fun mainPinMissing420En() = captureMain(
+        "main_pin_missing_en",
+        "en",
+        withWeather = true,
+        pinMissing = true,
+        prefixOverride = "after420",
+    )
+
+    @Test
+    @Config(qualifiers = "de-rDE-w411dp-h891dp-420dpi")
+    fun mainPinMissing420De() = captureMain(
+        "main_pin_missing_de",
+        "de",
+        withWeather = true,
+        pinMissing = true,
+        prefixOverride = "after420",
+    )
 
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h891dp-420dpi")
