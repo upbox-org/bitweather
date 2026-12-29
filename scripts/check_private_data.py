@@ -6,13 +6,16 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import struct
 import subprocess
 import sys
+import zlib
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SQLITE_MAGIC = b"SQLite format 3\x00"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 # Short allowlist of public places and their published coordinates.
 # Coordinates with three or more decimal places are checked.
@@ -38,15 +41,24 @@ ALLOWED_EMAILS = {"cody@zone38.net"}
 
 HIGH_PRECISION = re.compile(r"(?<![\d.])-?\d{1,3}\.\d{3,}(?!\d)")
 COORD_ASSIGN = re.compile(
-    r'(?i)(?:lat|latitude|lon|longitude|formatted_id)["\']?\s*[:=]\s*$'
+    r'(?i)\b(?:lat|latitude|lon|longitude|formatted_id)\b["\']?\s*[:=]\s*["\']?\s*$'
 )
+COORD_TAG = re.compile(
+    r'(?i)<\s*(?:lat|latitude|lon|longitude|formatted_id)\s*>\s*["\']?\s*$'
+)
+COORD_DIRECTION = re.compile(r"^\s*[NSEW]\b", re.IGNORECASE)
 COORD_PAIR = re.compile(
-    r"(?<![\d.])(-?\d{1,3}\.\d{3,})\s*[,&;]\s*(-?\d{1,3}\.\d{3,})(?![\d.])"
+    r"(?<![\d.])(-?\d{1,3}\.\d{3,})\s*(?:[,&;]|\s)\s*(-?\d{1,3}\.\d{3,})(?![\d.])"
 )
 PATH_PATTERNS = (
     ("home path", re.compile(r"/(?:home|Users|root)/[A-Za-z0-9._-]+")),
-    ("Windows home path", re.compile(r"[A-Za-z]:\\\\Users\\\\[A-Za-z0-9._-]+")),
+    ("Windows home path", re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[A-Za-z0-9._-]+")),
     ("project path", re.compile(r"/(?:srv)/(?:projects)(?:/[A-Za-z0-9._-]+)*")),
+)
+SIGNING_FILE = re.compile(r"(?i)\.(?:jks|keystore|p12|pfx)(?:\.b64)?$")
+SECRET_ASSIGN = re.compile(
+    r"\b((?:[A-Z0-9]+_)+(?:PASSWORD|SECRET|TOKEN|API_KEY))"
+    r"\s*[:=]\s*[\"']?([A-Za-z0-9+/=._-]{4,})"
 )
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 TOKEN_PATTERNS = (
@@ -79,7 +91,8 @@ def coordinate_violations(line: str) -> list[str]:
     candidates: dict[int, str] = {}
     for match in HIGH_PRECISION.finditer(line):
         prefix = line[max(0, match.start() - 80):match.start()]
-        if COORD_ASSIGN.search(prefix):
+        suffix = line[match.end():match.end() + 8]
+        if COORD_ASSIGN.search(prefix) or COORD_TAG.search(prefix) or COORD_DIRECTION.match(suffix):
             candidates[match.start()] = match.group(0)
     for match in COORD_PAIR.finditer(line):
         candidates[match.start(1)] = match.group(1)
@@ -103,6 +116,8 @@ def general_violations(line: str) -> list[str]:
     for label, pattern in TOKEN_PATTERNS:
         for match in pattern.finditer(line):
             found.append(f"{label}: {match.group(0)[:80]}")
+    for match in SECRET_ASSIGN.finditer(line):
+        found.append(f"secret assignment: {match.group(1)}")
     return found
 
 
@@ -169,24 +184,104 @@ def scan_sqlite(path: Path, relative: str) -> list[str]:
     return violations
 
 
+def decode_text(data: bytes) -> str:
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return data.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
+    if len(data) >= 4 and len(data) % 2 == 0:
+        sample = data[:min(len(data), 4096)]
+        pairs = len(sample) // 2
+        zeros_even = sample[0::2].count(0)
+        zeros_odd = sample[1::2].count(0)
+        if pairs and zeros_odd > pairs * 0.30 and zeros_even < pairs * 0.05:
+            try:
+                return data.decode("utf-16-le")
+            except UnicodeDecodeError:
+                pass
+        if pairs and zeros_even > pairs * 0.30 and zeros_odd < pairs * 0.05:
+            try:
+                return data.decode("utf-16-be")
+            except UnicodeDecodeError:
+                pass
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def png_text_fields(data: bytes) -> list[tuple[str, str, str]]:
+    if not data.startswith(PNG_MAGIC):
+        return []
+    fields: list[tuple[str, str, str]] = []
+    pos = 8
+    while pos + 8 <= len(data):
+        length, chunk_type = struct.unpack(">I4s", data[pos:pos + 8])
+        pos += 8
+        chunk = data[pos:pos + length]
+        pos += length + 4
+        if chunk_type == b"tEXt":
+            keyword, sep, text = chunk.partition(b"\0")
+            if sep:
+                fields.append(("tEXt", keyword.decode("latin-1", "replace"),
+                               text.decode("latin-1", "replace")))
+        elif chunk_type == b"zTXt":
+            keyword, sep, rest = chunk.partition(b"\0")
+            if sep and len(rest) >= 1:
+                try:
+                    text = zlib.decompress(rest[1:]).decode("latin-1", "replace")
+                except zlib.error:
+                    continue
+                fields.append(("zTXt", keyword.decode("latin-1", "replace"), text))
+        elif chunk_type == b"iTXt":
+            keyword, sep, rest = chunk.partition(b"\0")
+            if sep and len(rest) >= 2:
+                compressed = rest[0] == 1
+                parts = rest[2:].split(b"\0", 2)
+                if len(parts) != 3:
+                    continue
+                _language, _translated, payload = parts
+                if compressed:
+                    try:
+                        payload = zlib.decompress(payload)
+                    except zlib.error:
+                        continue
+                fields.append(("iTXt", keyword.decode("latin-1", "replace"),
+                               payload.decode("latin-1", "replace")))
+        elif chunk_type == b"IEND":
+            break
+    return fields
+
+
+def scan_file(path: Path, relative: str) -> list[str]:
+    violations: list[str] = []
+    if SIGNING_FILE.search(relative):
+        violations.append(f"{relative}: signing keystore material file")
+    data = path.read_bytes()
+    if data.startswith(PNG_MAGIC):
+        for chunk_type, keyword, payload in png_text_fields(data):
+            violations.extend(
+                scan_text(payload, f"{relative} [png {chunk_type} {keyword}]")
+            )
+        return violations
+    if data.startswith(SQLITE_MAGIC):
+        violations.extend(scan_sqlite(path, relative))
+        # Also cover raw SQLite strings for paths, emails and tokens.
+        violations.extend(
+            scan_text(data.decode("latin-1"), relative, check_coordinates=False)
+        )
+        return violations
+    violations.extend(scan_text(decode_text(data), relative))
+    return violations
+
+
 def main() -> int:
     violations: list[str] = []
     files = tracked_files()
     for path in files:
         relative = str(path.relative_to(REPO_ROOT))
-        data = path.read_bytes()
-        if data.startswith(SQLITE_MAGIC):
-            violations.extend(scan_sqlite(path, relative))
-            # Also cover raw SQLite strings for paths, emails and tokens.
-            violations.extend(
-                scan_text(data.decode("latin-1"), relative, check_coordinates=False)
-            )
-        else:
-            try:
-                text = data.decode("utf-8")
-            except UnicodeDecodeError:
-                text = data.decode("latin-1")
-            violations.extend(scan_text(text, relative))
+        violations.extend(scan_file(path, relative))
     if violations:
         for item in violations:
             print(f"FAIL: {item}", file=sys.stderr)

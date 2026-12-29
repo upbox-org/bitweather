@@ -1420,6 +1420,16 @@ same map with their upright and landscape size. Two equal sizes stay one bitmap.
 therefore offered a second time for cells up to 15 percent smaller. Android
 counts a shared bitmap once, so this costs no bitmap memory.
 
+**Cell smaller than the drawing.** The image is `centerInside`, so a cell clearly
+smaller than reported shows the whole drawing, scaled down and slightly soft. With
+`center` a cell 5 percent smaller cut clock, date and place. `centerInside` alone
+would also resample a drawing that is one pixel too large through rounding, and
+blur the pixel art in a cell that really fits. The image view is therefore 1 dp
+larger than the cell on every side: up to 2 dp too much stay unscaled and only
+lose pixels that are empty in every drawing. One layout does this on all Android
+versions. An own drawing for smaller cells would be sharper, but nobody knows the
+real cell, and it would cost a third bitmap every minute.
+
 **Android 8 to 11.** There is no map, only `RemoteViews(landscape, portrait)`.
 The configuration of the context that the launcher gave its host view decides,
 normally its activity (`RemoteViews.getRemoteViewsToApply` in Android 11).

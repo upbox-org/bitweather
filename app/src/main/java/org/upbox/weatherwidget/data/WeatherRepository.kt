@@ -60,7 +60,20 @@ class WeatherRepository(
                 if (dataSource.source == WeatherSource.BREEZY) {
                     settings.lastBreezyPlace = snapshot.place
                 }
-                cache.write(snapshot)
+                try {
+                    cache.write(snapshot)
+                } catch (e: Exception) {
+                    val label = e.javaClass.simpleName.takeIf { it.isNotBlank() } ?: "Error"
+                    val message = e.message?.takeIf { it.isNotBlank() } ?: label
+                    errors += "$CACHE_WRITE_ERROR: $message"
+                    settings.lastError = ErrorPrivacy.cutUrlQueries(
+                        errors.joinToString(ERROR_SEPARATOR),
+                    )
+                    return RefreshResult.Failure(
+                        errors = errors.toList(),
+                        cached = cache.read(),
+                    )
+                }
                 // Nothing to do for the user while Open-Meteo stands in for a missing location.
                 val errorText = errors.joinToString(ERROR_SEPARATOR)
                     .takeIf { it.isNotEmpty() && !notLocated }
@@ -91,6 +104,7 @@ class WeatherRepository(
     }
 
     companion object {
+        const val CACHE_WRITE_ERROR = "CACHE_WRITE_FAILED"
         private const val ERROR_SEPARATOR = " | "
 
         fun create(context: Context): WeatherRepository {

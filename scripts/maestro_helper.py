@@ -13,7 +13,7 @@ Endpoints:
   GET /breezy-cold?delay=MS            stop Breezy and hold its next start for MS
   GET /breezy-cold-check               prove that the tap started Breezy and was held
   GET /stays-home?time=MS              fail if anything covers the launcher in MS
-  GET /no-crash                       scan logcat for app crashes since clear
+  GET /no-crash                       scan logcat and exit-info since flow start
   GET /clear-logcat
 
 Only localhost is bound; Maestro's evalScript `http` binding calls it from the
@@ -35,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import crash_check
 import screenshots_diff as diff
 
 CONFIG: dict[str, object] = {}
@@ -46,7 +47,7 @@ FIXED_CLOCK_COMMAND = "122121022026.00"
 FIXED_DATE = dt.date(2026, 12, 21)
 EXPECTED_BREEZY_YESTERDAY = FIXED_DATE - dt.timedelta(days=1)
 SETTLE_INTERVAL = 0.3
-SETTLE_TIMEOUT = 15.0
+SETTLE_TIMEOUT = 45.0
 
 
 def _adb_prefix() -> list[str]:
@@ -126,28 +127,45 @@ def _screencap_png() -> bytes:
     return proc.stdout if isinstance(proc.stdout, bytes) else bytes(proc.stdout)
 
 
+def _status_bar_from_displays(dump: str) -> int:
+    # Real Android 16 output of `dumpsys window displays` (inside the full
+    # `dumpsys window` dump and in the display section alone):
+    #   InsetsSource id=a5910000 type=statusBars frame=[0,0][1080,136] ...
+    found = re.findall(r"type=statusBars frame=\[0,0\]\[\d+,(\d+)\]", dump)
+    return max((int(value) for value in found), default=0)
+
+
+def _status_bar_from_windows(dump: str) -> int:
+    # Fallback for an early boot dump before WindowInsetsStateController has a
+    # statusBars source: the StatusBar window block still has its frame line.
+    #   Window #4 Window{26e5bef u0 StatusBar}:
+    #     Frames: ... frame=[0,0][1080,136] ...
+    lines = dump.splitlines()
+    for index, line in enumerate(lines):
+        if "Window #" not in line or "StatusBar" not in line:
+            continue
+        for sub in lines[index + 1:index + 120]:
+            if "Window #" in sub:
+                break
+            if "Frames:" not in sub:
+                continue
+            match = re.search(r"\bframe=\[0,0\]\[\d+,(\d+)\]", sub)
+            if match:
+                return int(match.group(1))
+    return 0
+
+
 def _status_bar_height() -> int:
     cached = CONFIG.get("status_bar_height")
     if isinstance(cached, int):
         return cached
-    height = 0
-    dump = _text(_shell("dumpsys", "window", "windows", timeout=30))
-    lines = dump.splitlines()
-    for index, line in enumerate(lines):
-        if "Window #" in line and "StatusBar" in line:
-            for sub in lines[index + 1:index + 100]:
-                if "Window #" in sub:
-                    break
-                match = re.search(
-                    r"mFrame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", sub
-                )
-                if match:
-                    top, bottom = int(match.group(2)), int(match.group(4))
-                    if top == 0 and bottom > 0:
-                        height = bottom
-                        break
-            if height:
-                break
+    height = _status_bar_from_displays(
+        _text(_shell("dumpsys", "window", "displays", timeout=30))
+    )
+    if height == 0:
+        height = _status_bar_from_windows(
+            _text(_shell("dumpsys", "window", "windows", timeout=30))
+        )
     if height == 0:
         raise RuntimeError(
             "could not determine status bar height from dumpsys window"
@@ -157,12 +175,20 @@ def _status_bar_height() -> int:
 
 
 def _screen_without_status_bar() -> tuple[int, int, bytes]:
-    png = _screencap_png()
-    width, height, rgb = diff.read_png_bytes(png, "screencap")
+    # Raw pixels: encoding and decoding a PNG takes seconds on a busy machine.
+    # Layout: width, height, format and colour space (4 bytes each), then RGBA rows.
+    proc = _run([*_adb_prefix(), "exec-out", "screencap"], timeout=30)
+    raw = proc.stdout if isinstance(proc.stdout, bytes) else b""
+    if proc.returncode != 0 or len(raw) < 16:
+        raise RuntimeError("screencap failed")
+    width = int.from_bytes(raw[0:4], "little")
+    height = int.from_bytes(raw[4:8], "little")
+    if width <= 0 or height <= 0 or len(raw) != 16 + width * height * 4:
+        raise RuntimeError(f"unexpected raw screencap: {width}x{height}, {len(raw)} bytes")
     top = max(0, min(height, _status_bar_height()))
     if top >= height:
         raise RuntimeError("status bar covers the whole screenshot")
-    return width, height - top, rgb[top * width * 3:]
+    return width, height - top, raw[16 + top * width * 4:]
 
 
 def wait_until_still(timeout: float = SETTLE_TIMEOUT) -> int:
@@ -420,31 +446,94 @@ def stays_home(time_ms: int) -> str:
 
 
 def no_crash() -> dict:
-    proc = _run([*_adb_prefix(), "logcat", "-d", "-t", "3000"], timeout=30)
-    output = proc.stdout.decode("utf-8", "replace") if isinstance(proc.stdout, bytes) else proc.stdout or ""
-    lines = output.splitlines()
-    hits: list[str] = []
-    for index, line in enumerate(lines):
-        if "FATAL EXCEPTION" in line or line.startswith("E AndroidRuntime:") or "ANR in " in line:
-            window = "\n".join(lines[index:index + 12])
-            if any(
-                package in window
-                for package in (PACKAGE, BREEZY_PACKAGE, f"{BREEZY_PACKAGE}.debug")
-            ):
-                hits.append(window)
+    start_file = log_dir() / "flow-start-time.txt"
+    if not start_file.is_file():
+        raise RuntimeError("missing flow start time for crash check")
+    try:
+        start = float(start_file.read_text(encoding="utf-8").strip())
+    except ValueError as exc:
+        raise RuntimeError("invalid flow start time for crash check") from exc
+    logcat_args = [
+        *_adb_prefix(), "shell", "logcat", "-d", "-b", "main,system,crash",
+        "-T", f"{start:.6f}", "-v", "epoch",
+    ]
+    try:
+        proc = _run(logcat_args, timeout=60)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"logcat failed or timed out: {exc}") from exc
+    output = (
+        proc.stdout.decode("utf-8", "replace")
+        if isinstance(proc.stdout, bytes)
+        else proc.stdout or ""
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"logcat failed (rc={proc.returncode}): {output.strip()}")
+    if not output.strip():
+        raise RuntimeError("logcat returned no lines since flow start")
+    timed = crash_check.logcat_lines_with_time(output)
+    if not timed:
+        raise RuntimeError("logcat returned no timestamped lines since flow start")
+    timestamps = [value for value, _line in timed]
+    earliest = min(timestamps)
+    latest = max(timestamps)
+    if earliest > start + 1.0:
+        raise RuntimeError(
+            "logcat buffer does not reach back to flow start (enlarge it with "
+            "logcat -G 16M): "
+            f"start={start:.3f} oldest_line={earliest:.3f}"
+        )
+    logcat_hits = crash_check.find_logcat_crashes(output)
+    exit_hits: list[str] = []
+    for package in crash_check.APP_PACKAGES:
+        try:
+            exit_proc = _run(
+                [*_adb_prefix(), *crash_check.exit_info_command(package)], timeout=30
+            )
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError(
+                f"dumpsys activity exit-info failed for {package}: {exc}"
+            ) from exc
+        exit_text = (
+            exit_proc.stdout.decode("utf-8", "replace")
+            if isinstance(exit_proc.stdout, bytes)
+            else exit_proc.stdout or ""
+        )
+        if exit_proc.returncode != 0:
+            raise RuntimeError(
+                f"dumpsys activity exit-info failed for {package} "
+                f"(rc={exit_proc.returncode}): {exit_text.strip()}"
+            )
+        if not exit_text.strip():
+            raise RuntimeError(
+                f"dumpsys activity exit-info returned no lines for {package}"
+            )
+        exit_hits.extend(
+            f"{package}: {hit}"
+            for hit in crash_check.parse_exit_info(exit_text, start)
+        )
+    hits = logcat_hits + exit_hits
+    packages = ", ".join(crash_check.APP_PACKAGES)
     path = log_dir() / "widget_taps_nocrash.log"
     if hits:
         path.write_text(
-            "FAIL: crash/ANR lines found in logcat:\n" + "\n---\n".join(hits) + "\n",
+            "FAIL: crash/ANR found since flow start for " + packages + ":\n"
+            + "\n---\n".join(hits) + "\n",
             encoding="utf-8",
         )
-        return {"ok": False, "hits": hits}
+        return {"ok": False, "hits": hits, "logcat_lines": len(timed)}
+    span = latest - earliest
     path.write_text(
-        f"PASS: no fatal crash or ANR for {PACKAGE} or {BREEZY_PACKAGE} "
-        f"in {len(lines)} logcat lines\n",
+        f"PASS: no fatal crash or ANR for {packages} in {len(timed)} logcat lines, "
+        f"span {earliest:.3f}..{latest:.3f} ({span:.3f}s); exit-info clean\n",
         encoding="utf-8",
     )
-    return {"ok": True, "logcat_lines": len(lines)}
+    return {
+        "ok": True,
+        "logcat_lines": len(timed),
+        "first_timestamp": earliest,
+        "last_timestamp": latest,
+        "packages": list(crash_check.APP_PACKAGES),
+    }
 
 
 class Handler(BaseHTTPRequestHandler):
