@@ -229,10 +229,15 @@ class MainActivity : Activity() {
         val showRefresh = snapshot == null || failure != null
         refreshButton.visibility = if (showRefresh) View.VISIBLE else View.GONE
         val defaultPlace = !settings.manualPlaceChosen && settings.lastBreezyPlace == null
-        val showSnapshotHint = snapshot != null &&
+        val placeHintAllowed = settings.mode != SourceMode.BREEZY_ONLY
+        val showSnapshotHint = placeHintAllowed &&
+            snapshot != null &&
             snapshot.source == WeatherSource.OPEN_METEO &&
             defaultPlace
-        val showFreshHint = snapshot == null && defaultPlace && !breezyWillSupplyPlace()
+        val showFreshHint = placeHintAllowed &&
+            snapshot == null &&
+            defaultPlace &&
+            !breezyWillSupplyPlace()
         if (showSnapshotHint) {
             placeHint.text = getString(
                 R.string.main_place_hint,
