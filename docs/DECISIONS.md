@@ -1231,3 +1231,42 @@ libraries (and OkHttp's MPL-2.0 Public Suffix notice), and the APK ships
 `assets/licenses/Apache-2.0.txt`, `GPL-3.0-or-later.txt` and
 `THIRD-PARTY-NOTICES.txt` alongside the three OFL font texts and the existing
 OkHttp notice; built-in icon packs and docs images are GPL-3.0-or-later.
+
+## 2026-12-29 - Letter height instead of equal steps
+
+**Problem.** All fonts used the same text steps (whole multiples of their
+`nativePx`), for example 6/4/3/3 for clock, date, details and forecast at text
+size Standard. But digits are 7 font cells high in Press Start 2P, 5 in Micro 5
+and 15 in Jersey 15, so Micro 5 looked small and tight. In addition the planner
+counted the line height from the font file. Micro 5 reserves 11 cells there for
+letters that need 7 to 8, and stepped down although there was room. Its forecast
+digits fell to 0.40 mm at 250x110 dp.
+
+**Letter height.** Press Start 2P is the reference. `WidgetTextSteps` takes the
+height its digits have in a row, limited by the row height but not by the length
+of the texts, and gives every other font the nearest whole step, never below
+`MIN_CAP_HEIGHT_DP`. A long place name can therefore still make one font step
+down without the others following.
+
+**Line height.** Rows are measured by drawn letters
+(`WidgetTextMetrics.letters`): from the degree sign or the accents of the text
+down to the descenders. For Press Start 2P that is exactly the line height of the
+font file, so its steps and positions stay the same.
+
+**Jersey 15.** Its steps are coarse (15 px of digit height each). The nearest
+step would shrink its clock and date on most launcher sizes, so a font may also
+keep a larger step, up to the old preferred one, if its full line height fits.
+
+**Icons.** Outlines around icons are never wider than with Press Start 2P. The
+forecast text of a matched font gives up at most a third of its height, not below
+the minimum, before the forecast icon falls to its smallest size (16 px). Jersey
+15 has no step in between and may go down to the minimum for that. At 320 dpi one
+step of Micro 5 is too coarse for both on low widgets. There the text wins.
+
+**Date and place.** They need a visible gap of at least two digits, otherwise the
+row steps down, by at most a third and not below the minimum. With one space
+between them, "Dec 20 Berlin 4°" read like one sentence. This is the only change
+for Press Start 2P.
+
+`WidgetLetterHeightTest` checks all of this for three fonts, six widget sizes,
+five densities, two languages and three text sizes.

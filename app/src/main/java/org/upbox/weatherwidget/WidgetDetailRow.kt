@@ -32,7 +32,7 @@ internal class WidgetDetailRowPlanner(
     private val row: RectI,
     private val density: Float,
     private val nativePx: Int,
-    private val preferredMultiple: Int,
+    private val steps: WidgetTextSteps,
     private val preferredIconScale: Int,
     private val innerGap: Int,
     private val outlineMode: OutlineMode,
@@ -53,7 +53,7 @@ internal class WidgetDetailRowPlanner(
     private val minCap = (MIN_CAP_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
 
     /** A font without measurable digits keeps its preferred size. */
-    private val minMultiple = (1..MAX_MULTIPLE).firstOrNull { cap(it) >= minCap } ?: preferredMultiple
+    private val minMultiple = (1..MAX_MULTIPLE).firstOrNull { cap(it) >= minCap } ?: steps.largest
     private val minIconScale = (minCap + ICON_SIZE - 1) / ICON_SIZE
 
     fun plan(slots: List<WidgetDetailSlotInput>): WidgetDetailRowPlan? {
@@ -79,24 +79,30 @@ internal class WidgetDetailRowPlanner(
     private fun decoration(multiple: Int) =
         WidgetLayoutPlanner.decoration(outlineMode, WidgetLayoutPlanner.cellPx(multiple))
 
+    /** Icons keep the outline width they have with Press Start 2P, also next to coarser fonts. */
+    private fun iconDecoration(geometryMultiple: Int) =
+        WidgetLayoutPlanner.decoration(outlineMode, steps.iconCell(geometryMultiple))
+
     private fun geometry(values: List<Value>, multiple: Int, iconScale: Int): Geometry {
         val inks = values.flatMap { it.slot.reference }.distinct()
             .map { metrics.ink(it, nativePx * multiple) }
         val outline = decoration(multiple)
+        val iconOutline = iconDecoration(multiple)
         val icon = ICON_SIZE * iconScale
         val baseline = baselineBelowMiddle(multiple)
         return Geometry(
             multiple = multiple,
             iconScale = iconScale,
-            above = max(inks.maxOf { it.ascent } - baseline, icon / 2) + outline.top,
-            below = max(inks.maxOf { it.descent } + baseline, icon - icon / 2) + outline.bottom,
+            above = max(inks.maxOf { it.ascent } - baseline + outline.top, icon / 2 + iconOutline.top),
+            below = max(inks.maxOf { it.descent } + baseline + outline.bottom, icon - icon / 2 + iconOutline.bottom),
         )
     }
 
     /** The largest icons, and with them the largest text, that have room in every weather. */
     private fun chooseGeometry(values: List<Value>): Geometry {
-        val largest = (preferredMultiple downTo minMultiple).firstOrNull { multiple ->
-            val line = metrics.measure("0", nativePx * multiple)
+        val largest = (steps.largest downTo minMultiple).firstOrNull { multiple ->
+            val px = nativePx * multiple
+            val line = steps.height(multiple, metrics.letters("0", px), metrics.measure("0", px))
             val outline = decoration(multiple)
             outline.top + line.ascent + line.descent + outline.bottom <= row.height
         } ?: minMultiple
@@ -166,7 +172,7 @@ internal class WidgetDetailRowPlanner(
 
     /** Icon with outline and gap. Blank icon columns count as gap, so every gap looks equal. */
     private fun iconWidth(blankColumns: Int, geometry: Geometry): Int {
-        val outline = decoration(geometry.multiple)
+        val outline = iconDecoration(geometry.multiple)
         val columns = ICON_SIZE + (CLEAR_ICON_COLUMNS - blankColumns).coerceAtLeast(0)
         return outline.left + columns * geometry.iconScale + outline.right + innerGap
     }
@@ -211,11 +217,11 @@ internal class WidgetDetailRowPlanner(
         val size = ICON_SIZE * geometry.iconScale
         return WidgetIconPlacement(
             key = key,
-            x = x + decoration(geometry.multiple).left,
+            x = x + iconDecoration(geometry.multiple).left,
             y = middle - size / 2,
             size = size,
             scale = geometry.iconScale,
-            decoration = WidgetLayoutPlanner.cellPx(geometry.multiple),
+            decoration = steps.iconCell(geometry.multiple),
             decorationMode = outlineMode,
         )
     }

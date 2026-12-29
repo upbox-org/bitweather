@@ -57,4 +57,11 @@ class AndroidTextMetrics(typeface: Typeface) : WidgetTextMetrics {
             line.copy(ascent = -bounds.top, descent = bounds.bottom)
         }
     }
+
+    override fun blankEnd(text: String, textPx: Int): Int {
+        val line = measure(text, textPx)
+        paint.textSize = textPx.toFloat()
+        paint.getTextBounds(text, 0, text.length, bounds)
+        return line.right - bounds.right
+    }
 }

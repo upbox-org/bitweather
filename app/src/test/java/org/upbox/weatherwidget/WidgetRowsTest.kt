@@ -427,7 +427,7 @@ class WidgetRowsTest {
                 val upper = column.label
                 val lower = column.temperature
                 if (upper.text.isEmpty() || lower.text.isEmpty()) continue
-                val inkHeight = metrics.measure(upper.text, upper.textPx).let { it.ascent + it.descent }
+                val inkHeight = metrics.letters(upper.text, upper.textPx).let { it.ascent + it.descent }
                 val cell = WidgetLayoutPlanner.cellPx(upper.multiple)
                 val pitch = lower.baseline - upper.baseline
                 assertTrue(

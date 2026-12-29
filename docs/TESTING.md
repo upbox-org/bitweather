@@ -328,9 +328,13 @@ every weather.
 
 The same class writes the lowest digits of every row per font, widget size and
 density to `app/build/reports/widget-text-height.tsv`, and the icon sizes to
-`widget-detail-icons.tsv`. This is information, not a limit: the forecast row
-can be below the minimum with Micro 5 and Jersey 15. A test on the JVM cannot
-say how readable the text is on a real display.
+`widget-detail-icons.tsv`. This is information, not a limit. A test on the JVM
+cannot say how readable the text is on a real display.
+
+`WidgetLetterHeightTest` checks that Micro 5 looks about as large as Press Start
+2P, that date and forecast stay above the minimum with Micro 5 and Jersey 15,
+that forecast icons are not squeezed by larger text, and that date and place are
+at least two digits apart.
 
 ## Edge readability gate
 

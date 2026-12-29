@@ -105,6 +105,67 @@ fun interface WidgetTextMetrics {
      * baseline, as for digits in Press Start 2P.
      */
     fun ink(text: String, textPx: Int): TextInkMetrics = measure(text, textPx)
+
+    /**
+     * Like [measure], but only as high as the letters of a text line are drawn:
+     * from the degree sign or the accents of [text] down to the descenders.
+     * Font files reserve different amounts of empty space around that.
+     */
+    fun letters(text: String, textPx: Int): TextInkMetrics {
+        val line = ink(LINE_LETTERS, textPx)
+        val own = ink(text, textPx)
+        return measure(text, textPx).copy(
+            ascent = max(line.ascent, own.ascent),
+            descent = max(line.descent, own.descent),
+        )
+    }
+
+    /** Empty pixels between the last drawn pixel of [text] and its end. */
+    fun blankEnd(text: String, textPx: Int): Int = 0
+
+    private companion object {
+        const val LINE_LETTERS = "0°/gy"
+    }
+}
+
+/**
+ * Text steps of one row for the active font. A step is a whole multiple of the
+ * font's nativePx.
+ *
+ * The rows are designed with Press Start 2P, whose digits are seven font cells
+ * high. Other fonts have five or fifteen, so the same step looks smaller or
+ * larger. [matched] is the step whose digits come closest to the height that
+ * Press Start 2P has in this row, and never lower than the readable minimum.
+ */
+internal class WidgetTextSteps(
+    private val preferred: Int,
+    /** Step Press Start 2P takes in this row. Icon outlines are never wider than its font cell. */
+    val reference: Int,
+    val matched: Int,
+    /** Lowest step with readable digits. */
+    val smallest: Int = 1,
+    /** False for Press Start 2P itself, which keeps its steps. */
+    val isMatched: Boolean = false,
+    /** One step of this font is higher than one of Press Start 2P. */
+    private val isCoarse: Boolean = false,
+) {
+    val largest: Int get() = max(preferred, matched)
+
+    /** Up to [matched] only the letters need room, a larger step also needs the font's own line height. */
+    fun <T> height(multiple: Int, letters: T, line: T): T = if (multiple > matched) line else letters
+
+    fun iconCell(multiple: Int): Int = WidgetLayoutPlanner.cellPx(minOf(multiple, reference))
+
+    /** Lowest step a row may take only to make room for a gap or an icon: two thirds of [step], still readable. */
+    fun givingWay(step: Int): Int = max(smallest, (step * 2 + 2) / 3)
+
+    /** A coarse font has no step in between, so it may go down to the readable minimum. */
+    fun givingWayToIcon(): Int = if (isCoarse) smallest else givingWay(matched)
+
+    companion object {
+        const val REFERENCE_CAP_CELLS = 7
+        const val REFERENCE_LINE_CELLS = 8
+    }
 }
 
 /**
@@ -217,6 +278,9 @@ object WidgetLayoutPlanner {
     private const val MAX_DETAIL_ICON_SCALE = 3
     private const val MAX_FORECAST_ICON_SCALE = 4
 
+    /** Clear distance between date and place in digits. */
+    private const val ROW2_GAP_CHARS = 2
+
     private data class ScalePreferences(
         val clock: Int,
         val row2: Int,
@@ -243,6 +307,8 @@ object WidgetLayoutPlanner {
         val height: Int,
         val originOffsetX: Int,
         val baselineOffset: Int,
+        /** Height with the empty space the font reserves above and below its letters. */
+        val lineHeight: Int,
     )
 
     private data class FittedText(
@@ -356,13 +422,15 @@ object WidgetLayoutPlanner {
         outlineMode: OutlineMode,
         metrics: WidgetTextMetrics,
     ): MeasuredBox {
-        val ink = metrics.measure(text, px)
+        val ink = metrics.letters(text, px)
+        val line = metrics.measure(text, px)
         val deco = decoration(outlineMode, cellPx(multiple))
         return MeasuredBox(
             width = deco.left + ink.left + ink.right + deco.right,
             height = deco.top + ink.ascent + ink.descent + deco.bottom,
             originOffsetX = deco.left + ink.left,
             baselineOffset = deco.top + ink.ascent,
+            lineHeight = deco.top + line.ascent + line.descent + deco.bottom,
         )
     }
 
@@ -417,7 +485,7 @@ object WidgetLayoutPlanner {
 
     private fun fitText(
         rawText: String,
-        preferredMultiple: Int,
+        steps: WidgetTextSteps,
         maxWidth: Int,
         maxHeight: Int,
         nativePx: Int,
@@ -426,13 +494,14 @@ object WidgetLayoutPlanner {
         minMultiple: Int = 1,
     ): FittedText? {
         if (rawText.isEmpty()) return null
-        val preferred = preferredMultiple.coerceAtLeast(minMultiple)
+        val preferred = steps.largest.coerceAtLeast(minMultiple)
         val safeMaxWidth = maxWidth.coerceAtLeast(0)
         val safeMaxHeight = maxHeight.coerceAtLeast(0)
         for (multiple in preferred downTo minMultiple) {
             val px = nativePx * multiple
             val box = measureBox(rawText, px, multiple, outlineMode, metrics)
-            if (box.width <= safeMaxWidth && box.height <= safeMaxHeight) {
+            val height = steps.height(multiple, box.height, box.lineHeight)
+            if (box.width <= safeMaxWidth && height <= safeMaxHeight) {
                 return fitted(rawText, px, multiple, box, truncated = false)
             }
         }
@@ -482,6 +551,33 @@ object WidgetLayoutPlanner {
         val outlineMode = input.outlineMode
         val metrics = input.metrics
 
+        // Digit height of the active font in font cells.
+        val capCells = metrics.ink("0", nativePx).let { it.ascent + it.descent }
+        val minCap = (WidgetDetailRowPlanner.MIN_CAP_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
+
+        /** Steps for a row in which Press Start 2P may be as large as [fits] allows. */
+        fun steps(preferred: Int, fits: (Int) -> Boolean): WidgetTextSteps {
+            val smallest = if (capCells > 0) (minCap + capCells - 1) / capCells else 1
+            if (capCells <= 0 || capCells == WidgetTextSteps.REFERENCE_CAP_CELLS) {
+                return WidgetTextSteps(preferred, reference = Int.MAX_VALUE, matched = preferred, smallest = smallest)
+            }
+            val reference = (preferred downTo 1).firstOrNull(fits) ?: 1
+            val target = WidgetTextSteps.REFERENCE_CAP_CELLS * reference
+            val nearest = (target.toFloat() / capCells).roundToInt()
+            return WidgetTextSteps(
+                preferred = preferred,
+                reference = reference,
+                matched = max(nearest, smallest),
+                smallest = smallest,
+                isMatched = true,
+                isCoarse = capCells > WidgetTextSteps.REFERENCE_CAP_CELLS,
+            )
+        }
+
+        fun referenceLine(multiple: Int): Int = decoration(outlineMode, cellPx(multiple)).let {
+            it.top + WidgetTextSteps.REFERENCE_LINE_CELLS * multiple + it.bottom
+        }
+
         val basePad = max(4, (4f * density).roundToInt())
         val padX = basePad.coerceAtMost(max(0, (width - 1) / 2))
         val padY = basePad.coerceAtMost(max(0, (height - 1) / 2))
@@ -503,12 +599,14 @@ object WidgetLayoutPlanner {
             .count { it }
 
         if (enabledRowCount == 0) {
+            val brandSteps = steps(preferences.row2) { referenceLine(it) <= contentHeight }
+            val brandStaleSteps = steps(preferences.stale) { referenceLine(it) <= contentHeight }
             var stalePlacement: WidgetTextPlacement? = null
             val staleRaw = input.staleText.orEmpty()
             if (staleRaw.isNotEmpty()) {
                 val fittedStale = fitText(
                     rawText = staleRaw,
-                    preferredMultiple = preferences.stale,
+                    steps = brandStaleSteps,
                     maxWidth = max(1, contentWidth * 35 / 100),
                     maxHeight = contentHeight,
                     nativePx = nativePx,
@@ -531,7 +629,7 @@ object WidgetLayoutPlanner {
             }
             val fittedBrand = fitText(
                 rawText = input.brandText,
-                preferredMultiple = preferences.row2,
+                steps = brandSteps,
                 maxWidth = brandMaxWidth,
                 maxHeight = contentHeight,
                 nativePx = nativePx,
@@ -645,7 +743,9 @@ object WidgetLayoutPlanner {
         var stalePlacement: WidgetTextPlacement? = null
         var clockPlacement: WidgetTextPlacement = emptyPlacement(nativePx)
         if (clockRow) {
-            val row1Cell = cellPx(preferences.clock)
+            val clockSteps = steps(preferences.clock) { referenceLine(it) <= row1H }
+            val staleSteps = steps(preferences.stale) { referenceLine(it) <= row1H }
+            val row1Cell = clockSteps.iconCell(clockSteps.largest)
             val row1Deco = decoration(outlineMode, row1Cell)
             var currentIconScale = minOf(
                 MAX_CURRENT_ICON_SCALE,
@@ -683,7 +783,7 @@ object WidgetLayoutPlanner {
             if (staleRaw.isNotEmpty()) {
                 val fittedStale = fitText(
                     rawText = staleRaw,
-                    preferredMultiple = preferences.stale,
+                    steps = staleSteps,
                     maxWidth = staleMaxWidth,
                     maxHeight = row1H,
                     nativePx = nativePx,
@@ -702,7 +802,7 @@ object WidgetLayoutPlanner {
             }
             val fittedClock = fitText(
                 rawText = input.clockText,
-                preferredMultiple = preferences.clock,
+                steps = clockSteps,
                 maxWidth = clockMaxWidth,
                 maxHeight = row1H,
                 nativePx = nativePx,
@@ -710,7 +810,7 @@ object WidgetLayoutPlanner {
                 metrics = metrics,
             ) ?: emptyFitted(nativePx)
             clockPlacement = placeFitted(fittedClock, contentLeft, row1Top, row1H)
-            val actualCell = cellPx(clockPlacement.multiple.coerceAtLeast(1))
+            val actualCell = clockSteps.iconCell(clockPlacement.multiple)
             if (actualCell != row1Cell) {
                 val actualDeco = decoration(outlineMode, actualCell)
                 val actualOuterWidth = currentIconSize + actualDeco.left + actualDeco.right
@@ -735,31 +835,43 @@ object WidgetLayoutPlanner {
         var datePlacement: WidgetTextPlacement? = null
         var placePlacement: WidgetTextPlacement? = null
         if (dateRow) {
-            for (multiple in preferences.row2 downTo 1) {
+            val row2Steps = steps(preferences.row2) { referenceLine(it) <= row2H }
+
+            /** Whether date and place fit next to each other, [apart] or with the smallest gap. */
+            fun fitsSideBySide(multiple: Int, apart: Boolean): Boolean {
                 val px = nativePx * multiple
                 val dateBox = measureBox(input.dateText, px, multiple, outlineMode, metrics)
                 val placeBox = measureBox(input.placeTempText, px, multiple, outlineMode, metrics)
-                if (dateBox.width + placeBox.width + cellGap <= contentWidth &&
-                    max(dateBox.height, placeBox.height) <= row2H
-                ) {
-                    val fittedDate = fitted(input.dateText, px, multiple, dateBox, false)
-                    val fittedPlace = fitted(input.placeTempText, px, multiple, placeBox, false)
-                    datePlacement = placeFitted(fittedDate, contentLeft, row2Top, row2H)
-                    placePlacement = placeFitted(
-                        fittedPlace,
-                        contentRight - fittedPlace.width,
-                        row2Top,
-                        row2H,
-                    )
-                    break
+                val height = row2Steps.height(
+                    multiple,
+                    letters = max(dateBox.height, placeBox.height),
+                    line = max(dateBox.lineHeight, placeBox.lineHeight),
+                )
+                val gap = contentWidth - dateBox.width - placeBox.width
+                if (gap < cellGap || height > row2H) return false
+                val deco = decoration(outlineMode, cellPx(multiple))
+                val visibleGap = gap + deco.right + deco.left + metrics.blankEnd(input.dateText, px)
+                return !apart || visibleGap >= ROW2_GAP_CHARS * metrics.measure("0", px).right
+            }
+            // Closer together they read like one sentence, but much smaller text would be worse.
+            val row2Multiple = (row2Steps.largest downTo 1).firstOrNull { fitsSideBySide(it, apart = false) }
+                ?.let { step ->
+                    (step downTo row2Steps.givingWay(step)).firstOrNull { fitsSideBySide(it, apart = true) } ?: step
                 }
+            if (row2Multiple != null) {
+                val px = nativePx * row2Multiple
+                fun whole(text: String) =
+                    fitted(text, px, row2Multiple, measureBox(text, px, row2Multiple, outlineMode, metrics), false)
+                val fittedPlace = whole(input.placeTempText)
+                datePlacement = placeFitted(whole(input.dateText), contentLeft, row2Top, row2H)
+                placePlacement = placeFitted(fittedPlace, contentRight - fittedPlace.width, row2Top, row2H)
             }
             if (datePlacement == null || placePlacement == null) {
                 val leftShare = ((contentWidth - cellGap) * 55 / 100).coerceAtLeast(1)
                 val rightShare = (contentWidth - cellGap - leftShare).coerceAtLeast(1)
                 val fittedDate = fitText(
                     input.dateText,
-                    preferredMultiple = 1,
+                    steps = WidgetTextSteps(1, reference = 1, matched = 1),
                     maxWidth = leftShare,
                     maxHeight = row2H,
                     nativePx = nativePx,
@@ -768,7 +880,7 @@ object WidgetLayoutPlanner {
                 ) ?: emptyFitted(nativePx)
                 val fittedPlace = fitText(
                     input.placeTempText,
-                    preferredMultiple = 1,
+                    steps = WidgetTextSteps(1, reference = 1, matched = 1),
                     maxWidth = rightShare,
                     maxHeight = row2H,
                     nativePx = nativePx,
@@ -792,7 +904,7 @@ object WidgetLayoutPlanner {
                 row = row,
                 density = density,
                 nativePx = nativePx,
-                preferredMultiple = preferences.detail,
+                steps = steps(preferences.detail) { referenceLine(it) <= row.height },
                 preferredIconScale = when (input.textSize) {
                     WidgetTextSize.COMPACT -> 2
                     WidgetTextSize.STANDARD, WidgetTextSize.LARGE -> MAX_DETAIL_ICON_SCALE
@@ -822,6 +934,10 @@ object WidgetLayoutPlanner {
                 RectI(left, forecastTop, right, forecastTop + forecastH)
             }
             val anyIcon = columns.any { it.iconKey != null }
+            val forecastSteps = steps(preferences.forecast) { multiple ->
+                val icon = decoration(outlineMode, cellPx(multiple)).let { it.top + FORECAST_ICON_SIZE + it.bottom }
+                referenceLine(multiple) * 2 + innerGap * 2 + icon <= forecastH
+            }
 
             fun forecastFits(multiple: Int, includeIcon: Boolean): Boolean {
                 val px = nativePx * multiple
@@ -833,11 +949,16 @@ object WidgetLayoutPlanner {
                     val labelBox = measureBox(columns[index].label, px, multiple, outlineMode, metrics)
                     val tempBox = measureBox(columns[index].temperature, px, multiple, outlineMode, metrics)
                     if (labelBox.width > avail || tempBox.width > avail) return false
-                    maxLineHeight = max(maxLineHeight, max(labelBox.height, tempBox.height))
+                    val lineHeight = forecastSteps.height(
+                        multiple,
+                        letters = max(labelBox.height, tempBox.height),
+                        line = max(labelBox.lineHeight, tempBox.lineHeight),
+                    )
+                    maxLineHeight = max(maxLineHeight, lineHeight)
                 }
                 val iconSize = if (anyIcon && includeIcon) FORECAST_ICON_SIZE else 0
                 val cell = cellPx(multiple)
-                val deco = decoration(outlineMode, cell)
+                val deco = decoration(outlineMode, forecastSteps.iconCell(multiple))
                 val iconOuterHeight = if (iconSize > 0) iconSize + deco.top + deco.bottom else 0
                 val lineGap = max(innerGap, cell)
                 val totalHeight = if (iconOuterHeight > 0) {
@@ -848,21 +969,46 @@ object WidgetLayoutPlanner {
                 return totalHeight <= forecastH
             }
 
+            val minColumnContentWidth = columnBounds.minOfOrNull { it.width - cellGap }?.coerceAtLeast(1) ?: 1
+
+            /** The largest icon that fits between two lines of this step. */
+            fun iconScaleFor(multiple: Int): Int {
+                val px = nativePx * multiple
+                val maxLineHeight = columns.maxOf { column ->
+                    max(
+                        measureBox(column.label, px, multiple, outlineMode, metrics).height,
+                        measureBox(column.temperature, px, multiple, outlineMode, metrics).height,
+                    )
+                }
+                val deco = decoration(outlineMode, forecastSteps.iconCell(multiple))
+                val availableForIcon = forecastH - maxLineHeight * 2 - innerGap * 2 - deco.top - deco.bottom
+                return minOf(
+                    MAX_FORECAST_ICON_SCALE,
+                    availableForIcon / FORECAST_ICON_SIZE,
+                    (minColumnContentWidth - deco.left - deco.right).coerceAtLeast(1) / FORECAST_ICON_SIZE,
+                )
+            }
+
             var forecastMultiple = 1
             var forecastIncludeIcon = false
             var forecastFound = false
             if (anyIcon) {
-                for (multiple in preferences.forecast downTo 1) {
-                    if (forecastFits(multiple, includeIcon = true)) {
-                        forecastMultiple = multiple
-                        forecastIncludeIcon = true
-                        forecastFound = true
-                        break
+                val largest = (forecastSteps.largest downTo 1).firstOrNull { forecastFits(it, includeIcon = true) }
+                if (largest != null) {
+                    // Text that was enlarged to match gives way before the icon shrinks to its smallest size.
+                    val withLargerIcon = if (forecastSteps.isMatched) {
+                        (largest downTo forecastSteps.givingWayToIcon())
+                            .firstOrNull { it <= forecastSteps.matched && iconScaleFor(it) >= 2 }
+                    } else {
+                        null
                     }
+                    forecastMultiple = if (largest > forecastSteps.matched) largest else withLargerIcon ?: largest
+                    forecastIncludeIcon = true
+                    forecastFound = true
                 }
             }
             if (!forecastFound) {
-                for (multiple in preferences.forecast downTo 1) {
+                for (multiple in forecastSteps.largest downTo 1) {
                     if (forecastFits(multiple, includeIcon = false)) {
                         forecastMultiple = multiple
                         forecastIncludeIcon = false
@@ -875,29 +1021,12 @@ object WidgetLayoutPlanner {
                 forecastMultiple = 1
                 forecastIncludeIcon = false
             }
-            val forecastPx = nativePx * forecastMultiple
-            val forecastCell = cellPx(forecastMultiple)
+            val forecastCell = forecastSteps.iconCell(forecastMultiple)
             val forecastDeco = decoration(outlineMode, forecastCell)
             val forecastDecoWidth = forecastDeco.left + forecastDeco.right
             val forecastDecoHeight = forecastDeco.top + forecastDeco.bottom
-            val minColumnContentWidth = columnBounds.minOfOrNull { it.width - cellGap }?.coerceAtLeast(1) ?: 1
-            var forecastIconScale = 0
-            if (anyIcon && forecastIncludeIcon) {
-                val maxLineHeight = columns.maxOf { column ->
-                    max(
-                        measureBox(column.label, forecastPx, forecastMultiple, outlineMode, metrics).height,
-                        measureBox(column.temperature, forecastPx, forecastMultiple, outlineMode, metrics).height,
-                    )
-                }
-                val availableForIcon =
-                    forecastH - maxLineHeight * 2 - innerGap * 2 - forecastDecoHeight
-                val scale = minOf(
-                    MAX_FORECAST_ICON_SCALE,
-                    availableForIcon / FORECAST_ICON_SIZE,
-                    (minColumnContentWidth - forecastDecoWidth).coerceAtLeast(1) / FORECAST_ICON_SIZE,
-                )
-                if (scale >= 1) forecastIconScale = scale
-            }
+            val forecastIconScale =
+                if (anyIcon && forecastIncludeIcon) iconScaleFor(forecastMultiple).coerceAtLeast(0) else 0
             val forecastIconSize = FORECAST_ICON_SIZE * forecastIconScale
             for (index in 0 until columnCount) {
                 val bounds = columnBounds[index]
@@ -905,7 +1034,7 @@ object WidgetLayoutPlanner {
                 val availWidth = (bounds.width - cellGap).coerceAtLeast(1)
                 var fittedLabel = fitText(
                     rawText = column.label,
-                    preferredMultiple = forecastMultiple,
+                    steps = WidgetTextSteps(forecastMultiple, forecastMultiple, forecastMultiple),
                     maxWidth = availWidth,
                     maxHeight = forecastH,
                     nativePx = nativePx,
@@ -914,7 +1043,7 @@ object WidgetLayoutPlanner {
                 ) ?: emptyFitted(nativePx)
                 var fittedTemp = fitText(
                     rawText = column.temperature,
-                    preferredMultiple = forecastMultiple,
+                    steps = WidgetTextSteps(forecastMultiple, forecastMultiple, forecastMultiple),
                     maxWidth = availWidth,
                     maxHeight = forecastH,
                     nativePx = nativePx,
