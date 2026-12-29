@@ -1,4 +1,4 @@
-# Release guide (for Dennis)
+# Release guide (for the maintainer)
 
 Repository: <https://github.com/upbox-org/bitweather>. Pushing a `v*` tag runs
 the release workflow and creates a **draft** GitHub release; publishing is a
@@ -36,18 +36,56 @@ base64 -w0 bitweather-release.jks > bitweather-release.jks.b64
 ```
 
 Attach `bitweather-release.jks.b64` to the same KeePassXC entry or regenerate
-it from the attached keystore. Delete loose copies after setting the secret.
+it from the attached keystore.
+
+Before deleting any loose copies, verify the KeePassXC backup: export the
+attached `bitweather-release.jks` from KeePassXC to a **new** file named
+`bitweather-release-restored.jks`, then compare its key with the loose original
+(enter the keystore password at each `keytool` prompt):
+
+```bash
+keytool -list -v -keystore bitweather-release.jks -alias bitweather \
+  | grep -E 'Alias name:|Entry type:|SHA256:' > original-fp.txt
+keytool -list -v -keystore bitweather-release-restored.jks -alias bitweather \
+  | grep -E 'Alias name:|Entry type:|SHA256:' > restored-fp.txt
+diff -u original-fp.txt restored-fp.txt
+```
+
+The two files must have the same `Alias name: bitweather`, the same
+`Entry type: PrivateKeyEntry` and the same `SHA256:` certificate fingerprint
+line; `diff` must print nothing and exit 0. Only after this check passes **and**
+the four secrets are set, delete the loose files:
+
+```bash
+rm -f bitweather-release.jks bitweather-release.jks.b64 \
+  bitweather-release-restored.jks original-fp.txt restored-fp.txt
+```
+
+Keep `bitweather-release.jks` attached in KeePassXC.
 
 ## 3. Set the four GitHub Actions secrets
 
+With the GitHub CLI:
+
 ```bash
+REPO=upbox-org/bitweather
 gh auth login
-gh secret set BITWEATHER_KEYSTORE_BASE64 < bitweather-release.jks.b64
-gh secret set BITWEATHER_KEYSTORE_PASSWORD
-gh secret set BITWEATHER_KEY_ALIAS          # enter: bitweather
-gh secret set BITWEATHER_KEY_PASSWORD       # same value as BITWEATHER_KEYSTORE_PASSWORD (PKCS12)
-gh secret list                              # check the four names only
+gh secret set BITWEATHER_KEYSTORE_BASE64 --repo "$REPO" < bitweather-release.jks.b64
+gh secret set BITWEATHER_KEYSTORE_PASSWORD --repo "$REPO"
+gh secret set BITWEATHER_KEY_ALIAS --repo "$REPO"          # enter: bitweather
+gh secret set BITWEATHER_KEY_PASSWORD --repo "$REPO"       # same value as BITWEATHER_KEYSTORE_PASSWORD (PKCS12)
+gh secret list --repo "$REPO"                              # check the four names only
 ```
+
+Without `gh`, use the repository web page: **Settings** → **Secrets and
+variables** → **Actions** → **New repository secret**. Add the four names:
+
+| Name | Value |
+| --- | --- |
+| `BITWEATHER_KEYSTORE_BASE64` | full contents of `bitweather-release.jks.b64` |
+| `BITWEATHER_KEYSTORE_PASSWORD` | keystore password |
+| `BITWEATHER_KEY_ALIAS` | `bitweather` |
+| `BITWEATHER_KEY_PASSWORD` | same value as `BITWEATHER_KEYSTORE_PASSWORD` (PKCS12) |
 
 - `BITWEATHER_KEYSTORE_PASSWORD` and `BITWEATHER_KEY_PASSWORD` must contain
   the same value for a PKCS12 keystore.
@@ -56,6 +94,9 @@ gh secret list                              # check the four names only
 Local release builds use the same four environment variables:
 `export` them before `./gradlew --no-daemon assembleRelease`. A missing or
 wrong value fails with a clear error and never falls back to debug signing.
+The workflow runs `./gradlew --no-daemon lint testDebugUnitTest` without the
+secrets first, then `./gradlew --no-daemon assembleRelease` with the four
+secrets.
 
 ## 4. Change version and changelog
 
