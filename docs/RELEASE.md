@@ -63,6 +63,8 @@ diff -u original-fp.txt restored-fp.txt
 Both files must have the same SHA-256 file hash, the same
 `Alias name: bitweather`, the same `Entry type: PrivateKeyEntry` and the same
 `SHA256:` certificate fingerprint line; `diff` must print nothing and exit 0.
+Before deleting the loose files, keep the `SHA256:` line from `original-fp.txt`
+(for example in the KeePassXC entry); it goes into `README.md` in section 5.
 Only after this check passes **and** the four secrets are set, delete the loose
 files:
 
@@ -134,9 +136,12 @@ Before tagging, make all public facts match the release:
   text.
 - Add the signing certificate SHA-256 fingerprint to the **Installation**
   section of `README.md` so users can compare it with the release APK. Use the
-  `SHA256:` line from
-  `keytool -list -v -keystore bitweather-release.jks -alias bitweather`, for
-  example `SHA-256 fingerprint of the signing certificate: AB:CD:...`.
+  `SHA256:` line kept from section 2, for example
+  `SHA-256 fingerprint of the signing certificate: AB:CD:...`. If you did not
+  keep that line, export the attached `bitweather-release.jks` from KeePassXC
+  once more to a new file, read the `SHA256:` line with
+  `keytool -list -v -keystore <file> -alias bitweather`, and delete the exported
+  file again.
 - Commit and push both files to `main`, and fetch `origin/main` (for example
   `git fetch origin main`) so the tag check can compare the tagged commit with
   `origin/main`. Do not tag until `README.md` contains the fingerprint and
