@@ -7,7 +7,6 @@ import kotlinx.serialization.json.Json
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
 import kotlin.math.abs
 
 /** Own DTOs for the Breezy data-sharing JSON payload (contract, not copied code). */
@@ -110,11 +109,7 @@ object BreezyParser {
             ?: throw EmptyDataException("Breezy weather has no current temperature")
         val currentTempC = toCelsius(currentTemp, currentUnit.unit)
 
-        val zone = try {
-            ZoneId.of(timeZoneId)
-        } catch (_: DateTimeException) {
-            ZoneOffset.UTC
-        }
+        val zone = zoneFor(timeZoneId)
 
         val daily = dto.daily.orEmpty().mapNotNull { day ->
             val dayTemp = day.day?.temperature?.temperature
@@ -194,6 +189,13 @@ object BreezyParser {
             source = WeatherSource.BREEZY,
             precip = precip,
         )
+    }
+
+    /** The place's time zone, or the phone's own when the phone does not know that name. */
+    fun zoneFor(timeZoneId: String): ZoneId = try {
+        ZoneId.of(timeZoneId)
+    } catch (_: DateTimeException) {
+        ZoneId.systemDefault()
     }
 
     private fun percentValue(unit: BreezyUnitDto?): Double? {

@@ -241,6 +241,40 @@ class OpenMeteoParserTest {
     }
 
     @Test
+    fun `days across the end of summer time keep their dates`() {
+        val snapshot = parse(answer("2026-10-22", "Europe/Berlin", 7200), "2026-10-22T08:00:00Z")
+        assertEquals(
+            (22..29).map { "2026-10-$it" },
+            snapshot.daily.map { it.date },
+        )
+        assertEquals(4.0, snapshot.daily.single { it.date == "2026-10-26" }.maxC, 0.0)
+    }
+
+    @Test
+    fun `days across the start of summer time keep their dates`() {
+        val snapshot = parse(answer("2026-03-26", "Europe/Berlin", 3600, days = 6), "2026-03-26T08:00:00Z")
+        assertEquals((26..31).map { "2026-03-$it" }, snapshot.daily.map { it.date })
+    }
+
+    @Test
+    fun `time zone unknown to the phone uses the offset for days and hours`() {
+        val json = answer("2026-12-21", "Europe/Newname", 7200, rainStamps = setOf("2026-12-21T12:00:00Z"))
+        val snapshot = parse(json, "2026-12-21T08:10:00Z")
+        assertEquals("2026-12-21", snapshot.daily.first().date)
+        assertEquals("2026-12-21T13:00:00+02:00", snapshot.precip!!.startsAt)
+    }
+
+    @Test
+    fun `missing offset falls back to the time zone name`() {
+        val day0 = Instant.parse("2026-12-20T23:00:00Z").epochSecond
+        val json = answer("2026-12-21", "Europe/Berlin", null)
+        val shifted = Regex("\"time\":\\[\\d+(,\\d+){7}\\]").replaceFirst(
+            json, "\"time\":[" + (0 until 8).joinToString(",") { (day0 + it * 86_400L).toString() } + "]",
+        )
+        assertEquals("2026-12-21", parse(shifted, "2026-12-21T08:00:00Z").daily.first().date)
+    }
+
+    @Test
     fun `missing current data raises empty data error`() {
         val place = Place("Berlin", 52.52, 13.41)
         try {

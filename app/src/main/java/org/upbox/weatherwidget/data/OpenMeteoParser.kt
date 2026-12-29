@@ -17,6 +17,7 @@ import java.time.ZoneOffset
 @Serializable
 data class OpenMeteoResponseDto(
     val timezone: String? = null,
+    @SerialName("utc_offset_seconds") val utcOffsetSeconds: Int? = null,
     val current: OpenMeteoCurrentDto? = null,
     val daily: OpenMeteoDailyDto? = null,
     val hourly: OpenMeteoHourlyDto? = null,
@@ -79,9 +80,13 @@ object OpenMeteoParser {
             throw ParseException("Could not parse Open-Meteo JSON: ${e.message}", e)
         }
 
-        val zone = dto.timezone
-            ?.let { runCatching { ZoneId.of(it) }.getOrNull() }
-            ?: ZoneOffset.UTC
+        // The whole answer uses this one offset, also for the days after a time change,
+        // and an old phone may not know the name of the time zone.
+        val offset = dto.utcOffsetSeconds
+            ?.let { runCatching { ZoneOffset.ofTotalSeconds(it) }.getOrNull() }
+        val namedZone = dto.timezone?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+        val answerZone = offset ?: namedZone ?: ZoneOffset.UTC
+        val placeZone = namedZone ?: answerZone
 
         val current = dto.current
             ?: throw EmptyDataException("Open-Meteo response has no current data")
@@ -104,7 +109,7 @@ object OpenMeteoParser {
             throw EmptyDataException("Open-Meteo daily arrays have mismatched lengths")
         }
         val daily = times.indices.map { i ->
-            val date = parseDailyDate(times[i], zone, i)
+            val date = parseDailyDate(times[i], answerZone, i)
             val max = maxes[i]
                 ?: throw EmptyDataException("Open-Meteo daily max is null at index $i")
             val min = mins[i]
@@ -124,7 +129,7 @@ object OpenMeteoParser {
             )
         }
 
-        val precip = parsePrecipWindow(dto.hourly, zone, nowMillis)
+        val precip = parsePrecipWindow(dto.hourly, answerZone, placeZone, nowMillis)
 
         return WeatherSnapshot(
             place = place,
@@ -166,7 +171,8 @@ object OpenMeteoParser {
 
     private fun parsePrecipWindow(
         hourly: OpenMeteoHourlyDto?,
-        zone: ZoneId,
+        answerZone: ZoneId,
+        placeZone: ZoneId,
         nowMillis: Long,
     ): PrecipWindow? {
         val times = hourly?.time ?: return null
@@ -174,7 +180,7 @@ object OpenMeteoParser {
         if (times.isEmpty()) return null
         val probability = hourly.precipitationProbability
         val slots = times.indices.mapNotNull { i ->
-            val endMillis = parseHourMillis(times.getOrNull(i), zone) ?: return@mapNotNull null
+            val endMillis = parseHourMillis(times.getOrNull(i), answerZone) ?: return@mapNotNull null
             HourlyPrecipitation(
                 timeMillis = endMillis - HOUR_MILLIS,
                 precipitationMm = precipitation.getOrNull(i),
@@ -182,7 +188,7 @@ object OpenMeteoParser {
             )
         }
         if (slots.isEmpty() || slots.none { it.precipitationMm != null }) return null
-        return precipitationWindow(slots, nowMillis, zone)
+        return precipitationWindow(slots, nowMillis, placeZone)
     }
 
     private fun parseHourMillis(element: JsonElement?, zone: ZoneId): Long? {

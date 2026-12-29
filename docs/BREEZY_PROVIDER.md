@@ -115,6 +115,8 @@ both package names.
   - bitweather reads `id`, `latitude`, `longitude`, `is_current_position`,
     `timezone` and all name columns when present: `custom_name`, `city`,
     `district`, `admin4`, `admin3`, `admin2`, `admin1`, `country`
+  - a `timezone` name the phone does not know (old time zone data) counts as the
+    phone's own time zone
 - **Weather URI:** `content://<authority>/weather`
   - uses the `query()` **selection** argument, not a path segment:
     `id=<LOCATION_ID>` where `<LOCATION_ID>` is the `id` column returned by the

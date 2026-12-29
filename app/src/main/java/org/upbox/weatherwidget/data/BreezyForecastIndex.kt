@@ -5,11 +5,8 @@ package org.upbox.weatherwidget.data
 import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.ZoneOffset
 
 @Serializable
 private data class RawBreezyWeatherDatesDto(
@@ -113,7 +110,7 @@ object BreezyForecastResolver {
     ): Int {
         val target = runCatching { LocalDate.parse(targetDate.trim()) }.getOrNull()
             ?: return TODAY
-        val zone = zoneFor(timeZoneId)
+        val zone = BreezyParser.zoneFor(timeZoneId)
         return rawDailyDates.indexOfFirst { millis ->
             millis != null &&
                 Instant.ofEpochMilli(millis).atZone(zone).toLocalDate() == target
@@ -121,11 +118,5 @@ object BreezyForecastResolver {
     }
 
     fun localDate(millis: Long, timeZoneId: String): LocalDate =
-        Instant.ofEpochMilli(millis).atZone(zoneFor(timeZoneId)).toLocalDate()
-
-    private fun zoneFor(timeZoneId: String): ZoneId = try {
-        ZoneId.of(timeZoneId)
-    } catch (_: DateTimeException) {
-        ZoneOffset.UTC
-    }
+        Instant.ofEpochMilli(millis).atZone(BreezyParser.zoneFor(timeZoneId)).toLocalDate()
 }

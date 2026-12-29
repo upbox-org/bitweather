@@ -97,7 +97,7 @@ internal object BreezyProviderAccess {
                     lat = c.getDouble(latIdx),
                     lon = c.getDouble(lonIdx),
                     isCurrentPosition = c.getInt(currentIdx) > 0,
-                    timeZone = c.getStringOrNull(tzIdx) ?: "UTC",
+                    timeZone = c.getStringOrNull(tzIdx).orEmpty(),
                     names = BreezyPlaceNames(
                         customName = c.getStringOrNull(BreezyContract.COLUMN_CUSTOM_NAME),
                         city = c.getStringOrNull(BreezyContract.COLUMN_CITY),

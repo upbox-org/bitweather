@@ -11,6 +11,7 @@ import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.TimeZone
 
 class BreezyParserTest {
 
@@ -254,5 +255,37 @@ class BreezyParserTest {
             nowMillis,
         )
         assertEquals(Condition.FOG, snapshot.daily[0].condition)
+    }
+
+    @Test
+    fun `time zone unknown to the phone falls back to the zone of the phone`() {
+        val previous = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+        try {
+            val midnight = LocalDate.of(2026, 12, 21).atStartOfDay(ZoneId.of("Europe/Berlin"))
+            val daily = (0L until 5L).joinToString(",") {
+                val date = midnight.plusDays(it).toInstant().toEpochMilli()
+                """{"date": $date, "day": {"temperature": {"temperature": {"value": 1.0, "unit": "c"}}}}"""
+            }
+            val json = """{"current":{"temperature":{"temperature":{"value":1.0,"unit":"c"}}},"daily":[$daily]}"""
+            val now = midnight.toInstant().toEpochMilli()
+            for (unknown in listOf("Europe/Newname", "")) {
+                val snapshot = BreezyParser.parse(json, Place("Berlin", 52.52, 13.41), unknown, now)
+                assertEquals("2026-12-21", snapshot.daily.first().date)
+                assertEquals(
+                    2,
+                    BreezyForecastResolver.indexForDate(
+                        BreezyForecastResolver.parseRawDailyDates(json), "2026-12-23", unknown,
+                    ),
+                )
+            }
+            // A zone the phone knows still wins over the phone's own.
+            assertEquals(
+                "2026-12-20",
+                BreezyParser.parse(json, Place("X", 0.0, 0.0), "UTC", now).daily.first().date,
+            )
+        } finally {
+            TimeZone.setDefault(previous)
+        }
     }
 }
