@@ -23,7 +23,6 @@
     <string name="main_licences">Lizenzen</string>
     <string name="preview_loading">Vorschau wird gezeichnet…</string>
     <string name="preview_example_caption">Beispieldaten</string>
-    <string name="preview_time_value">%1$d ms</string>
 
     <string name="failure_network">Keine Internetverbindung.</string>
     <string name="failure_source_unreachable">Der Wetterdienst hat nicht geantwortet.</string>
@@ -117,8 +116,10 @@
     <string name="config_no_cached_data">Keine zwischengespeicherten Wetterdaten (null JSON).</string>
     <string name="config_diagnostics_show">Diagnose anzeigen</string>
     <string name="config_diagnostics_privacy_note">Für Fehlerberichte. Koordinaten sind gerundet, der Ortsname steht noch darin.</string>
+    <string name="config_diagnostics_copy">Diagnose kopieren</string>
+    <string name="config_diagnostics_copied">Kopiert</string>
+    <string name="config_diagnostics_preview_time">Vorschau in %1$d ms gezeichnet</string>
     <string name="config_diagnostics_hide">Diagnose ausblenden</string>
-    <string name="config_preview_time_label">Zeit für die Vorschau</string>
 
     <string name="licences_title">Lizenzen</string>
     <string name="licences_intro">%1$s ist freie Software unter der GNU GPL 3.0 oder später, ohne jede Gewährleistung.</string>

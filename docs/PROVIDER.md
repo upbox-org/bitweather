@@ -41,8 +41,8 @@ The permission label and description are localized in English
 
 | Locale | Label | Description |
 |---|---|---|
-| English | Read bitweather weather data | Allows an app to read the latest bitweather weather snapshot, pixel font and weather icons. |
-| German | bitweather-Wetterdaten lesen | Erlaubt einer App, den neuesten bitweather-Wetter-Snapshot, die Pixelschrift und die Wettersymbole zu lesen. |
+| English | Read weather data | Allows an app to read the latest weather data, pixel font and weather icons. |
+| German | Wetterdaten lesen | Erlaubt einer App, die neuesten Wetterdaten, die Pixelschrift und die Wettersymbole zu lesen. |
 
 The provider is read-only: `insert`, `update` and `delete` throw
 `UnsupportedOperationException`, and `openFile` accepts only mode `"r"`.

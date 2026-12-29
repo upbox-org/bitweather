@@ -115,7 +115,7 @@ Extended-A code points.
 **Open question for the device spike.** Whether `TextClock` in `RemoteViews`
 keeps `android:fontFamily="@font/pixelify_sans"` through the launcher/RemoteViews
 inflation path. The bitmap control proves the font resource and renderer work;
-the left half answers the question. See `docs/SPIKE.md`.
+the left half answers the question.
 
 ## 2026-12-15 - Font spike observation on the bootstrap emulator
 
@@ -139,7 +139,7 @@ in the default font and B in the pixel font, both `02:54`).
 
 This is an emulator/Launcher3 result, not a real-device result. It is evidence
 for the expected likely outcome but does not replace the maintainer's phone
-test in `docs/SPIKE.md`, since OEM launchers may behave differently. If
+test, since OEM launchers may behave differently. If
 confirmed on a real phone, the final widget must draw the clock with the pixel
 font via bitmap (or another mechanism that does not rely on `TextClock`'s
 `fontFamily`).
@@ -327,7 +327,7 @@ real-device checklist.
 
 **Not verified on a real device.** All device/launcher claims above are
 unverified: real RemoteViews inflation/sizing/option bounds, TextClock pixel
-font in a real launcher (pending docs/SPIKE.md phone result), live clock/date
+font in a real launcher (pending phone result), live clock/date
 ticking, real clock/calendar/Breezy tap resolution and package visibility
 queries, Binder bitmap memory safety on OEM launchers, real Breezy provider
 and Open-Meteo network refresh, TalkBack output, opacity/shadow on real
@@ -398,7 +398,7 @@ replacement; replacement instructions for the maintainer's own grid font are in
 and here. Reason: `RemoteViews` cannot use custom fonts reliably - the
 bootstrap emulator (AOSP Launcher3, Android 16) showed the `TextClock` falling
 back to the system default font while the bitmap half rendered the bundled
-font (screenshot `docs/emulator-font-test.png` and `docs/SPIKE.md`). The only
+font (screenshot `docs/emulator-font-test.png`). The only
 freeze layout change is `android:scaleType` from `fitXY` to `fitCenter` in
 both `widget_weather.xml` and `widget_font_test.xml`. No new legacy widget
 features were planned at that time; the provider was also consumed by

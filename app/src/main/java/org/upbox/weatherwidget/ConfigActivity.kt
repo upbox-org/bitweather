@@ -4,6 +4,8 @@ package org.upbox.weatherwidget
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.database.ContentObserver
 import android.content.Intent
@@ -20,6 +22,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -126,13 +129,14 @@ class ConfigActivity : Activity() {
     private lateinit var lastErrorView: TextView
     private lateinit var searchErrorView: TextView
     private lateinit var rawValuesView: TextView
-    private lateinit var previewDrawTimeView: TextView
     private lateinit var weatherStatusView: TextView
     private lateinit var weatherErrorView: TextView
     private lateinit var refreshButton: Button
     private lateinit var grantButton: Button
+    private lateinit var diagnosticsHeading: TextView
     private lateinit var diagnosticsToggle: Button
     private lateinit var diagnosticsPrivacyNote: TextView
+    private lateinit var diagnosticsCopyButton: Button
     private lateinit var diagnosticsPanel: LinearLayout
     private lateinit var fontGroup: RadioGroup
     private lateinit var widgetClockRowSwitch: Switch
@@ -198,13 +202,14 @@ class ConfigActivity : Activity() {
         lastErrorView = findViewById(R.id.last_error)
         searchErrorView = findViewById(R.id.last_search_error)
         rawValuesView = findViewById(R.id.raw_values)
-        previewDrawTimeView = findViewById(R.id.preview_draw_time)
         weatherStatusView = findViewById(R.id.config_weather_status)
         weatherErrorView = findViewById(R.id.config_weather_error)
         refreshButton = findViewById(R.id.refresh_now_button)
         grantButton = findViewById(R.id.grant_breezy_button)
+        diagnosticsHeading = findViewById(R.id.config_diagnostics_heading)
         diagnosticsToggle = findViewById(R.id.diagnostics_toggle)
         diagnosticsPrivacyNote = findViewById(R.id.diagnostics_privacy_note)
+        diagnosticsCopyButton = findViewById(R.id.diagnostics_copy_button)
         diagnosticsPanel = findViewById(R.id.diagnostics_panel)
         fontGroup = findViewById(R.id.font_group)
         widgetClockRowSwitch = findViewById(R.id.widget_clock_row_switch)
@@ -328,6 +333,9 @@ class ConfigActivity : Activity() {
         diagnosticsToggle.setOnClickListener {
             toggleDiagnostics()
         }
+        diagnosticsCopyButton.setOnClickListener {
+            copyDiagnostics()
+        }
 
         widgetDetailSwitch.setOnCheckedChangeListener { _, checked ->
             if (settings.widgetDetailEnabled != checked) {
@@ -447,11 +455,7 @@ class ConfigActivity : Activity() {
                 )
             },
             snapshotProvider = { repository.cachedSnapshot() },
-        ).apply {
-            onRendered = { result ->
-                previewDrawTimeView.text = getString(R.string.preview_time_value, result.durationMs)
-            }
-        }
+        )
     }
 
     private fun markHeadings() {
@@ -490,11 +494,82 @@ class ConfigActivity : Activity() {
         val newVisibility = if (expanded) View.GONE else View.VISIBLE
         diagnosticsPanel.visibility = newVisibility
         diagnosticsPrivacyNote.visibility = newVisibility
+        diagnosticsCopyButton.visibility = newVisibility
         diagnosticsToggle.text = getString(
             if (expanded) R.string.config_diagnostics_show
             else R.string.config_diagnostics_hide,
         )
         diagnosticsToggle.contentDescription = diagnosticsToggle.text
+        if (!expanded) scrollToDiagnosticsHeading()
+    }
+
+    private fun scrollToDiagnosticsHeading() {
+        configScroll.viewTreeObserver.addOnGlobalLayoutListener(
+            object : ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    configScroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    val target = diagnosticsHeading.top
+                    val animationsEnabled = Settings.Global.getFloat(
+                        contentResolver,
+                        Settings.Global.ANIMATOR_DURATION_SCALE,
+                        1f,
+                    ) > 0f
+                    if (animationsEnabled) configScroll.smoothScrollTo(0, target)
+                    else configScroll.scrollTo(0, target)
+                }
+            },
+        )
+    }
+
+    private fun copyDiagnostics() {
+        renderDiagnostics()
+        val previewTime = previewController.lastDurationMs?.let {
+            getString(R.string.config_diagnostics_preview_time, it)
+        }
+        val text = DiagnosticsText.build(
+            appName = getString(R.string.app_name),
+            versionName = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+            androidVersion = Build.VERSION.RELEASE,
+            previewTime = previewTime,
+            entries = listOf(
+                DiagnosticsText.Entry(
+                    getString(R.string.config_breezy_access_label),
+                    accessStatus.text.toString(),
+                ),
+                DiagnosticsText.Entry(
+                    getString(R.string.config_active_source_label),
+                    activeSource.text.toString(),
+                ),
+                DiagnosticsText.Entry(
+                    getString(R.string.config_updated_at_label),
+                    updatedAtView.text.toString(),
+                ),
+                DiagnosticsText.Entry(
+                    getString(R.string.config_current_details_label),
+                    currentDetailsView.text.toString(),
+                ),
+                DiagnosticsText.Entry(
+                    getString(R.string.config_last_error_label),
+                    lastErrorView.text.toString(),
+                ),
+                DiagnosticsText.Entry(
+                    getString(R.string.config_last_search_error_label),
+                    searchErrorView.text.toString(),
+                ),
+                DiagnosticsText.Entry(
+                    getString(R.string.config_raw_values_label),
+                    rawValuesView.text.toString(),
+                ),
+            ),
+        )
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(
+            ClipData.newPlainText(getString(R.string.config_diagnostics_copy), text),
+        )
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, R.string.config_diagnostics_copied, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun focusPlaceSearch() {
@@ -1359,9 +1434,6 @@ class ConfigActivity : Activity() {
         renderWeatherSection()
         renderDiagnostics()
         renderIconPack()
-        previewDrawTimeView.text = previewController.lastDurationMs?.let {
-            getString(R.string.preview_time_value, it)
-        }.orEmpty()
     }
 
     private fun renderWeatherSection() {

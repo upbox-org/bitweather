@@ -24,7 +24,6 @@
     <string name="main_licences">Licences</string>
     <string name="preview_loading">Drawing preview…</string>
     <string name="preview_example_caption">Example weather</string>
-    <string name="preview_time_value">%1$d ms</string>
 
     <string name="failure_network">No internet connection.</string>
     <string name="failure_source_unreachable">The weather service did not answer.</string>
@@ -118,8 +117,10 @@
     <string name="config_no_cached_data">No cached weather data (null JSON).</string>
     <string name="config_diagnostics_show">Show diagnostics</string>
     <string name="config_diagnostics_privacy_note">For bug reports. Coordinates are rounded, the name of the place is still in there.</string>
+    <string name="config_diagnostics_copy">Copy diagnostics</string>
+    <string name="config_diagnostics_copied">Copied</string>
+    <string name="config_diagnostics_preview_time">preview drawn in %1$d ms</string>
     <string name="config_diagnostics_hide">Hide diagnostics</string>
-    <string name="config_preview_time_label">Preview draw time</string>
 
     <string name="licences_title">Licences</string>
     <string name="licences_intro">%1$s is free software under the GNU GPL 3.0 or later, without any warranty.</string>

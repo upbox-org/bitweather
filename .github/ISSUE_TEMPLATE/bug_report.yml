@@ -51,12 +51,12 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics text (optional)
-      description: In the app, open **Settings**, tap **Show diagnostics**, and copy the text.
+      description: In the app, open **Settings**, tap **Show diagnostics**, then **Copy diagnostics**, and paste the text here.
   - type: upload
     id: screenshot
     attributes:
       label: Screenshot (optional)
-      description: Attach a screenshot of the widget or screen if it helps.
+      description: Attach a screenshot of the widget or screen if it helps. The widget shows the name of your place. Cover it if you do not want to publish it.
     validations:
       accept: ".png,.jpg,.jpeg,.webp,.gif"
       required: false
