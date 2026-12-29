@@ -164,11 +164,33 @@ used by bitweather:
   - `precipitation.total` (requested `precipitationUnit=mm`) and
     `precipitationProbability.total` (`unit = "percent"`): mapped to the
     provider `precip` window (values missing from the payload are omitted)
+- `sources.forecast.text`: attribution of the weather service behind `daily[]` and
+  `hourly[]`, used to tell which hour a value covers (see below)
 
 The `BreezyWeather` JSON schema has no location or place-name fields: it only
 carries `refreshTime`, `bulletin`, `current`, `daily`, `hourly`, `minutely`,
 `alerts`, `normals`, `sources` and `pollenLevels`. Location names therefore
 come from the `locations` cursor row.
+
+### Which hour the precipitation covers
+
+Breezy copies the time stamps of its weather services. Some of them stamp an
+hour with its end, others with its start, and the payload does not say which.
+bitweather moves the hours of a service back by one only when the documentation
+of that service proves that the value covers the hour before the stamp. The hours
+of every other service are used as Breezy sends them.
+
+The payload has no source id. `sources` holds, per feature, a translated `type`,
+the attribution `text` and `links`. bitweather therefore recognises the service by
+the beginning of `sources.forecast.text`, which is not translated for the two
+services below and is the same in 6.0.6, 6.0.12, 6.1.0, 6.1.3 and 6.2.3.
+
+| Breezy source id | `text` begins with | The value stamped 14:00 covers | Proof | Shifted |
+|---|---|---|---|---|
+| `openmeteo` | `Open-Meteo` | 13:00 to 14:00 | [Open-Meteo](https://open-meteo.com/en/docs): `precipitation` "Preceding hour sum", `precipitation_probability` "Preceding hour probability" | yes |
+| `brightsky` | `Bright Sky` | 13:00 to 14:00 | [Bright Sky](https://api.brightsky.dev/openapi.json): `precipitation` "Total precipitation during previous 60 minutes", `precipitation_probability` "Probability of more than 0.1 mm of precipitation in the previous hour" | yes |
+| `metno` | `MET Norway` | 14:00 to 15:00 | [MET Norway](https://docs.api.met.no/doc/locationforecast/datamodel.html): Breezy reads `next_1_hours`, the hour after the stamp | no, already the start |
+| all others | | not checked | | no |
 
 ### Opening a day in Breezy
 

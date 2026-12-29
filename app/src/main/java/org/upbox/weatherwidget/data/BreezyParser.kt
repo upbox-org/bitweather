@@ -16,6 +16,12 @@ data class BreezyWeatherDto(
     val current: BreezyCurrentDto? = null,
     val daily: List<BreezyDailyDto>? = null,
     val hourly: List<BreezyHourlyDto>? = null,
+    val sources: Map<String, BreezySourceDto?>? = null,
+)
+
+@Serializable
+data class BreezySourceDto(
+    val text: String? = null,
 )
 
 @Serializable
@@ -156,9 +162,10 @@ object BreezyParser {
         }
 
         val hourly = dto.hourly.orEmpty()
+        val stampToStart = if (stampsEndOfHour(dto.sources)) HOUR_MILLIS else 0L
         val slots = hourly.map { hour ->
             HourlyPrecipitation(
-                timeMillis = hour.date,
+                timeMillis = hour.date - stampToStart,
                 precipitationMm = precipitationToMm(hour.precipitation?.total),
                 probabilityPercent = percentValue(hour.precipitationProbability?.total),
             )
@@ -194,6 +201,12 @@ object BreezyParser {
         ZoneId.of(timeZoneId)
     } catch (_: DateTimeException) {
         ZoneId.systemDefault()
+    }
+
+    /** Breezy passes on the time stamps of its forecast source, which may mark the end of an hour. */
+    private fun stampsEndOfHour(sources: Map<String, BreezySourceDto?>?): Boolean {
+        val attribution = sources?.get("forecast")?.text?.trim() ?: return false
+        return END_OF_HOUR_SOURCES.any { attribution.startsWith(it) }
     }
 
     private fun percentValue(unit: BreezyUnitDto?): Double? {
@@ -249,4 +262,11 @@ object BreezyParser {
     }
 
     const val MIN_DAILY_DAYS = 5
+    private const val HOUR_MILLIS = 3_600_000L
+
+    /**
+     * Start of the attribution of weather services proven to stamp an hour with its
+     * end; the payload has no source id. Proofs: docs/BREEZY_PROVIDER.md.
+     */
+    private val END_OF_HOUR_SOURCES = listOf("Open-Meteo", "Bright Sky")
 }
