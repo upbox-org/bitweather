@@ -49,17 +49,32 @@ class LimitedAppWidgetManager : ShadowAppWidgetManager() {
         // Int up to Android 15, Long since Android 16.
         val bytes = ReflectionHelpers.callInstanceMethod<Number>(views, "estimateMemoryUsage").toInt()
         attempts += bytes
+        if (appWidgetId in failing) throw IllegalStateException("private: Berlin")
         if (bytes > limitBytes) {
             shown = null
+            shownById.remove(appWidgetId)
             throw IllegalArgumentException("RemoteViews for widget update exceeds maximum bitmap memory usage")
         }
         shown = views
+        shownById[appWidgetId] = views
     }
 
     companion object {
         var limitBytes = Int.MAX_VALUE
         var shown: RemoteViews? = null
         val attempts = ArrayList<Int>()
+
+        /** Pictures the system still has, and widgets whose every update fails. */
+        val shownById = HashMap<Int, RemoteViews>()
+        val failing = HashSet<Int>()
+
+        fun reset() {
+            limitBytes = Int.MAX_VALUE
+            shown = null
+            attempts.clear()
+            shownById.clear()
+            failing.clear()
+        }
     }
 }
 
@@ -82,9 +97,7 @@ class WidgetUnknownSizeTest {
 
     @Before
     fun setUp() {
-        LimitedAppWidgetManager.limitBytes = Int.MAX_VALUE
-        LimitedAppWidgetManager.shown = null
-        LimitedAppWidgetManager.attempts.clear()
+        LimitedAppWidgetManager.reset()
         context.getSharedPreferences(SharedPrefsWeatherSettings.PREFS_NAME, Context.MODE_PRIVATE)
             .edit().clear().commit()
         FileWeatherCache.forContext(context).write(ScreenshotSupport.snapshot())

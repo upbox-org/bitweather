@@ -1104,8 +1104,8 @@ meantime, a small widget in the middle of a large cell.
 **Several sizes.** On Android 12 and later, and only while width or height is
 0, `WidgetUnknownSize` renders several sizes and sends them in one
 `RemoteViews(Map<SizeF, RemoteViews>)`. The launcher shows the closest one that
-fits its real cell. As soon as a size is reported, the single exact bitmap takes
-over. Older versions keep 250x110 dp.
+fits its real cell. As soon as sizes are reported, exact bitmaps take over, see
+"Home screen size and the app in front". Older versions keep 250x110 dp.
 
 **Which sizes.** 250x110 dp comes first, so the worst case is the old behaviour.
 Phones add two rows of four cells in a 5x5 and a 4x4 Launcher3 grid, and the
@@ -1122,8 +1122,8 @@ room; the background is transparent, so this shows as a larger margin.
 
 **Memory.** The system rejects an update with more than 6 bytes of bitmaps per
 display pixel, and it clears the widget when it does. All variants together use
-at most half of that. If an update fails anyway, `WidgetUnknownSize.send` retries
-with half as many sizes, down to 250x110 dp alone.
+at most half of that. If an update fails anyway, `WidgetVariants.send` retries
+with half as many sizes, down to 250x110 dp alone and then half of that size.
 
 **Same behaviour in every variant.** Tap areas are the same layout, and all
 variants carry the screen reader texts of the largest one.
@@ -1396,3 +1396,52 @@ own would flash up blue before the dark app.
 **Check.** `scripts/check_app_icon.py` runs in `scripts/check.sh`. It fails on
 the old icon, on a drawable changed by hand and on a monochrome that equals the
 foreground. Not verified on a real phone or launcher.
+
+## 2026-12-29 - Home screen size and the app in front
+
+**Problem.** The widget chose its size by the orientation of the display at the
+moment of drawing. The clock also draws while another app is in front. With a
+video in landscape, the upright home screen got the landscape drawing: clock,
+date and place were cut off until the next full minute. Home screens that never
+turn are affected too, because Launcher3 always reports both sizes. On the API 36
+emulator such a launcher lists 303x287, 303x287, 512x172 and 512x172 dp for a 4x3
+widget.
+
+**Android 12 and later.** bitweather draws one bitmap per distinct size of
+`OPTION_APPWIDGET_SIZES` and sends them as `RemoteViews(Map<SizeF, RemoteViews>)`.
+`AppWidgetHostView` picks by the size of its laid out view (`findBestFitLayout`),
+never by an orientation. Launchers that report only minimum and maximum get the
+same map with their upright and landscape size. Two equal sizes stay one bitmap.
+
+**Loose fit.** If no size fits, Android takes the one with the smallest area. For
+382x187 and 640x110 dp that is the landscape one, so a launcher that reports only
+2 dp more than its real cell would always show the wrong drawing. Each drawing is
+therefore offered a second time for cells up to 15 percent smaller. Android
+counts a shared bitmap once, so this costs no bitmap memory.
+
+**Android 8 to 11.** There is no map, only `RemoteViews(landscape, portrait)`.
+The configuration of the context that the launcher gave its host view decides,
+normally its activity (`RemoteViews.getRemoteViewsToApply` in Android 11).
+In the background it can carry the orientation of the app in front. Launcher3
+knows this ("framework issue" in `LauncherAppWidgetHostView`) and inflates the
+widget again when its own orientation is back. A launcher that does not do this
+can still show the wrong drawing until the next minute. The widget cannot detect
+that.
+
+**Impossible sizes.** A launcher that reports 1000x1000 dp on a phone made the
+bitmap larger than the system allows. The exception ended the process, at every
+start again. No drawing is larger than the display now, and all drawings together
+use at most 1.4 of the allowed 1.5 display areas; if they need more, all shrink by
+the same factor. Only widgets that fill a whole page in both orientations come near
+that.
+Sending first and reacting to the rejection is not enough, because the system
+forgets the picture of a rejected widget.
+
+**A widget that cannot be drawn** keeps its old picture and writes one log line
+with its number and the type of the exception, without the message. The other
+widgets and the process go on.
+
+**Tests.** `WidgetHomeSizeTest` uses the selection code of the real
+`AppWidgetHostView` and a fake widget service with the real memory rule. Android
+11 is tested with its branch in bitweather and the orientation rule of the
+Android 16 framework, which is the same code, not with an Android 11 system.
