@@ -1,4 +1,4 @@
-# bitweather
+# <img src="docs/images/app-icon.png" width="64" height="64" alt=""> bitweather
 
 An Android weather app with a pixel-art home-screen widget.
 
@@ -16,11 +16,11 @@ An Android weather app with a pixel-art home-screen widget.
 
 ![Fonts and icon packs on night, dusk, dawn and day skies](docs/images/styles.png)
 
-*Fonts and icon packs: Jersey 15 and Micro 5 on top, both icon packs below.*
+*Fonts and icon packs: Jersey 15 and Micro 5 on top, the light and dark icon packs below. The colour pack is in the first picture.*
 
-<img src="docs/images/settings.png" width="360" alt="Weather settings screen with source mode, place search and coordinates">
+<img src="docs/images/settings.png" width="360" alt="Settings with the live preview, source and place">
 
-*Weather settings: source mode, place search and coordinates.*
+*Settings: live preview, source and place.*
 
 ## Installation
 
@@ -31,21 +31,17 @@ Android 8.0 or newer is required. There is no Google Play listing.
 
 ## First steps
 
-1. Open the app and tap **Pin bitweather widget** to place the widget. It is a normal Android widget for launchers that support widgets. If your launcher does not offer the pin button, add the widget from the launcher's widget list.
-2. Open **Weather settings & debug** and choose **Source mode**:
-   - **Auto** tries Breezy Weather first and falls back to Open-Meteo.
-   - **Breezy only** reads weather from the Breezy Weather app on the same phone. Install Breezy Weather, tap **Grant Breezy access** and allow "Read Breezy Weather data".
-   - **Open-Meteo only** uses a place. Type a city under **Search for a city** and pick a result, or use **Advanced: raw coordinates and display name**. The default place is Berlin.
-3. Pick the temperature unit and tap **Refresh now** to fetch weather at once. Refresh also runs in the background every 30 minutes.
+1. Open the app and tap **Add widget**. When there is no such button or no widget appears: touch and hold the home screen, choose Widgets, then bitweather.
+2. Tap **Choose place**, type your city and pick a result. Until then the app shows Berlin. If **Choose place** is not there yet, tap **Refresh** first.
+3. Only for people with Breezy Weather: **Settings**, then **Allow access**. From then on the weather comes from Breezy, and a tap on a forecast day opens that day there.
 
-On Android 8 to 11 the clock in the widget stands still while battery saver is on. To prevent that, open the battery optimisation list in the system settings and choose **Don't optimise** for bitweather.
+On the widget, a tap on the clock opens the alarm, the date the calendar, and the weather area or details opens **Settings**.
 
-Taps on the widget:
+## Good to know
 
-- **Clock:** opens your alarm clock. **Clock tap target** can point it to another installed app instead.
-- **Date:** opens your calendar at the current time. **Date tap target** can point it to another installed app instead.
-- **Weather icon, place and temperature, and detail row:** open the app settings.
-- **Forecast column:** opens that day in Breezy Weather when it is installed and access is granted. Without Breezy Weather, a message says so and the settings open.
+- On Android 8 to 11 the clock in the widget stands still while battery saver is on. To prevent that, open the battery optimisation list in the system settings and choose **Don't optimise** for bitweather.
+- In battery saver, Android may delay weather updates. After 3 hours without an update the widget shows **stale**.
+- Weather updates run every 30 minutes.
 
 ## Privacy
 

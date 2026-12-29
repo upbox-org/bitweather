@@ -120,6 +120,7 @@ class BreezyForecastTapActivity : Activity() {
             setPackage(resolution.variant.packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(BreezyForecastIntents.KEY_DAILY_INDEX, resolution.dailyIndex)
+            resolution.locationId?.let { putExtra(BreezyForecastIntents.KEY_LOCATION_ID, it) }
         }
         try {
             startActivity(launch)
