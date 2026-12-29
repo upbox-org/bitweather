@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import kotlin.math.abs
 
 /**
  * Redraws the widget at every full minute while the screen is on.
@@ -20,24 +21,37 @@ import android.os.SystemClock
  * The app has no visible component, so its process is cached and frozen
  * almost always. Since Android 14 a frozen process gets ACTION_TIME_TICK and
  * ACTION_SCREEN_ON only when something else wakes it. Only an alarm does that
- * reliably, but without a permission an alarm for the full minute may be up
- * to 45 seconds late: AlarmManager gives it a window of 75 percent of the
- * remaining time, and the exact minute alarm of the system does not take
- * other alarms along (FLAG_STANDALONE).
+ * reliably.
  *
- * Therefore the alarm is aimed *before* the minute, early enough that even
+ * With the permission for exact alarms (Android 12 and later) one alarm per
+ * minute is set for the full minute itself. It is the only one that also comes
+ * while battery saver is on, but Android then allows just 72 of them per hour.
+ * So there is never more than one for each full minute, no matter how often
+ * [scheduleNextTick] is called. If the limit is reached all the same, Android
+ * delivers the waiting alarm later, and that tick sets the next one.
+ *
+ * Without the permission (Android 8 to 11, or taken away on Android 12) an
+ * alarm for the full minute may be up to 45 seconds late: AlarmManager gives
+ * it a window of 75 percent of the remaining time, and the exact minute alarm
+ * of the system does not take other alarms along (FLAG_STANDALONE).
+ * Therefore that alarm is aimed *before* the minute, early enough that even
  * the end of its window is [LEAD_MILLIS] ahead of it. The receiver then keeps
  * its broadcast open for these last seconds, which keeps the process running,
  * and redraws exactly at the full minute. An alarm less than 10 seconds away
  * has no window at all, so an early delivery is corrected by a second alarm.
  *
- * While the screen is off nothing is drawn. The alarm never wakes the device;
- * it is kept permanently due instead. AlarmManager holds back due alarms while
- * the screen is off and delivers them the moment it is switched on, so the
- * first glance shows the right time.
+ * While the screen is off nothing is drawn. No alarm ever wakes the device;
+ * the inexact one is kept permanently due instead. AlarmManager holds back due
+ * alarms while the screen is off and delivers them the moment it is switched
+ * on, so the first glance shows the right time. With the permission this alarm
+ * is allowed in battery saver too. Android counts it separately, so it never
+ * uses up the 72 exact ones.
  */
 object WidgetClockTicker {
     const val ACTION_MINUTE_TICK = "org.upbox.weatherwidget.action.WIDGET_MINUTE_TICK"
+
+    /** The exact alarm; a name of its own makes it countable in dumpsys alarm. */
+    const val ACTION_FULL_MINUTE = "org.upbox.weatherwidget.action.WIDGET_FULL_MINUTE"
     const val MINUTE_MILLIS = 60_000L
 
     /** The latest possible alarm delivery is planned this long before the minute. */
@@ -49,11 +63,26 @@ object WidgetClockTicker {
     /** Alarms set with less than 10 seconds to go are delivered without a window. */
     const val LONGEST_EXACT_ALARM_MILLIS = 9_500L
 
+    /**
+     * Android 12 deletes exact alarms and ends the process when the user takes
+     * the permission away. This inexact alarm is pushed ahead every minute and
+     * only comes when the exact one is gone.
+     */
+    const val RESCUE_ALARM_MILLIS = 90_000L
+
+    /** Two alarm times closer than this are the same full minute. */
+    private const val SAME_ALARM_MILLIS = 500L
+
     private const val REQUEST_CODE = 0x4270
     private val SCREEN_ON_CHECKS_MILLIS = longArrayOf(300L, 700L, 1_500L, 2_500L)
 
     /** Replaced by tests only. */
     internal var wallClock: () -> Long = System::currentTimeMillis
+
+    /** From Android 13 on, USE_EXACT_ALARM is always granted. Replaced by tests only. */
+    internal var permissionCanBeTakenAway: () -> Boolean = {
+        Build.VERSION.SDK_INT in Build.VERSION_CODES.S..Build.VERSION_CODES.S_V2
+    }
 
     private val lock = Any()
     private val handler = Handler(Looper.getMainLooper())
@@ -64,6 +93,12 @@ object WidgetClockTicker {
 
     /** Minute shown by all widgets, or null when the next tick has to draw anyway. */
     private var drawnMinute: Long? = null
+
+    /** elapsedRealtime of the exact alarm set last by this process. */
+    private var exactAlarmAt: Long? = null
+
+    /** False once the inexact alarm is known to be cancelled. */
+    private var inexactAlarmSet = true
 
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -107,12 +142,17 @@ object WidgetClockTicker {
      * Draws the widgets if they do not show the current minute yet and arranges
      * the next tick. [keepOpen] is called when the process has to stay awake
      * until the full minute; its result is finished after that redraw.
+     * [exactAlarmGone]: the exact alarm was just delivered, or Android may have
+     * deleted it. Without this, one delivered a millisecond before the minute
+     * would look as if it were still to come, and no further one would be set.
      */
     fun onTick(
         context: Context,
+        exactAlarmGone: Boolean = false,
         keepOpen: () -> BroadcastReceiver.PendingResult? = { null },
     ) {
         val app = context.applicationContext
+        if (exactAlarmGone) synchronized(lock) { exactAlarmAt = null }
         if (isInteractive(app)) {
             val minute = Math.floorDiv(wallClock(), MINUTE_MILLIS)
             if (synchronized(lock) { drawnMinute } != minute) {
@@ -139,15 +179,29 @@ object WidgetClockTicker {
         synchronized(lock) {
             registerDynamicReceiver(app)
             cancelTasks()
+            val now = wallClock()
+            val exact = setExactAlarm(app, now)
             if (!isInteractive(app)) {
                 // Due again at once: see the class comment.
                 drawnMinute = null
-                setAlarm(app, SHORTEST_ALARM_MILLIS)
+                setAlarm(app, SHORTEST_ALARM_MILLIS, inBatterySaver = exact)
                 watchForScreenOn(app, 0)
                 finishOpenBroadcasts()
                 return false
             }
-            val now = wallClock()
+            if (exact) {
+                if (permissionCanBeTakenAway()) {
+                    setAlarm(app, RESCUE_ALARM_MILLIS)
+                } else {
+                    cancelInexactAlarm(app)
+                }
+                finishOpenBroadcasts()
+                val wait = millisToNextMinute(now)
+                // An alarm set this late would come up to five seconds after the
+                // minute. The process has just worked and is not frozen yet.
+                if (wait <= SHORTEST_ALARM_MILLIS) drawAfter(app, wait)
+                return false
+            }
             val alarmDelay = nextAlarmDelay(now)
             if (alarmDelay != null) {
                 setAlarm(app, alarmDelay)
@@ -157,7 +211,7 @@ object WidgetClockTicker {
             val wait = millisToNextMinute(now)
             // Only needed if the process dies while it waits.
             setAlarm(app, wait + LEAD_MILLIS)
-            minuteTask = Runnable { onTick(app) }.also { handler.postDelayed(it, wait) }
+            drawAfter(app, wait)
             return true
         }
     }
@@ -169,11 +223,19 @@ object WidgetClockTicker {
             finishOpenBroadcasts()
             drawnMinute = null
             unregisterDynamicReceiver(app)
+            exactAlarmAt = null
+            inexactAlarmSet = true
         }
         val alarmManager = app.getSystemService(AlarmManager::class.java) ?: return
-        val pendingIntent = tickPendingIntent(app)
-        alarmManager.cancel(pendingIntent)
-        pendingIntent.cancel()
+        for (action in listOf(ACTION_MINUTE_TICK, ACTION_FULL_MINUTE)) {
+            val pendingIntent = tickPendingIntent(app, action)
+            alarmManager.cancel(pendingIntent)
+            pendingIntent.cancel()
+        }
+    }
+
+    private fun drawAfter(app: Context, wait: Long) {
+        minuteTask = Runnable { onTick(app) }.also { handler.postDelayed(it, wait) }
     }
 
     /**
@@ -204,14 +266,54 @@ object WidgetClockTicker {
         openBroadcasts.clear()
     }
 
-    private fun setAlarm(app: Context, delayMillis: Long) {
+    /**
+     * Sets the one alarm for the next full minute, unless it is already set.
+     * Returns false without the permission, which is asked for every time
+     * because Android 12 lets the user take it away.
+     */
+    private fun setExactAlarm(app: Context, now: Long): Boolean {
+        val alarmManager = app.getSystemService(AlarmManager::class.java) ?: return false
+        val allowed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            alarmManager.canScheduleExactAlarms()
+        if (!allowed) {
+            exactAlarmAt = null
+            return false
+        }
+        val at = SystemClock.elapsedRealtime() + millisToNextMinute(now)
+        val current = exactAlarmAt
+        if (current != null && abs(at - current) <= SAME_ALARM_MILLIS) return true
+        return try {
+            alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.ELAPSED_REALTIME,
+                at,
+                tickPendingIntent(app, ACTION_FULL_MINUTE),
+            )
+            exactAlarmAt = at
+            true
+        } catch (_: SecurityException) {
+            // Taken away between the question and the call.
+            exactAlarmAt = null
+            false
+        }
+    }
+
+    private fun cancelInexactAlarm(app: Context) {
+        if (!inexactAlarmSet) return
+        app.getSystemService(AlarmManager::class.java)?.cancel(tickPendingIntent(app))
+        inexactAlarmSet = false
+    }
+
+    private fun setAlarm(app: Context, delayMillis: Long, inBatterySaver: Boolean = false) {
         val alarmManager = app.getSystemService(AlarmManager::class.java) ?: return
-        // set() and not setWindow(): only set() has no window below 10 seconds.
-        alarmManager.set(
-            AlarmManager.ELAPSED_REALTIME,
-            SystemClock.elapsedRealtime() + delayMillis,
-            tickPendingIntent(app),
-        )
+        inexactAlarmSet = true
+        val at = SystemClock.elapsedRealtime() + delayMillis
+        val pendingIntent = tickPendingIntent(app)
+        if (inBatterySaver) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, at, pendingIntent)
+        } else {
+            // set() and not setWindow(): only set() has no window below 10 seconds.
+            alarmManager.set(AlarmManager.ELAPSED_REALTIME, at, pendingIntent)
+        }
     }
 
     private fun registerDynamicReceiver(context: Context) {
@@ -243,9 +345,12 @@ object WidgetClockTicker {
         runCatching { context.unregisterReceiver(receiver) }
     }
 
-    private fun tickPendingIntent(context: Context): PendingIntent {
+    private fun tickPendingIntent(
+        context: Context,
+        tickAction: String = ACTION_MINUTE_TICK,
+    ): PendingIntent {
         val intent = Intent(context, BitweatherWidgetProvider::class.java).apply {
-            action = ACTION_MINUTE_TICK
+            action = tickAction
         }
         return PendingIntent.getBroadcast(
             context,

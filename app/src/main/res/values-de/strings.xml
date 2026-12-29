@@ -141,6 +141,10 @@
     <string name="widget_dir_sw">SW</string>
     <string name="widget_dir_w">W</string>
     <string name="widget_dir_nw">NW</string>
+    <string name="widget_precip_until">bis %1$s</string>
+    <string name="widget_precip_from">ab %1$s</string>
+    <string name="widget_precip_now">jetzt</string>
+    <string name="widget_precip_hour_24">%1$d Uhr</string>
     <string name="tap_clock_description">Wecker öffnen</string>
     <string name="tap_date_description">Kalender öffnen</string>
     <string name="tap_weather_description">Wetter-Einstellungen öffnen</string>
@@ -165,6 +169,8 @@
     <string name="widget_a11y_degrees">%1$d Grad</string>
     <string name="widget_a11y_forecast">Vorhersage %1$s: Höchstwert %2$s, Tiefstwert %3$s, %4$s</string>
     <string name="widget_a11y_detail">%1$s %2$s</string>
+    <string name="widget_a11y_precip_chance">zu %1$d Prozent wahrscheinlich</string>
+    <string name="widget_a11y_precip_unknown">unbekannt</string>
     <string name="widget_a11y_details">Wetterdetails: %1$s</string>
     <string name="widget_a11y_stale">Wetterdaten sind veraltet</string>
     <string name="widget_a11y_no_forecast">Keine Vorhersagedaten</string>

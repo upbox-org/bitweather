@@ -141,6 +141,11 @@
     <string name="widget_dir_sw">SW</string>
     <string name="widget_dir_w">W</string>
     <string name="widget_dir_nw">NW</string>
+    <!-- Precipitation value of the widget detail row, e.g. "until 22:00". -->
+    <string name="widget_precip_until">until %1$s</string>
+    <string name="widget_precip_from">from %1$s</string>
+    <string name="widget_precip_now">now</string>
+    <string name="widget_precip_hour_24">%1$02d:00</string>
     <string name="tap_clock_description">Open alarm clock</string>
     <string name="tap_date_description">Open calendar</string>
     <string name="tap_weather_description">Open weather settings</string>
@@ -165,6 +170,8 @@
     <string name="widget_a11y_degrees">%1$d degrees</string>
     <string name="widget_a11y_forecast">Forecast %1$s: high %2$s, low %3$s, %4$s</string>
     <string name="widget_a11y_detail">%1$s %2$s</string>
+    <string name="widget_a11y_precip_chance">probability %1$d percent</string>
+    <string name="widget_a11y_precip_unknown">unknown</string>
     <string name="widget_a11y_details">Weather details: %1$s</string>
     <string name="widget_a11y_stale">Weather data is stale</string>
     <string name="widget_a11y_no_forecast">No forecast data</string>

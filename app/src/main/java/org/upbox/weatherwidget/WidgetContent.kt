@@ -4,7 +4,6 @@ package org.upbox.weatherwidget
 
 import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.DetailMetric
-import org.upbox.weatherwidget.data.PrecipWindow
 import org.upbox.weatherwidget.data.PressureUnit
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherSnapshot
@@ -13,7 +12,6 @@ import org.upbox.weatherwidget.data.WindUnit
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -31,6 +29,7 @@ data class WidgetStrings(
     val directions: List<String>,
     val conditions: Map<Condition, String>,
     val metricLabels: Map<DetailMetric, String>,
+    val precipitation: PrecipitationStrings,
     val a11yRoot: String,
     val a11yTime: String,
     val a11yDate: String,
@@ -58,6 +57,15 @@ data class WidgetDetailContent(
     val metric: DetailMetric,
     val iconName: String?,
     val text: String,
+    /** The same value in fewer characters, for narrow rows. */
+    val shortText: String = text,
+    /** [text] and [shortText] in full words for the screen reader. */
+    val spoken: String = text,
+    val spokenShort: String = shortText,
+    /** Must not be hidden by the layout. */
+    val essential: Boolean = false,
+    /** What this value can look like in any weather. */
+    val reference: List<String> = listOf(shortText),
 )
 
 /** The eight compass sectors used by the wind metric (meteorological direction, from). */
@@ -121,40 +129,28 @@ object WidgetDetail {
     }
 
     /**
-     * Precipitation text at render time [nowMillis] for the cached window:
-     * end already passed -> probability only; start passed and end ahead (or
-     * ongoing) -> "60% -17"; starts later -> "60% 15-17"; missing/unknown
-     * values fall back to "--" where appropriate. The probability always stays.
+     * Texts [metric] can show in any weather, with these settings. The row is
+     * sized for them, so it does not change with the current values.
      */
-    fun precipitationText(
-        precip: PrecipWindow?,
-        nowMillis: Long,
-        is24Hour: Boolean,
-        locale: Locale = Locale.US,
-    ): String {
-        if (precip == null) return PLACEHOLDER
-        val probability = precip.probMax?.let { "$it%" } ?: PLACEHOLDER
-        val start = parseOffsetDateTime(precip.startsAt)
-        val end = parseOffsetDateTime(precip.endsAt)
-        val endPassed = end != null && nowMillis >= end.toInstant().toEpochMilli()
-        if (endPassed) return probability
-        val startPassed = start != null && nowMillis >= start.toInstant().toEpochMilli()
-        if (precip.ongoing || startPassed) {
-            return if (end != null) {
-                "$probability -${formatTime(end, is24Hour, locale)}"
-            } else {
-                probability
-            }
+    fun referenceTexts(
+        metric: DetailMetric,
+        windUnit: WindUnit,
+        temperatureUnit: TemperatureUnit,
+        pressureUnit: PressureUnit,
+        directionLabels: List<String>,
+        precipitation: PrecipitationWording,
+        locale: Locale,
+    ): List<String> = when (metric) {
+        DetailMetric.NONE -> emptyList()
+        DetailMetric.FEELS_LIKE -> listOf(-20.0, 40.0).map { temperatureUnit.formatDegree(it, locale) }
+        DetailMetric.HUMIDITY -> listOf("100%")
+        DetailMetric.WIND -> CompassSector.entries.map { sector ->
+            windText(sector.index * 45.0, 120.0, windUnit, directionLabels)
         }
-        if (start == null && end == null) return probability
-        return when {
-            start != null && end != null ->
-                "$probability ${formatRange(start, end, is24Hour, locale)}"
-            start != null -> "$probability ${formatTime(start, is24Hour, locale)}-"
-            end != null -> "$probability -${formatTime(end, is24Hour, locale)}"
-            else -> probability
-        }
-    }
+        DetailMetric.PRECIPITATION -> precipitation.shortForms()
+        DetailMetric.PRESSURE -> listOf(pressureUnit.formatFromHpa(1040.0, locale))
+        DetailMetric.UV -> listOf("11")
+    } + PLACEHOLDER
 
     fun contents(
         snapshot: WeatherSnapshot?,
@@ -163,20 +159,34 @@ object WidgetDetail {
         directionLabels: List<String>,
         is24Hour: Boolean,
         nowMillis: Long,
+        precipitationStrings: PrecipitationStrings,
         locale: Locale = Locale.US,
         pressureUnit: PressureUnit = settings.pressureUnit,
-    ): List<WidgetDetailContent> = settings.normalizedSlots().map { metric ->
-        contentFor(
-            metric,
-            snapshot,
-            settings.windUnit,
-            temperatureUnit,
-            directionLabels,
-            is24Hour,
-            nowMillis,
-            locale,
-            pressureUnit,
-        )
+    ): List<WidgetDetailContent> {
+        val precipitation = PrecipitationWording(precipitationStrings, is24Hour, locale)
+        return settings.normalizedSlots().map { metric ->
+            contentFor(
+                metric,
+                snapshot,
+                settings.windUnit,
+                temperatureUnit,
+                directionLabels,
+                nowMillis,
+                precipitation,
+                locale,
+                pressureUnit,
+            ).copy(
+                reference = referenceTexts(
+                    metric,
+                    settings.windUnit,
+                    temperatureUnit,
+                    pressureUnit,
+                    directionLabels,
+                    precipitation,
+                    locale,
+                ),
+            )
+        }
     }
 
     private fun contentFor(
@@ -185,8 +195,8 @@ object WidgetDetail {
         windUnit: WindUnit,
         temperatureUnit: TemperatureUnit,
         directionLabels: List<String>,
-        is24Hour: Boolean,
         nowMillis: Long,
+        precipitation: PrecipitationWording,
         locale: Locale,
         pressureUnit: PressureUnit,
     ): WidgetDetailContent {
@@ -218,11 +228,19 @@ object WidgetDetail {
                     windText(direction, current.windSpeedKmh, windUnit, directionLabels),
                 )
             }
-            DetailMetric.PRECIPITATION -> WidgetDetailContent(
-                metric,
-                "precip",
-                precipitationText(snapshot.precip, nowMillis, is24Hour, locale),
-            )
+            DetailMetric.PRECIPITATION -> {
+                val state = PrecipitationState.of(snapshot.precip, nowMillis)
+                val value = precipitation.describe(state)
+                WidgetDetailContent(
+                    metric = metric,
+                    iconName = "precip",
+                    text = value.text,
+                    shortText = value.short,
+                    spoken = value.spoken,
+                    spokenShort = value.spokenShort,
+                    essential = state.isTimed,
+                )
+            }
             DetailMetric.PRESSURE -> WidgetDetailContent(
                 metric,
                 "pressure",
@@ -234,51 +252,6 @@ object WidgetDetail {
                 current.uv?.let { it.roundToInt().toString() } ?: PLACEHOLDER,
             )
         }
-    }
-
-    private fun parseOffsetDateTime(value: String?): OffsetDateTime? =
-        value?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
-
-    private fun formatTime(time: OffsetDateTime, is24Hour: Boolean, locale: Locale): String {
-        if (is24Hour) {
-            return if (time.minute == 0) {
-                String.format(locale, "%02d", time.hour)
-            } else {
-                String.format(locale, "%02d:%02d", time.hour, time.minute)
-            }
-        }
-        val (clock, suffix) = time12(time, locale)
-        return "$clock $suffix"
-    }
-
-    private fun formatRange(
-        start: OffsetDateTime,
-        end: OffsetDateTime,
-        is24Hour: Boolean,
-        locale: Locale,
-    ): String {
-        if (is24Hour) {
-            return "${formatTime(start, true, locale)}-${formatTime(end, true, locale)}"
-        }
-        val (startClock, startSuffix) = time12(start, locale)
-        val (endClock, endSuffix) = time12(end, locale)
-        return if (startSuffix == endSuffix) {
-            "$startClock-$endClock $startSuffix"
-        } else {
-            "$startClock $startSuffix-$endClock $endSuffix"
-        }
-    }
-
-    private fun time12(time: OffsetDateTime, locale: Locale): Pair<String, String> {
-        val hour24 = time.hour
-        val hour = if (hour24 % 12 == 0) 12 else hour24 % 12
-        val clock = if (time.minute == 0) {
-            hour.toString()
-        } else {
-            String.format(locale, "%d:%02d", hour, time.minute)
-        }
-        val suffix = DateTimeFormatter.ofPattern("a", locale).format(time)
-        return clock to suffix
     }
 }
 

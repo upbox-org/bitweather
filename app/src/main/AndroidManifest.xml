@@ -8,6 +8,17 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Clock tap opens the system alarm clock via AlarmClock.ACTION_SHOW_ALARMS. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- The widget clock is redrawn at every full minute. Android 12 and 12L grant
+         this at installation; the user can take it away. -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <!-- The same for Android 13 and later. Lint repeats a rule of Google Play, which
+         allows this only to alarm clocks and calendars; bitweather is not offered
+         there, and without it the widget clock stands still in battery saver. -->
+    <uses-permission
+        android:name="android.permission.USE_EXACT_ALARM"
+        tools:ignore="ExactAlarm" />
     <!-- Optional read-only integration with Breezy Weather (standard/freenet). -->
     <uses-permission android:name="org.breezyweather.READ_PROVIDER" />
     <!-- Optional read-only integration with Breezy Weather debug builds. -->
@@ -144,6 +155,8 @@
                 <action android:name="android.intent.action.SCREEN_ON" />
                 <action android:name="android.intent.action.SCREEN_OFF" />
                 <action android:name="org.upbox.weatherwidget.action.WIDGET_MINUTE_TICK" />
+                <!-- Android 12: the user has allowed exact alarms again. -->
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
