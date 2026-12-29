@@ -50,7 +50,8 @@ internal object BreezyProviderAccess {
             context.contentResolver.query(versionUri, null, null, null, null)
         } catch (e: IllegalArgumentException) {
             throw ProviderAbsentException(
-                "Breezy provider ${variant.authority} is not available: ${e.message}",
+                "Breezy provider ${variant.authority} is not available (${e.javaClass.simpleName})",
+                e,
             )
         } catch (e: SecurityException) {
             throw PermissionMissingException(variant.readPermission, variant.packageName)
@@ -103,7 +104,7 @@ internal object BreezyProviderAccess {
             context.contentResolver.query(uri, null, null, null, null)
         } catch (e: RuntimeException) {
             if (e is SecurityException) throw e
-            throw ProviderAbsentException("Could not query Breezy locations: ${e.message}")
+            throw ProviderAbsentException("Could not query Breezy locations (${e.javaClass.simpleName})", e)
         } ?: throw BreezyDataSharingDisabledException()
 
         val rows = cursor.use { c ->
@@ -169,7 +170,7 @@ internal object BreezyProviderAccess {
         } catch (e: SecurityException) {
             throw e
         } catch (e: RuntimeException) {
-            throw ProviderAbsentException("Could not query Breezy weather: ${e.message}")
+            throw ProviderAbsentException("Could not query Breezy weather (${e.javaClass.simpleName})", e)
         } ?: throw BreezyDataSharingDisabledException()
 
         val blobBytes = cursor.use { c ->

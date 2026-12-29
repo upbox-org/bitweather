@@ -65,7 +65,7 @@ class BreezySource(
         } catch (e: SecurityException) {
             throw failed(PermissionMissingException(variant.readPermission, variant.packageName))
         } catch (e: Exception) {
-            throw failed(EmptyDataException("Failed to read Breezy Weather data: ${e.message}", e))
+            throw failed(EmptyDataException("Failed to read Breezy Weather data (${e.javaClass.simpleName})", e))
         }
     }
 }

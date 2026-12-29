@@ -13,7 +13,8 @@ sealed class WeatherSourceException(
 
 class ProviderAbsentException(
     message: String = "Breezy Weather provider is not installed",
-) : WeatherSourceException(message)
+    cause: Throwable? = null,
+) : WeatherSourceException(message, cause)
 
 class PermissionMissingException(
     val permission: String,
