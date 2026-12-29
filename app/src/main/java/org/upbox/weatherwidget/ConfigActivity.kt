@@ -414,7 +414,7 @@ class ConfigActivity : Activity() {
         val compact = config.orientation == Configuration.ORIENTATION_LANDSCAPE ||
             config.screenHeightDp < 480
         val maxPreviewWidth = dp(360)
-        val availableWidth = (resources.displayMetrics.widthPixels - dp(40)).coerceAtLeast(1)
+        val availableWidth = (resources.displayMetrics.widthPixels - dp(48)).coerceAtLeast(1)
         val panelWidth = minOf(maxPreviewWidth, availableWidth)
         if (compact) {
             (previewPanel.parent as? ViewGroup)?.removeView(previewPanel)
