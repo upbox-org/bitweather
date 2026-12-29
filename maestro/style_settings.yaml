@@ -9,6 +9,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_text_color_preset"
     waitToSettleTimeoutMs: 100
@@ -66,6 +67,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 # The own-colour field appears only while "Own colour..." is selected.
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_text_color_preset"
@@ -116,6 +118,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible: "Invalid hex colour\\. Use #RRGGBB \\(for example #FFD166\\)\\."
 - runFlow: _home_widget.yaml
 - extendedWaitUntil:
@@ -148,6 +151,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible: "Own colour \\(#123ABC\\)"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_text_color_custom_panel"
@@ -166,6 +170,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_outline_outline"
     waitToSettleTimeoutMs: 100
@@ -201,6 +206,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - tapOn:
     id: "org.upbox.weatherwidget:id/reset_widget_display_button"
     waitToSettleTimeoutMs: 100
@@ -225,6 +231,7 @@ appId: org.upbox.weatherwidget
     timeout: 120000
     speed: 40
     waitToSettleTimeoutMs: 100
+    centerElement: true
 - assertVisible: "White"
 - assertNotVisible:
     id: "org.upbox.weatherwidget:id/widget_text_color_custom_panel"
