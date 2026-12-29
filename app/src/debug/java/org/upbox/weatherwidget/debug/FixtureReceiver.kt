@@ -87,6 +87,7 @@ class FixtureReceiver : BroadcastReceiver() {
                 startsAt = "2026-12-21T20:00:00+01:00",
                 endsAt = "2026-12-21T22:00:00+01:00",
                 ongoing = false,
+                runProbMax = 40,
             ),
         )
         val settings = SharedPrefsWeatherSettings(app)
