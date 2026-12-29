@@ -468,6 +468,8 @@ object IconPackValidator {
                 "metadata so the file is at most 4095 bytes.",
         )
 
+    internal fun oversizedPackJsonIssue(): IconPackIssue = oversizedTextIssue(IconPackFormat.PACK_JSON)
+
     private fun oversizedTextIssue(path: String): IconPackIssue =
         if (path == IconPackFormat.PACK_JSON) {
             IconPackIssue(

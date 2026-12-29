@@ -321,7 +321,7 @@ class ConfigActivity : Activity() {
         }
         searchInput.setOnKeyListener { _, keyCode, event ->
             if (keyCode == KeyEvent.KEYCODE_ENTER) {
-                if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     searchPlaces()
                 }
                 true
@@ -766,7 +766,17 @@ class ConfigActivity : Activity() {
         }
         val metadata = iconPackStore.installedMetadata()
         iconPackStatus.text = if (metadata == null) {
-            getString(R.string.config_icon_pack_unknown)
+            val issues = iconPackStore.installedPackJsonIssues()
+            if (issues.isEmpty()) {
+                getString(R.string.config_icon_pack_unknown)
+            } else {
+                val heading = if (iconPackStore.isCustomActive()) {
+                    R.string.config_icon_pack_installed_broken
+                } else {
+                    R.string.config_icon_pack_installed_broken_no_widget
+                }
+                formatIconPackFailure(issues, getString(heading))
+            }
         } else {
             getString(
                 R.string.config_icon_pack_installed_details,
@@ -1099,8 +1109,11 @@ class ConfigActivity : Activity() {
         }
     }
 
-    private fun formatIconPackFailure(issues: List<IconPackIssue>): String = buildString {
-        appendLine(getString(R.string.config_icon_pack_failed))
+    private fun formatIconPackFailure(
+        issues: List<IconPackIssue>,
+        firstLine: String = getString(R.string.config_icon_pack_failed),
+    ): String = buildString {
+        appendLine(firstLine)
         if (issues.size == 1 && issues.single().rule == "wrong-folder") {
             append(getString(R.string.config_icon_pack_wrong_folder))
             return@buildString

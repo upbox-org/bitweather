@@ -77,6 +77,25 @@ class IconPackStore(context: Context) {
         return IconPackValidator.validatePackJson(bytes).first
     }
 
+    /** Validation issues of the installed pack.json, read with the import limit. */
+    fun installedPackJsonIssues(): List<IconPackIssue> {
+        if (!hasInstalledPack()) return emptyList()
+        val file = File(customDir, IconPackFormat.PACK_JSON)
+        val result = try {
+            file.inputStream().use { input ->
+                BoundedRead.read(
+                    input,
+                    IconPackFormat.MAX_TEXT_BYTES,
+                    allowExactLimit = true,
+                )
+            }
+        } catch (_: IOException) {
+            return emptyList()
+        }
+        if (result.overflow) return listOf(IconPackValidator.oversizedPackJsonIssue())
+        return IconPackValidator.validatePackJson(result.bytes).second
+    }
+
     /** Reads an allowed file from the active pack, falling back to the default asset pack. */
     fun readActiveFile(relativePath: String): ByteArray? {
         if (!IconPackFormat.isAllowedPath(relativePath)) return null

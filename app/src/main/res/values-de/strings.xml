@@ -99,6 +99,8 @@
     <string name="config_icon_pack_builtin_dark">Dunkel, einfarbig</string>
     <string name="config_icon_pack_installed_details">Installiertes Paket: %1$s, %2$s, %3$s</string>
     <string name="config_icon_pack_unknown">Das Symbolpaket konnte nicht gelesen werden.</string>
+    <string name="config_icon_pack_installed_broken">Das installierte Symbolpaket verstößt gegen eine Regel. Das Widget zeigt die eingebauten Symbole.</string>
+    <string name="config_icon_pack_installed_broken_no_widget">Das installierte Symbolpaket verstößt gegen eine Regel.</string>
     <string name="config_icon_pack_checking">Symbolpaket wird geprüft…</string>
     <string name="config_icon_pack_installed">Symbolpaket installiert: %1$s</string>
     <string name="config_icon_pack_failed">Das Symbolpaket wurde nicht installiert. Das vorherige Paket bleibt aktiv.</string>

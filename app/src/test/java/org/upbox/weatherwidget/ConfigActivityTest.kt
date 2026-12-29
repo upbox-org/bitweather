@@ -260,7 +260,18 @@ class ConfigActivityTest {
         val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
         val activity = controller.get()
         val status = activity.findViewById<TextView>(R.id.icon_pack_status)
-        assertEquals("The icon pack could not be read.", status.text.toString())
+        val lines = status.text.toString().lines()
+        assertEquals(
+            "The installed icon pack breaks a rule. The widget shows the built-in icons.",
+            lines[0],
+        )
+        assertEquals(
+            "You can send these details to the person or the AI that made the pack:",
+            lines[1],
+        )
+        assertTrue(lines[2].startsWith("• pack.json: name has 2000 characters; the maximum is 60."))
+        assertTrue(status.text.toString().contains("Fix: shorten \"name\""))
+        assertFalse(status.text.toString().contains("The icon pack could not be read."))
         val customOption = activity.findViewById<RadioButton>(R.id.icon_pack_custom)
         assertNotNull(customOption)
         assertTrue(
@@ -272,6 +283,95 @@ class ConfigActivityTest {
         val defaultBytes = PackTestSupport.loadAssetPack(context).getValue(iconPath)
         assertNotNull("widget icon must fall back to the built-in default pack", served)
         assertTrue(served!!.contentEquals(defaultBytes))
+
+        activity.findViewById<RadioButton>(R.id.icon_pack_mono).performClick()
+        val builtinText = status.text.toString()
+        assertTrue(
+            builtinText.lines()[0] == "The installed icon pack breaks a rule.",
+        )
+        assertFalse(builtinText.contains("widget shows"))
+        assertTrue(builtinText.contains("name has 2000 characters"))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `stored oversized pack json shows the size reason`() {
+        val files = PackTestSupport.loadAssetPack(context)
+        files["pack.json"] = " ".repeat(70_000).toByteArray()
+        val custom = File(context.filesDir, "iconpacks/custom")
+        for ((path, bytes) in files) {
+            val target = File(custom, path)
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+        context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("active", "custom").commit()
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val status = controller.get().findViewById<TextView>(R.id.icon_pack_status)
+        val text = status.text.toString()
+        assertTrue(text.startsWith(
+            "The installed icon pack breaks a rule. The widget shows the built-in icons.\n",
+        ))
+        assertTrue(text.contains("pack.json is larger than the limit of 65536 bytes (64 KB)."))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `unreadable installed pack keeps the old sentence`() {
+        val files = PackTestSupport.loadAssetPack(context)
+        val custom = File(context.filesDir, "iconpacks/custom")
+        for ((path, bytes) in files) {
+            val target = File(custom, path)
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+        val packJson = File(custom, "pack.json")
+        assertTrue(packJson.setReadable(false))
+        try {
+            context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString("active", "custom").commit()
+            val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+            val status = controller.get().findViewById<TextView>(R.id.icon_pack_status)
+            assertEquals("The icon pack could not be read.", status.text.toString())
+            controller.pause().stop().destroy()
+        } finally {
+            packJson.setReadable(true)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `stored broken pack shows German heading with and without widget sentence`() {
+        val files = PackTestSupport.loadAssetPack(context)
+        files["pack.json"] = PackTestSupport.packJson("Ok", author = "A\\nB")
+        val custom = File(context.filesDir, "iconpacks/custom")
+        for ((path, bytes) in files) {
+            val target = File(custom, path)
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+        context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("active", "custom").commit()
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val status = activity.findViewById<TextView>(R.id.icon_pack_status)
+        val lines = status.text.toString().lines()
+        assertEquals(
+            "Das installierte Symbolpaket verstößt gegen eine Regel. Das Widget zeigt die eingebauten Symbole.",
+            lines[0],
+        )
+        assertEquals(
+            "Die Details sind auf Englisch, damit du sie der Person oder der KI schicken kannst, die das Paket gebaut hat:",
+            lines[1],
+        )
+        assertTrue(lines[2].startsWith("• pack.json: author contains a line break or control character."))
+        activity.findViewById<RadioButton>(R.id.icon_pack_dark).performClick()
+        val builtinLines = status.text.toString().lines()
+        assertEquals(
+            "Das installierte Symbolpaket verstößt gegen eine Regel.",
+            builtinLines[0],
+        )
+        assertFalse(status.text.toString().contains("Widget"))
         controller.pause().stop().destroy()
     }
 
@@ -1184,6 +1284,55 @@ class ConfigActivityTest {
         input.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
         val deadline = System.currentTimeMillis() + 5_000L
         while (System.currentTimeMillis() < deadline && calls == 0) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(1, calls)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `held hardware Enter repeats do not start more searches`() {
+        var calls = 0
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        activity.placeSearch = {
+            calls++
+            emptyList()
+        }
+        val input = activity.findViewById<EditText>(R.id.place_search_input)
+        input.setText("Berlin")
+        input.requestFocus()
+        val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+        input.dispatchKeyEvent(down)
+        val button = activity.findViewById<Button>(R.id.place_search_button)
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline && (calls == 0 || !button.isEnabled)) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(1, calls)
+        input.dispatchKeyEvent(
+            KeyEvent(
+                down.downTime,
+                down.eventTime + 50,
+                KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_ENTER,
+                1,
+            ),
+        )
+        input.dispatchKeyEvent(
+            KeyEvent(
+                down.downTime,
+                down.eventTime + 100,
+                KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_ENTER,
+                2,
+            ),
+        )
+        input.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        val settle = System.currentTimeMillis() + 500L
+        while (System.currentTimeMillis() < settle) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
         }
