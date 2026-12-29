@@ -11,9 +11,9 @@
         android:id="@+id/config_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingStart="20dp"
-        android:paddingTop="16dp"
-        android:paddingEnd="20dp"
+        android:paddingStart="24dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="24dp"
         android:paddingBottom="8dp"
         android:text="@string/config_title"
         android:textColor="@color/app_accent"
@@ -24,8 +24,8 @@
         android:id="@+id/config_sticky_preview_host"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
         android:paddingBottom="6dp">
 
         <LinearLayout
@@ -64,10 +64,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="20dp"
+            android:paddingStart="24dp"
             android:paddingTop="4dp"
-            android:paddingEnd="20dp"
-            android:paddingBottom="32dp">
+            android:paddingEnd="24dp"
+            android:paddingBottom="24dp">
 
             <LinearLayout
                 android:id="@+id/config_inline_preview_host"
