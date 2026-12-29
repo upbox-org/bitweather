@@ -4,6 +4,9 @@ A small valid icon pack in format v1, used to exercise the folder picker,
 validator and provider without changing the built-in default pack. It reuses
 the default pack's placeholder pixel maps with a distinct mint/pink palette so
 an installed example pack is visibly and byte-wise different from the default.
+The wind arrows follow the format rule: the file name is where the wind comes
+from, the arrow points to where the wind blows (for example `metric/wind_n.png`
+is wind from north and points down).
 
 Regenerate it from the repository root with:
 

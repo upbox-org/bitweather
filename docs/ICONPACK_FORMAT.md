@@ -144,6 +144,8 @@ conditions fall back to their day icon.
 | `metric/wind_w.png` | wind from west |
 | `metric/wind_nw.png` | wind from north-west |
 
+The wind file name is where the wind comes from; the arrow in the picture points to where the wind blows: `wind_n` down, `wind_ne` down left, `wind_e` left, `wind_se` up left, `wind_s` up, `wind_sw` up right, `wind_w` right, `wind_nw` down right.
+
 ## Colour and PNG rules (all 39 PNG files)
 
 - **Format:** PNG, 8-bit RGBA (colour type 6), non-interlaced. Do not use
