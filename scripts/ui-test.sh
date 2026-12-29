@@ -670,8 +670,10 @@ PY
     fi
     if (( rc == 0 )); then
         pass "$flow"
+        printf '%s PASS %s\n' "$(date -Is)" "$flow" >> "$MAESTRO_OUT/flow-results.txt"
     else
         printf 'FAIL: %s (%s)\n' "$flow" "$detail"
+        printf '%s FAIL %s %s\n' "$(date -Is)" "$flow" "$detail" >> "$MAESTRO_OUT/flow-results.txt"
         FAILURES+=("$flow: $detail")
     fi
 }
@@ -680,13 +682,19 @@ boot_emulator
 start_helper
 
 mkdir -p "$MAESTRO_OUT/logs" "$MAESTRO_OUT/screens" "$MAESTRO_OUT/artifacts" "$OUT_DIR/screenshots"
+: > "$MAESTRO_OUT/flow-results.txt"
 say "==> Maestro: ${MAESTRO_VERSION:-unknown}"
 say "==> APK: ${APK#"$ROOT_DIR"/}"
 say "==> device: $AVD_NAME ($SERIAL)"
 say "==> output: ${MAESTRO_OUT#"$ROOT_DIR"/}"
 
 for flow in "${FLOWS[@]}"; do
+    before_failures=${#FAILURES[@]}
     run_flow "$flow"
+    if [[ ${BITWEATHER_UI_STOP_ON_FAIL_FLOW:-} == "$flow" && ${#FAILURES[@]} -gt before_failures ]]; then
+        say "==> stopping after failed flow $flow"
+        break
+    fi
 done
 
 say ""
