@@ -122,18 +122,24 @@ secrets.
 
 ## 5. Put the release date and fingerprint in the docs
 
-Before tagging, make both public facts match the release:
+Before tagging, make all public facts match the release:
 
-- Replace `unreleased` in the matching `CHANGELOG.md` heading with the release
-  date (`YYYY-MM-DD`); the release workflow rejects a tag while the section is
-  still marked `unreleased`.
+- Replace the `unreleased` heading in `CHANGELOG.md` with exactly
+  `## [<version>] - YYYY-MM-DD`, using a real calendar date (`YYYY-MM-DD`). The
+  section under the heading must contain at least one line of text, not only
+  blank lines or sub-headings. The release workflow rejects `unreleased`, a
+  missing or malformed date, a non-existent calendar date and a section without
+  text.
 - Add the signing certificate SHA-256 fingerprint to the **Installation**
   section of `README.md` so users can compare it with the release APK. Use the
   `SHA256:` line from
   `keytool -list -v -keystore bitweather-release.jks -alias bitweather`, for
   example `SHA-256 fingerprint of the signing certificate: AB:CD:...`.
-- Commit and push both files to `main`. Do not tag until `README.md` contains
-  the fingerprint and `CHANGELOG.md` has the release date.
+- Commit and push both files to `main`, and fetch `origin/main` (for example
+  `git fetch origin main`) so the tag check can compare the tagged commit with
+  `origin/main`. Do not tag until `README.md` contains the fingerprint and
+  `CHANGELOG.md` has the release date; the tagged commit must be on
+  `origin/main`.
 
 ## 6. Tag the release
 
@@ -146,10 +152,12 @@ git tag -a "v${VERSION}" -m "bitweather ${VERSION}"
 git push origin "v${VERSION}"
 ```
 
-The tag must be `v<versionName>`. The workflow checks the tag against
-`versionName`, the dated `CHANGELOG.md` section and `versionCode` against the
-previous `v*` tag, then runs lint, unit tests and `assembleRelease` with the
-four secrets. It names the APK `bitweather-<version>.apk`, extracts the
+The tag must be `v<versionName>`, and its commit must be on `origin/main`
+(`git merge-base --is-ancestor <commit> origin/main`). The workflow checks out
+full history and all branch refs (`fetch-depth: 0`), then checks the tag against
+`versionName`, the exact release date and text of the `CHANGELOG.md` section,
+the previous `v*` tag's `versionCode`, and membership on `origin/main`. Then it
+runs lint, unit tests and `assembleRelease` with the four secrets. It names the APK `bitweather-<version>.apk`, extracts the
 matching `CHANGELOG.md` section and creates a draft GitHub release. If something
 fails, fix it and bump the version for a new tag; do not reuse a published
 tag/version.
