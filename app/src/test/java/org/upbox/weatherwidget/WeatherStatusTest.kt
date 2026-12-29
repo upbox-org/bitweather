@@ -20,6 +20,7 @@ import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
 import org.upbox.weatherwidget.data.Place
+import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 
@@ -112,4 +113,51 @@ class WeatherStatusTest {
         assertEquals("Breezy Weather", WeatherStatus.sourceLabel(context, WeatherSource.BREEZY))
         assertEquals("Open-Meteo", WeatherStatus.sourceLabel(context, WeatherSource.OPEN_METEO))
     }
+    @Test
+    fun `automatic mode ignores Breezy errors while Breezy is not connected`() {
+        assertEquals(
+            null,
+            WeatherStatus.effectiveError(
+                SourceMode.AUTO,
+                "BREEZY: ProviderAbsentException: No Breezy Weather installation found",
+                false,
+            ),
+        )
+        assertEquals(
+            "OPEN_METEO: HttpException: Open-Meteo returned HTTP 500",
+            WeatherStatus.effectiveError(
+                SourceMode.AUTO,
+                "BREEZY: ProviderAbsentException: No Breezy Weather installation found | " +
+                    "OPEN_METEO: HttpException: Open-Meteo returned HTTP 500",
+                false,
+            ),
+        )
+        assertEquals(
+            null,
+            WeatherStatus.effectiveError(SourceMode.AUTO, null, false),
+        )
+        assertEquals(
+            null,
+            WeatherStatus.effectiveError(SourceMode.AUTO, "  ", false),
+        )
+    }
+
+    @Test
+    fun `Breezy errors stay when Breezy is connected or Breezy only is selected`() {
+        val sharing = "BREEZY: BreezyDataSharingDisabledException: Breezy Weather data sharing is disabled"
+        assertEquals(
+            sharing,
+            WeatherStatus.effectiveError(SourceMode.AUTO, sharing, true),
+        )
+        assertEquals(
+            sharing,
+            WeatherStatus.effectiveError(SourceMode.BREEZY_ONLY, sharing, false),
+        )
+        val openMeteo = "OPEN_METEO: HttpException: Open-Meteo returned HTTP 500"
+        assertEquals(
+            openMeteo,
+            WeatherStatus.effectiveError(SourceMode.OPEN_METEO_ONLY, openMeteo, false),
+        )
+    }
+
 }

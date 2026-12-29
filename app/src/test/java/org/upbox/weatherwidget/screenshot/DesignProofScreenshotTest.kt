@@ -257,6 +257,7 @@ class DesignProofScreenshotTest {
         stale: Boolean = false,
         pinSupported: Boolean = true,
         pinMissing: Boolean = false,
+        technicalError: String? = null,
         prefixOverride: String? = null,
     ) {
         if (outputDir() == null) return
@@ -264,6 +265,10 @@ class DesignProofScreenshotTest {
         if (failed) {
             SharedPrefsWeatherSettings(RuntimeEnvironment.getApplication()).lastError =
                 "OPEN_METEO: Open-Meteo network error: no network"
+        }
+        if (technicalError != null) {
+            SharedPrefsWeatherSettings(RuntimeEnvironment.getApplication()).lastError =
+                technicalError
         }
         val app = RuntimeEnvironment.getApplication()
         Shadows.shadowOf(AppWidgetManager.getInstance(app))
@@ -441,6 +446,28 @@ class DesignProofScreenshotTest {
         "de",
         withWeather = true,
         pinMissing = true,
+        prefixOverride = "after420",
+    )
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-420dpi")
+    fun mainOpenMeteoNoBreezy420En() = captureMain(
+        "main_open_meteo_no_breezy_en",
+        "en",
+        withWeather = true,
+        technicalError =
+            "BREEZY: ProviderAbsentException: No Breezy Weather installation found",
+        prefixOverride = "after420",
+    )
+
+    @Test
+    @Config(qualifiers = "de-rDE-w411dp-h891dp-420dpi")
+    fun mainOpenMeteoNoBreezy420De() = captureMain(
+        "main_open_meteo_no_breezy_de",
+        "de",
+        withWeather = true,
+        technicalError =
+            "BREEZY: ProviderAbsentException: No Breezy Weather installation found",
         prefixOverride = "after420",
     )
 

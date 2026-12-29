@@ -5,6 +5,7 @@ package org.upbox.weatherwidget
 import android.content.Context
 import android.text.format.DateFormat
 import org.upbox.weatherwidget.data.PlaceDisplay
+import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 import java.text.SimpleDateFormat
@@ -58,6 +59,25 @@ object WeatherStatus {
                 "empty" in lower -> FailureReason.INVALID_DATA
             else -> FailureReason.OTHER
         }
+    }
+
+    /**
+     * Complete error text or the part to show. In automatic mode while Breezy
+     * is not connected, Breezy's own errors are ignored because Settings
+     * already explains Breezy's state with the Allow access button. Diagnostics
+     * still read the stored [lastError] directly.
+     */
+    fun effectiveError(
+        mode: SourceMode,
+        lastError: String?,
+        breezyConnected: Boolean,
+    ): String? {
+        val text = lastError?.takeIf { it.isNotBlank() } ?: return null
+        if (mode != SourceMode.AUTO || breezyConnected) return text
+        return text.split(" | ")
+            .filterNot { it.trimStart().startsWith("BREEZY:", ignoreCase = true) }
+            .joinToString(" | ")
+            .takeIf { it.isNotBlank() }
     }
 
     fun failureSentence(context: Context, lastError: String?): String? {
