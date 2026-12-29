@@ -1015,3 +1015,60 @@ impact and golden list; `docs/TESTING.md` is corrected; affected emulator
 screenshots in `docs/screenshots/` are refreshed with text-and-icon statements.
 Real-device rendering and Breezy provider interaction remain unverified on a
 physical device.
+
+## 2026-12-29 - Release rehearsal, APK hardening and licence/privacy audit
+
+**Signing rehearsal and guide (0.8.2).** A throwaway PKCS12 keystore was
+created outside the repository and the release workflow command was run
+locally with the four `BITWEATHER_*` environment variables. PKCS12 has a single
+password: `keytool` prompts only for the keystore password and ignores a
+different `-keypass` value with a warning, so `docs/RELEASE.md` now requires
+`BITWEATHER_KEY_PASSWORD` to equal `BITWEATHER_KEYSTORE_PASSWORD` instead of
+claiming separate passwords. `app/build.gradle.kts` validates the decoded
+PKCS12 keystore, store password, key alias and key password at configuration
+time and fails with an error naming the offending variable; missing variables,
+a wrong store password and a wrong key password all exit non-zero and produce
+no APK, and release signing never falls back to the debug key. `docs/RELEASE.md`
+was rewritten in owner-step order (create key, store it, set secrets, change
+version/changelog, tag, check draft, publish, Obtainium) and warns that an
+installed debug build must be uninstalled first, losing its settings and
+placed widget.
+
+**Release APK hardening.** `dependenciesInfo` is disabled so the APK contains
+no Google Play dependency metadata block; `android:usesCleartextTraffic="false"`
+is explicit; the unused `FOREGROUND_SERVICE` permission merged from
+WorkManager is removed with `tools:node="remove"`. WorkManager 2.11.2 only
+enters `WorkForegroundKt.workForeground` (the API 26-30 foreground-service
+path) when `WorkSpec.expedited` is true, and `RefreshWorker`/`RefreshScheduler`
+use plain `Worker`/periodic/one-time builders without `setExpedited`,
+`setForeground` or `getForegroundInfo`. Verified on the signed release APK:
+APK Signature Scheme v2 with the throwaway certificate, versionName `0.8.2` /
+versionCode `11`, not debuggable, no fixture receiver/classes, `zipalign -c -P 16`
+successful, no build paths or user names in entries, and no debug markers.
+Remaining permissions and reasons: INTERNET (HTTPS Open-Meteo weather and
+geocoding), RECEIVE_BOOT_COMPLETED (BootReceiver refresh after boot),
+SET_ALARM (clock tap `ACTION_SHOW_ALARMS`, protected by DeskClock with this
+permission), Breezy standard/debug `READ_PROVIDER` (optional read-only Breezy
+integration), WAKE_LOCK and ACCESS_NETWORK_STATE (merged by WorkManager for
+worker execution and the Open-Meteo-only network constraint), AndroidX Core
+`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (signature-protected dynamic
+receivers), and the exported provider's `READ_WEATHER` permission.
+
+**Workflow.** `release.yml` and `build.yml` pin actions to commit SHAs with
+version comments (checkout v7.0.1, setup-java v6.3.0, setup-android v4.0.4,
+upload-artifact v7.0.2), checkout fetches all tags without persisting
+credentials, and a new `scripts/check_release_tag.py` step rejects a tag that
+does not match `versionName` or whose `versionCode` is not higher than the
+previous `v*` release tag. The changelog script extracts the 0.8.2 section and
+fails for an unknown version.
+
+**Licences and privacy.** `licenses/README.md` now lists all resolved runtime
+Apache-2.0 libraries (and OkHttp's MPL-2.0 Public Suffix notice), and the APK
+ships `assets/licenses/Apache-2.0.txt`, `GPL-3.0-or-later.txt` and
+`THIRD-PARTY-NOTICES.txt` alongside the three OFL font texts and the existing
+OkHttp notice; built-in icon packs and docs images are GPL-3.0-or-later. A
+privacy audit of every reachable git blob, commit message and committed image
+found no secrets, tokens, private keys, private coordinates or image
+EXIF/GPS metadata; the only email addresses are the third-party Press Start 2P
+OFL copyright contact and the project's GitHub noreply commit identity, and the
+only personal first name is Dennis.
