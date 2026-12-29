@@ -83,6 +83,7 @@ class ConfigActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var refresher: WeatherRefresher
     private val geocoding = GeocodingClient()
+    internal var placeSearch: (String) -> List<GeocodingResult> = { geocoding.search(it) }
     private val prettyJson = Json {
         prettyPrint = true
         encodeDefaults = true
@@ -110,6 +111,7 @@ class ConfigActivity : Activity() {
     private lateinit var updatedAtView: TextView
     private lateinit var currentDetailsView: TextView
     private lateinit var lastErrorView: TextView
+    private lateinit var searchErrorView: TextView
     private lateinit var rawValuesView: TextView
     private lateinit var previewDrawTimeView: TextView
     private lateinit var weatherStatusView: TextView
@@ -149,6 +151,7 @@ class ConfigActivity : Activity() {
     private lateinit var iconPackErrors: TextView
     private lateinit var chooseIconPackButton: Button
     private var updatingColorUi = false
+    private var lastSearchError: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -180,6 +183,7 @@ class ConfigActivity : Activity() {
         updatedAtView = findViewById(R.id.updated_at)
         currentDetailsView = findViewById(R.id.current_details)
         lastErrorView = findViewById(R.id.last_error)
+        searchErrorView = findViewById(R.id.last_search_error)
         rawValuesView = findViewById(R.id.raw_values)
         previewDrawTimeView = findViewById(R.id.preview_draw_time)
         weatherStatusView = findViewById(R.id.config_weather_status)
@@ -731,11 +735,13 @@ class ConfigActivity : Activity() {
         searchResults.removeAllViews()
         searchResults.visibility = View.GONE
         executor.execute {
-            val outcome = runCatching { geocoding.search(query) }
+            val outcome = runCatching { placeSearch(query) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 searchButton.isEnabled = true
                 outcome.onSuccess { results ->
+                    lastSearchError = null
+                    searchErrorView.text = getString(R.string.config_none)
                     if (results.isEmpty()) {
                         searchResults.visibility = View.GONE
                         showSearchStatus(getString(R.string.config_place_search_no_results))
@@ -747,12 +753,11 @@ class ConfigActivity : Activity() {
                     }
                 }.onFailure { error ->
                     searchResults.visibility = View.GONE
-                    showSearchStatus(
-                        getString(
-                            R.string.config_place_search_failed,
-                            error.message ?: error.javaClass.simpleName,
-                        ),
-                    )
+                    val technical = error.message?.takeIf { it.isNotBlank() }
+                        ?: error.javaClass.simpleName
+                    lastSearchError = ErrorPrivacy.cutUrlQueries("OPEN_METEO: $technical")
+                    searchErrorView.text = lastSearchError ?: getString(R.string.config_none)
+                    showSearchStatus(WeatherStatus.searchFailureSentence(this, error))
                 }
             }
         }
@@ -1402,6 +1407,8 @@ class ConfigActivity : Activity() {
         }
         val error = ErrorPrivacy.cutUrlQueries(settings.lastError)
         lastErrorView.text = error?.takeIf { it.isNotBlank() }
+            ?: getString(R.string.config_none)
+        searchErrorView.text = lastSearchError?.takeIf { it.isNotBlank() }
             ?: getString(R.string.config_none)
         rawValuesView.text = if (displaySnapshot == null) {
             getString(R.string.config_no_cached_data)

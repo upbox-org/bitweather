@@ -13,6 +13,7 @@
     <string name="main_refresh_button">Aktualisieren</string>
     <string name="main_no_weather">Noch keine Wetterdaten</string>
     <string name="main_weather_status">%1$s, aktualisiert um %2$s, von %3$s</string>
+    <string name="main_weather_status_dated">%1$s, aktualisiert am %2$s um %3$s, von %4$s</string>
     <string name="main_source_breezy">Breezy Weather</string>
     <string name="main_source_open_meteo">Open-Meteo</string>
     <string name="main_place_hint">Das ist das Wetter für %1$s. Wähle deinen Ort.</string>
@@ -26,6 +27,7 @@
     <string name="failure_network">Keine Internetverbindung.</string>
     <string name="failure_source_unreachable">Der Wetterdienst hat nicht geantwortet.</string>
     <string name="failure_invalid_data">Der Wetterdienst hat ungültige Daten geliefert.</string>
+    <string name="failure_cache_write">Das Wetter konnte nicht gespeichert werden. Ist der Speicher des Telefons voll?</string>
     <string name="failure_breezy_not_installed">Breezy Weather ist nicht installiert.</string>
     <string name="failure_breezy_permission">Der Zugriff auf Breezy Weather ist nicht erlaubt.</string>
     <string name="failure_breezy_sharing">Die Datenfreigabe in Breezy Weather ist ausgeschaltet.</string>
@@ -56,7 +58,7 @@
     <string name="config_place_searching">Suche läuft…</string>
     <string name="config_place_search_no_results">Keine Orte gefunden.</string>
     <string name="config_place_search_results">%1$d Orte gefunden. Wähle einen aus:</string>
-    <string name="config_place_search_failed">Suche fehlgeschlagen: %1$s</string>
+    <string name="config_place_search_failed">Suche fehlgeschlagen.</string>
     <string name="config_place_selected">%1$s ausgewählt</string>
     <string name="config_place_saved">Ort gespeichert.</string>
     <string name="config_place_advanced_label">Koordinaten eingeben</string>
@@ -109,6 +111,7 @@
     <string name="config_updated_at_value">%1$s (%2$d ms), %3$s</string>
     <string name="config_current_details_label">Aktuelle Zusatzwerte und Niederschlagsfenster (zwischengespeicherte Einheiten)</string>
     <string name="config_last_error_label">Letzter Fehler</string>
+    <string name="config_last_search_error_label">Letzter Fehler der Ortssuche</string>
     <string name="config_raw_values_label">Rohwerte (zwischengespeichertes WeatherSnapshot-JSON)</string>
     <string name="config_no_cached_data">Keine zwischengespeicherten Wetterdaten (null JSON).</string>
     <string name="config_diagnostics_show">Diagnose anzeigen</string>

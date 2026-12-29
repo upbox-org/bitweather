@@ -40,9 +40,12 @@ import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
 import org.upbox.weatherwidget.data.FileWeatherCache
 import org.upbox.weatherwidget.data.GeocodingResult
+import org.upbox.weatherwidget.data.HttpException
 import org.upbox.weatherwidget.data.IconPackInstallResult
 import org.upbox.weatherwidget.data.IconPackStore
+import org.upbox.weatherwidget.data.NetworkException
 import org.upbox.weatherwidget.data.PackTestSupport
+import org.upbox.weatherwidget.data.ParseException
 import org.upbox.weatherwidget.data.Place
 import org.upbox.weatherwidget.data.PrecipWindow
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
@@ -504,6 +507,103 @@ class ConfigActivityTest {
         val description = shadowManager.getViewFor(43)
             ?.findViewById<ImageView>(R.id.widget_bitmap)?.contentDescription?.toString()
         assertTrue(description.orEmpty().contains("München"))
+    }
+
+    private fun waitForText(
+        activity: ConfigActivity,
+        id: Int,
+        expected: String,
+    ): String {
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val shown = activity.findViewById<TextView>(id).text.toString()
+            if (shown == expected) return shown
+            Thread.sleep(10)
+        }
+        val shown = activity.findViewById<TextView>(id).text.toString()
+        assertEquals(expected, shown)
+        return shown
+    }
+
+    private fun textOf(view: View): String = buildString {
+        fun visit(node: View) {
+            if (node is TextView) append(node.text?.toString().orEmpty()).append('\n')
+            if (node is android.view.ViewGroup) {
+                for (index in 0 until node.childCount) visit(node.getChildAt(index))
+            }
+        }
+        visit(view)
+    }
+
+    private fun searchFailureCases() = listOf(
+        NetworkException("Open-Meteo geocoding network error: Unable to resolve host") to
+            "No internet connection.",
+        HttpException(503, "Open-Meteo geocoding returned HTTP 503") to
+            "The weather service did not answer.",
+        ParseException("Could not parse the Open-Meteo geocoding answer") to
+            "The weather service sent invalid data.",
+    )
+
+    @Test
+    fun `city search failures show plain sentences and keep technical text in diagnostics`() {
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val input = activity.findViewById<EditText>(R.id.place_search_input)
+        val button = activity.findViewById<Button>(R.id.place_search_button)
+        activity.findViewById<Button>(R.id.diagnostics_toggle).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        for ((error, expected) in searchFailureCases()) {
+            activity.placeSearch = { throw error }
+            input.setText("Berlin")
+            button.performClick()
+            val shown = waitForText(activity, R.id.place_search_status, expected)
+            assertFalse(
+                "technical text in search status: $shown",
+                shown.contains(error.message.orEmpty()),
+            )
+            val diagnostics = textOf(activity.findViewById(R.id.diagnostics_panel))
+            assertTrue(
+                "search error missing from diagnostics: $diagnostics",
+                diagnostics.contains(error.message.orEmpty()),
+            )
+        }
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `German city search failures show German plain sentences and keep technical text in diagnostics`() {
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val input = activity.findViewById<EditText>(R.id.place_search_input)
+        val button = activity.findViewById<Button>(R.id.place_search_button)
+        activity.findViewById<Button>(R.id.diagnostics_toggle).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val cases = listOf(
+            NetworkException("Open-Meteo geocoding network error: Unable to resolve host") to
+                "Keine Internetverbindung.",
+            HttpException(503, "Open-Meteo geocoding returned HTTP 503") to
+                "Der Wetterdienst hat nicht geantwortet.",
+            ParseException("Could not parse the Open-Meteo geocoding answer") to
+                "Der Wetterdienst hat ungültige Daten geliefert.",
+        )
+        for ((error, expected) in cases) {
+            activity.placeSearch = { throw error }
+            input.setText("Berlin")
+            button.performClick()
+            val shown = waitForText(activity, R.id.place_search_status, expected)
+            assertFalse(
+                "technical text in search status: $shown",
+                shown.contains(error.message.orEmpty()),
+            )
+            val diagnostics = textOf(activity.findViewById(R.id.diagnostics_panel))
+            assertTrue(
+                "search error missing from diagnostics: $diagnostics",
+                diagnostics.contains(error.message.orEmpty()),
+            )
+        }
+        controller.pause().stop().destroy()
     }
 
 }
