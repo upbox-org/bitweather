@@ -33,6 +33,8 @@
     <string name="failure_breezy_sharing">Die Datenfreigabe in Breezy Weather ist ausgeschaltet.</string>
     <string name="failure_breezy_version">Diese Version von Breezy Weather wird nicht unterstützt.</string>
     <string name="failure_breezy_too_few_days">Breezy Weather hat für diesen Ort weniger als 5 Vorhersagetage.</string>
+    <string name="failure_breezy_not_located">Breezy Weather hat deinen Standort noch nicht gefunden. Öffne Breezy Weather einmal.</string>
+    <string name="failure_breezy_no_weather">Breezy Weather hat für diesen Ort noch kein Wetter. Öffne Breezy Weather einmal.</string>
     <string name="failure_breezy_other">Breezy Weather konnte nicht gelesen werden.</string>
     <string name="failure_other">Aktualisierung fehlgeschlagen.</string>
 

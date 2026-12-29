@@ -13,18 +13,77 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import maestro_helper as helper  # noqa: E402
-import screenshots_diff as diff  # noqa: E402
+
+FIXED_EPOCH = 1797883320.0  # 2026-12-21 21:02:00 Europe/Berlin
+
+# Real Android 16 output excerpts from the emulator (evidence folder
+# block9/.../record/evidence/*/dumpsys_window.txt and the lead's
+# real-dumpsys-window-{displays,windows}.txt captures, cut to the lines used).
+REAL_DISPLAYS_STATUS_BARS = """\
+  WindowInsetsStateController
+    InsetsState
+      mDisplayFrame=Rect(0, 0 - 1080, 2400)
+        InsetsSource id=a5910000 type=statusBars frame=[0,0][1080,136] visible=true flags= sideHint=TOP boundingRects=null
+        InsetsSource id=3 type=ime frame=[0,0][0,0] visible=false flags= sideHint=NONE boundingRects=null
+"""
+
+REAL_DISPLAYS_EARLY_BOOT = """\
+WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)
+  WindowInsetsStateController
+    InsetsState
+      mDisplayFrame=Rect(0, 0 - 1080, 2400)
+        InsetsSource id=3 type=ime frame=[0,0][0,0] visible=false flags= sideHint=NONE boundingRects=null
+"""
+
+REAL_WINDOWS_STATUS_BAR = """\
+WINDOW MANAGER WINDOWS (dumpsys window windows)
+  Window #4 Window{26e5bef u0 StatusBar}:
+    mDisplayId=0 mSession=Session{e20b642 901:u0a10124} mClient=android.os.BinderProxy@413a1c9
+    mAttrs={(0,0)(fillx136) gr=TOP CENTER_VERTICAL sim={adjust=pan} layoutInDisplayCutoutMode=always ty=STATUS_BAR fmt=TRANSLUCENT
+    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+    Frames: parent=[0,0][1080,2400] display=[0,0][1080,2400] frame=[0,0][1080,136] last=[0,0][1080,136] insetsChanged=false
+     surface=[0,0][0,0]
+  Window #5 Window{7fbc6a8 u0 InputMethod}:
+    Frames: parent=[0,0][1080,2400] display=[0,0][1080,2400] frame=[540,2400][540,2400] last=[540,2400][540,2400] insetsChanged=false
+"""
+
+REAL_EXIT_INFO_APP_CRASH = """\
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 2026-12-21 21:02:45.442
+  package: org.upbox.weatherwidget
+    Historical Process Exit for uid=10167
+        ApplicationExitInfo #0:
+          timestamp=2026-12-21 21:02:39.803 pid=5135 realUid=10167 packageUid=10167 definingUid=10167 user=0
+          process=org.upbox.weatherwidget reason=4 (CRASH) subreason=0 (UNKNOWN) status=0
+          importance=400 pss=0,00 rss=0,00 description=null state=empty trace=null
+"""
+
+REAL_EXIT_INFO_OLD_ANR = """\
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 2026-12-21 21:02:45.442
+  package: app.lawnchair.upbox.debug
+    Historical Process Exit for uid=10155
+        ApplicationExitInfo #3:
+          timestamp=2026-12-21 20:50:59.099 pid=3247 realUid=10155 packageUid=10155 definingUid=10155 user=0
+          process=app.lawnchair.upbox.debug reason=6 (ANR) subreason=0 (UNKNOWN) status=0
+          importance=100 pss=0,00 rss=0,00 description=bg anr: Process ProcessRecord{cf1cab0 3247:app.lawnchair.upbox.debug/u0a155} failed to complete startup state=empty trace=/data/system/procexitstore/anr_2026-12-21-20-50-56-442.gz
+"""
 
 
 def _completed(stdout: bytes = b"", stderr: bytes = b"", rc: int = 0) -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess([], rc, stdout, stderr)
 
 
-def _png(width: int, height: int, rows: list[tuple[int, int, int]]) -> bytes:
-    rgb = b"".join(bytes(rows[y]) * width for y in range(height))
-    path = Path(tempfile.mkdtemp()) / "frame.png"
-    diff.write_png(path, width, height, rgb)
-    return path.read_bytes()
+def _raw(width: int, height: int, rows: list[tuple[int, int, int, int]]) -> bytes:
+    """Raw `adb exec-out screencap` bytes: 16-byte header + RGBA rows."""
+    header = (
+        width.to_bytes(4, "little")
+        + height.to_bytes(4, "little")
+        + (1).to_bytes(4, "little")
+        + (0).to_bytes(4, "little")
+    )
+    body = b"".join(bytes(row) * width for row in rows)
+    return header + body
 
 
 class HelperTests(unittest.TestCase):
@@ -62,43 +121,73 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertNotIn("uiautomator", repr(calls))
 
-    def test_status_bar_height_parses_dumpsys(self) -> None:
-        helper._shell = lambda *args, timeout=30: _completed(  # type: ignore[assignment]
-            b"Window #1 Window{abc u0 StatusBar}:\n  mFrame=[0,0][1080,136] last=[0,0][1080,136]\n"
-        )
+    def test_status_bar_height_parses_real_displays_dump(self) -> None:
+        calls: list[tuple[str, ...]] = []
+
+        def fake_shell(*args, timeout=30):
+            calls.append(tuple(str(a) for a in args))
+            return _completed(REAL_DISPLAYS_STATUS_BARS.encode())
+
+        helper._shell = fake_shell  # type: ignore[assignment]
         self.assertEqual(helper._status_bar_height(), 136)
+        self.assertEqual(calls[0], ("dumpsys", "window", "displays"))
+
+    def test_status_bar_height_falls_back_to_real_windows_dump(self) -> None:
+        calls: list[tuple[str, ...]] = []
+
+        def fake_shell(*args, timeout=30):
+            calls.append(tuple(str(a) for a in args))
+            if tuple(str(a) for a in args) == ("dumpsys", "window", "displays"):
+                return _completed(REAL_DISPLAYS_EARLY_BOOT.encode())
+            return _completed(REAL_WINDOWS_STATUS_BAR.encode())
+
+        helper._shell = fake_shell  # type: ignore[assignment]
+        self.assertEqual(helper._status_bar_height(), 136)
+        self.assertEqual(calls, [("dumpsys", "window", "displays"), ("dumpsys", "window", "windows")])
 
     def test_status_bar_height_raises_real_error(self) -> None:
-        helper._shell = lambda *args, timeout=30: _completed(b"nothing useful\n")  # type: ignore[assignment]
+        helper._shell = lambda *args, timeout=30: _completed(  # type: ignore[assignment]
+            REAL_DISPLAYS_EARLY_BOOT.encode()
+        )
         with self.assertRaises(RuntimeError) as ctx:
             helper._status_bar_height()
         self.assertIn("could not determine status bar height", str(ctx.exception))
 
+    def _fake_raw(self, frames: list[bytes]):
+        def fake_run(args: list[str], timeout: int = 30):
+            return subprocess.CompletedProcess(args, 0, next(iterator), b"")
+
+        iterator = iter(frames)
+        helper._run = fake_run  # type: ignore[assignment]
+
     def test_settle_ignores_status_bar_changes(self) -> None:
-        top_a, top_b = (10, 20, 30), (200, 100, 50)
-        body = (11, 21, 31)
-        frames = iter([
-            _png(8, 6, [top_a, top_a, body, body, body, body]),
-            _png(8, 6, [top_b, top_b, body, body, body, body]),
+        top_a, top_b = (10, 20, 30, 255), (200, 100, 50, 255)
+        body = (11, 21, 31, 255)
+        self._fake_raw([
+            _raw(8, 6, [top_a, top_a, body, body, body, body]),
+            _raw(8, 6, [top_b, top_b, body, body, body, body]),
         ])
-        helper._screencap_png = lambda: next(frames)  # type: ignore[assignment]
         helper._status_bar_height = lambda: 2  # type: ignore[assignment]
         self.assertEqual(helper.wait_until_still(timeout=2.0), 2)
 
     def test_settle_waits_for_changing_body_then_equal(self) -> None:
-        frame_a = _png(8, 6, [(11, 21, 31)] * 6)
-        frame_b = _png(8, 6, [(12, 22, 32)] * 6)
-        frames = iter([frame_a, frame_b, frame_b])
-        helper._screencap_png = lambda: next(frames)  # type: ignore[assignment]
+        frame_a = _raw(8, 6, [(11, 21, 31, 255)] * 6)
+        frame_b = _raw(8, 6, [(12, 22, 32, 255)] * 6)
+        self._fake_raw([frame_a, frame_b, frame_b])
         helper._status_bar_height = lambda: 0  # type: ignore[assignment]
         self.assertEqual(helper.wait_until_still(timeout=2.0), 3)
 
     def test_settle_timeout_reports_screen_did_not_settle(self) -> None:
-        frames = [_png(8, 6, [(10, 20, 30)] * 6), _png(8, 6, [(40, 50, 60)] * 6)]
-        def endless() -> bytes:
+        frames = [
+            _raw(8, 6, [(10, 20, 30, 255)] * 6),
+            _raw(8, 6, [(40, 50, 60, 255)] * 6),
+        ]
+
+        def endless(args: list[str], timeout: int = 30):
             frames.append(frames.pop(0))
-            return frames[-1]
-        helper._screencap_png = endless  # type: ignore[assignment]
+            return subprocess.CompletedProcess(args, 0, frames[-1], b"")
+
+        helper._run = endless  # type: ignore[assignment]
         helper._status_bar_height = lambda: 0  # type: ignore[assignment]
         old_interval = helper.SETTLE_INTERVAL
         helper.SETTLE_INTERVAL = 0.05
@@ -108,6 +197,147 @@ class HelperTests(unittest.TestCase):
         finally:
             helper.SETTLE_INTERVAL = old_interval
         self.assertIn("screen did not settle", str(ctx.exception))
+
+
+class CrashCheckTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.logs = Path(self.tmp.name)
+        self.old_config = dict(helper.CONFIG)
+        self.old_run = helper._run
+        helper.CONFIG.clear()
+        helper.CONFIG.update(serial="emulator-5556", adb="/fake/adb", log_dir=str(self.logs))
+        (self.logs / "flow-start-time.txt").write_text(f"{FIXED_EPOCH}\n", encoding="utf-8")
+        self.start = FIXED_EPOCH
+
+    def tearDown(self) -> None:
+        helper.CONFIG.clear()
+        helper.CONFIG.update(self.old_config)
+        helper._run = self.old_run
+        self.tmp.cleanup()
+
+    def _completed(self, rc: int, text: str | bytes) -> subprocess.CompletedProcess:
+        data = text.encode() if isinstance(text, str) else text
+        return subprocess.CompletedProcess([], rc, data, b"")
+
+    def _clean_logcat(self, start: float = FIXED_EPOCH) -> str:
+        return (
+            f"{start + 0.1:.3f}  100  200 I ActivityTaskManager: hello\n"
+            f"{start + 1.1:.3f}  100  200 I ActivityTaskManager: bye\n"
+        )
+
+    def _clean_exit_info(self, package: str) -> str:
+        return (
+            "ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)\n"
+            "Last Timestamp of Persistence Into Persistent Storage: 2026-12-21 21:02:45.442\n"
+            f"  package: {package}\n"
+            "    Historical Process Exit for uid=10167\n"
+        )
+
+    def _install_fake(self, logcat_result, exit_info: dict[str, str] | None = None, calls: list | None = None):
+        exit_info = exit_info or {}
+
+        def fake_run(args: list[str], timeout: int = 30):
+            if calls is not None:
+                calls.append(args)
+            if "logcat" in args:
+                if isinstance(logcat_result, Exception):
+                    raise logcat_result
+                return logcat_result
+            package = args[-1] if "exit-info" in args else ""
+            return self._completed(0, exit_info.get(package, self._clean_exit_info(package)))
+
+        helper._run = fake_run  # type: ignore[assignment]
+
+    def test_dead_adb_fails_never_passes(self) -> None:
+        for result in (
+            self._completed(1, "error: device offline\n"),
+            subprocess.TimeoutExpired(["adb"], 30),
+        ):
+            with self.subTest(result=result):
+                self._install_fake(result)
+                with self.assertRaises(RuntimeError):
+                    helper.no_crash()
+
+    def test_empty_logcat_answer_fails(self) -> None:
+        self._install_fake(self._completed(0, b""))
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.no_crash()
+        self.assertIn("no lines", str(ctx.exception))
+
+    def test_failed_or_empty_exit_info_fails_never_passes(self) -> None:
+        for result in (self._completed(1, "error: device offline\n"), self._completed(0, b"")):
+            with self.subTest(result=result):
+                def fake_run(args: list[str], timeout: int = 30):
+                    if "logcat" in args:
+                        return self._completed(0, self._clean_logcat())
+                    if "exit-info" in args and args[-1] == "org.upbox.weatherwidget":
+                        return result
+                    package = args[-1] if "exit-info" in args else ""
+                    return self._completed(0, self._clean_exit_info(package))
+
+                helper._run = fake_run  # type: ignore[assignment]
+                with self.assertRaises(RuntimeError):
+                    helper.no_crash()
+
+    def test_crash_followed_by_5000_lines_is_found(self) -> None:
+        lines = [
+            f"{self.start + 0.05:.3f}  100  200 I ActivityTaskManager: start",
+            f"{self.start + 0.1:.3f}  101  202 E AndroidRuntime: FATAL EXCEPTION: main org.upbox.weatherwidget",
+        ]
+        lines += [
+            f"{self.start + 1.0 + i * 0.001:.3f}  100  200 I Tag: harmless {i}"
+            for i in range(5000)
+        ]
+        calls: list = []
+        self._install_fake(self._completed(0, "\n".join(lines) + "\n"), calls=calls)
+        result = helper.no_crash()
+        self.assertFalse(result["ok"])
+        logcat_call = next(call for call in calls if "logcat" in call)
+        self.assertIn("-b", logcat_call)
+        self.assertIn("main,system,crash", logcat_call)
+        self.assertIn("-T", logcat_call)
+        self.assertIn("-v", logcat_call)
+        self.assertIn("epoch", logcat_call)
+        self.assertNotIn("-t", logcat_call)
+
+    def test_crash_only_in_exit_info_is_found(self) -> None:
+        exit_info = {"org.upbox.weatherwidget": REAL_EXIT_INFO_APP_CRASH}
+        self._install_fake(self._completed(0, self._clean_logcat()), exit_info=exit_info)
+        result = helper.no_crash()
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("reason=4 (CRASH)" in hit for hit in result["hits"]))
+
+    def test_old_exit_info_failure_before_flow_start_is_ignored(self) -> None:
+        exit_info = {"app.lawnchair.upbox.debug": REAL_EXIT_INFO_OLD_ANR}
+        self._install_fake(self._completed(0, self._clean_logcat()), exit_info=exit_info)
+        result = helper.no_crash()
+        self.assertTrue(result["ok"])
+
+    def test_buffer_not_reaching_start_fails(self) -> None:
+        text = (
+            f"{self.start + 10.0:.3f}  100  200 I Tag: too young\n"
+            f"{self.start + 11.0:.3f}  100  200 I Tag: too young 2\n"
+        )
+        self._install_fake(self._completed(0, text))
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.no_crash()
+        self.assertIn("does not reach back", str(ctx.exception))
+
+    def test_clean_case_passes_with_lines_span_and_packages(self) -> None:
+        self._install_fake(self._completed(0, self._clean_logcat()))
+        result = helper.no_crash()
+        self.assertTrue(result["ok"])
+        log = (self.logs / "widget_taps_nocrash.log").read_text()
+        self.assertIn("PASS: no fatal crash or ANR", log)
+        self.assertIn("in 2 logcat lines", log)
+        self.assertIn(f"span {self.start + 0.100:.3f}..{self.start + 1.100:.3f}", log)
+        for package in (
+            "org.upbox.weatherwidget",
+            "org.breezyweather",
+            "org.breezyweather.debug",
+        ):
+            self.assertIn(package, log)
 
 
 if __name__ == "__main__":

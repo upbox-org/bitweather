@@ -81,6 +81,7 @@ class ConfigActivity : Activity() {
     private lateinit var settings: SharedPrefsWeatherSettings
     private lateinit var iconPackStore: IconPackStore
     private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var refresher: WeatherRefresher
     private val geocoding = GeocodingClient()
     internal var placeSearch: (String) -> List<GeocodingResult> = { geocoding.search(it) }
     private val prettyJson = Json {
@@ -157,6 +158,7 @@ class ConfigActivity : Activity() {
         setContentView(R.layout.activity_config)
 
         repository = WeatherRepository.create(this)
+        refresher = WeatherRefresher(applicationContext) { repository }
         settings = SharedPrefsWeatherSettings(this)
         iconPackStore = IconPackStore(this)
 
@@ -499,6 +501,7 @@ class ConfigActivity : Activity() {
 
     override fun onDestroy() {
         previewController.shutdown()
+        refresher.shutdown()
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -832,31 +835,26 @@ class ConfigActivity : Activity() {
     private fun refreshNow() {
         refreshButton.isEnabled = false
         weatherStatusView.text = getString(R.string.config_refreshing)
-        executor.execute {
-            val result = repository.refresh()
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                refreshButton.isEnabled = true
-                render()
-                WeatherDataProvider.notifyChanged(this)
-                BitweatherWidgetProvider.updateAllWidgets(this)
-                previewController.render()
-                val message = when (result) {
-                    is RefreshResult.Success -> {
-                        val source = WeatherStatus.sourceLabel(this, result.snapshot.source)
-                        getString(R.string.config_refresh_success, source)
-                    }
-                    is RefreshResult.Failure -> WeatherStatus.failureSentence(
-                        this,
-                        WeatherStatus.effectiveError(
-                            settings.mode,
-                            settings.lastError,
-                            BreezyAccess.status(this).any { it.installed && it.permissionGranted },
-                        ),
-                    ) ?: getString(R.string.config_refresh_failed)
+        refresher.refresh { result ->
+            if (isFinishing || isDestroyed) return@refresh
+            refreshButton.isEnabled = true
+            render()
+            previewController.render()
+            val message = when (result) {
+                is RefreshResult.Success -> {
+                    val source = WeatherStatus.sourceLabel(this, result.snapshot.source)
+                    getString(R.string.config_refresh_success, source)
                 }
-                Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                is RefreshResult.Failure -> WeatherStatus.failureSentence(
+                    this,
+                    WeatherStatus.effectiveError(
+                        settings.mode,
+                        settings.lastError,
+                        BreezyAccess.status(this).any { it.installed && it.permissionGranted },
+                    ),
+                ) ?: getString(R.string.config_refresh_failed)
             }
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         }
     }
 

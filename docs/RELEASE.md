@@ -115,10 +115,12 @@ secrets.
 
 - Update `versionName` and `versionCode` in `app/build.gradle.kts` (currently
   `0.9.0` / `12`). `versionCode` must be higher than in the previous `v*` tag.
-- Add a `## [<version>] - unreleased` section to `CHANGELOG.md`; it must be
-  non-empty because the workflow uses it as the release notes.
-- Commit and push to `main`. Run `bash scripts/check.sh` locally if you want
-  the full quality gate before tagging.
+- Add a `## [<version>] - unreleased` section to `CHANGELOG.md`; the workflow
+  uses it as the release notes and later requires real text under the dated
+  heading.
+- Commit and push to `main`. The full quality gate is mandatory on the exact
+  release commit; run it in the next step after setting the release date and
+  fingerprint.
 
 ## 5. Put the release date and fingerprint in the docs
 
@@ -140,6 +142,11 @@ Before tagging, make all public facts match the release:
   `origin/main`. Do not tag until `README.md` contains the fingerprint and
   `CHANGELOG.md` has the release date; the tagged commit must be on
   `origin/main`.
+- On the clean checkout at the exact commit to release, run
+  `bash scripts/check.sh` and wait for `PASS`. On a clean tree it records the
+  checked commit in `build/check-gate-commit.txt` (ignored by Git). The release
+  tag check refuses a missing stamp or one that does not match `HEAD`; fix the
+  cause, commit, push, and run the full gate again if needed.
 
 ## 6. Tag the release
 
@@ -157,7 +164,8 @@ The tag must be `v<versionName>`, and its commit must be on `origin/main`
 full history and all branch refs (`fetch-depth: 0`), then checks the tag against
 `versionName`, the exact release date and text of the `CHANGELOG.md` section,
 the previous `v*` tag's `versionCode`, and membership on `origin/main`. Then it
-runs lint, unit tests and `assembleRelease` with the four secrets. It names the APK `bitweather-<version>.apk`, extracts the
+runs the static Python checks (`scripts/check_static.sh`), lint, unit tests and
+`assembleRelease` with the four secrets. It names the APK `bitweather-<version>.apk`, extracts the
 matching `CHANGELOG.md` section and creates a draft GitHub release. If something
 fails, fix it and bump the version for a new tag; do not reuse a published
 tag/version.

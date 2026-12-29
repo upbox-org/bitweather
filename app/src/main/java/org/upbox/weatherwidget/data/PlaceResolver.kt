@@ -81,6 +81,14 @@ object PlaceResolver {
         return if (place == snapshot.place) snapshot else snapshot.copy(place = place)
     }
 
+    /**
+     * True for a real position. Breezy lists a place at exactly 0/0 until it has found
+     * the phone. This is the only place for that rule: [BreezyProviderAccess] applies it
+     * to Breezy's list and [SharedPrefsWeatherSettings] to the remembered Breezy place.
+     */
+    fun isLocated(lat: Double, lon: Double): Boolean =
+        lat in -90.0..90.0 && lon in -180.0..180.0 && (lat != 0.0 || lon != 0.0)
+
     fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val dLat = radians(lat2 - lat1)
         val dLon = radians(lon2 - lon1)

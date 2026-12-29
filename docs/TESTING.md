@@ -219,8 +219,8 @@ no clock masks):
   logcat may have been cleared).
 - On every failed flow (and boot failure), before anything is stopped or
   logcat cleared, `scripts/ui_evidence.py` saves a screenshot, `logcat -b all`,
-  `dumpsys window`, `dumpsys activity activities`, exit-info of the launcher,
-  `dumpsys activity oom`, `/proc/meminfo`, `dumpsys meminfo -s`,
+  `dumpsys window`, `dumpsys activity activities`, exit-info of the launcher
+  and the three app packages, `dumpsys activity oom`, `/proc/meminfo`, `dumpsys meminfo -s`,
   `dumpsys appwidget`, `dumpsys role` and the extracted widget deletion lines
   into `out/evidence/`. If the launcher reports `Deleting widget not found in
   db: appWidgetId=...` or `Removing invalid widget: id=...`, the flow is
@@ -237,10 +237,26 @@ no clock masks):
   one fails with `IllegalStateException: UiAutomationService ... already
   registered`.
 - Before every `takeScreenshot` the flows call the helper endpoint
-  `/settle-screen` (`maestro/settle_screen.js`). It takes two screenshots at
-  least 300 ms apart, decodes them and compares the pixels below the status bar
-  exactly. It repeats until two consecutive screenshots match; after about 15 s
-  it fails with `screen did not settle` (logged in `screen_settle.log`).
+  `/settle-screen` (`maestro/settle_screen.js`). It takes two raw screencaps
+  (`adb exec-out screencap`, skipping the status-bar rows) at least 300 ms
+  apart and compares the pixels exactly. Raw bytes avoid slow PNG encode/decode
+  on a loaded host. It repeats until two consecutive screenshots match; after
+  45 s it fails with `screen did not settle` (logged in `screen_settle.log`).
+  `scripts/ui-test.sh` puts the last `FAIL` line from `helper.log` into
+  `flow-results.txt` so helper failures do not show only as `Unknown error`.
+- `GET /no-crash` reads logcat from the device flow-start time
+  (`flow-start-time.txt` written by `ui-test.sh` from `date +%s.%N`) using
+  `logcat -d -b main,system,crash -T <start> -v epoch`. A dead or timed-out
+  adb, an empty answer, or a buffer that does not reach back to the start
+  fails the check instead of passing. `ui-test.sh` enlarges the log buffer to
+  16 MB (`logcat -G 16M`) at boot and before each flow so the ring buffer
+  reaches back to the flow start. The helper also reads
+  `dumpsys activity exit-info` for `org.upbox.weatherwidget`,
+  `org.breezyweather` and `org.breezyweather.debug` using the shared parser
+  in `scripts/crash_check.py` (`reason=4 (CRASH)`, `reason=5 (CRASH_NATIVE)`
+  or `reason=6 (ANR)` at or after the flow start fail). The PASS line names
+  the logcat line count, time span and checked packages. `ui_evidence.py` uses
+  the same exit-info parser and writes `exit_info_crashes.txt`.
 - `scripts/check_widget_colors.py` verifies that every pixel in a widget area
   is within 8 per channel of the state palette (wallpaper, text, text/icon
   outline contrast colours, or an opaque colour of the active icon pack PNGs).
@@ -253,10 +269,17 @@ no clock masks):
   reference passes, a 0.999 scaled capture and a quarter-pixel shifted capture
   fail, one removed 3x3 letter cell fails, a text colour change of 8 passes
   (known limit) and a change of 10 fails; it also reports palette close pairs.
-- `scripts/test_maestro_helper.py` tests the helper offline with a fake adb
-  and screenshot layer: retries always start with HOME, a missing widget fails
-  after 4 attempts with its own text, settle ignores status-bar changes, waits
-  through changing frames and times out with `screen did not settle`.
+- `scripts/test_maestro_helper.py` tests the helper offline with real
+  emulator `dumpsys` excerpts and fake adb/screencap layer: status-bar height
+  from `dumpsys window displays` and the early-boot `dumpsys window windows`
+  fallback, raw screencap settle ignoring status-bar changes, waiting through
+  changing frames and timing out with `screen did not settle`, plus the crash
+  check (dead/empty adb, crash followed by 5000 lines, crash only in
+  exit-info, old exit-info ignored, buffer not reaching flow start, clean
+  pass). `scripts/test_ui_flow_logic.py` runs with a fake adb and without a
+  built APK (`BITWEATHER_UI_LIB_ONLY=1`), checks the helper FAIL line in
+  `flow-results.txt`, the stored `last_error` check, airplane-mode cleanup and
+  that failed flows make `finish_flows` exit non-zero.
 - `scripts/test_visual_checks.py` is part of `scripts/check.sh`, uses only the
   standard library and works on the committed goldens. It requires EQUAL for
   every golden with itself and an unchanged copy; DIFFERENT for a widget-erased
