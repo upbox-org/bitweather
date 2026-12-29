@@ -17,16 +17,19 @@ bitweather is a free Android weather app with a pixel-art home-screen widget. It
 
 ### Changes since 0.8.2
 
-- Detail row: precipitation reads "until 22:00" or "60% from 23:00" (the screen reader uses the same words in full), every value gets the width it needs with digits at least 5.1 dp high, and row height and icon size stay the same in every weather (`WidgetDetailRow`, `PrecipitationText`).
-- Clock in battery saver: the widget clock redraws at each full minute, also from a frozen process, and on Android 12 and newer it uses one exact alarm per minute so it stays right in battery saver; Android 8 to 11 stays as described under known limits (`WidgetClockTicker`).
-- Size fallback: when the launcher reports no widget size after pinning on Android 12 and newer, the app sends several sizes in one update and retries with fewer near the bitmap memory limit (`WidgetUnknownSize`).
-- Forecast day tap: a tapped day opens in Breezy Weather even when Breezy has to start first; the lookup runs off the main thread for up to 10 seconds, shows a short toast after 800 ms, and falls back to today when no date matches (`BreezyForecastTapActivity`).
-- Micro 5 and Jersey 15 now match the digit height of Press Start 2P instead of sharing its step numbers and are measured by drawn letters; date and place keep a gap of at least two digits before stepping down (`WidgetTextSteps`, `WidgetTextMetrics`).
-- App screens: main screen and settings use plain language, a live widget preview, sample values, clearer privacy notes and an in-app licences screen (`MainActivity`, `ConfigActivity`, `WidgetPreview`, `LicencesActivity`).
-- App icon: drawn from one text grid and generated as foreground, background and monochrome vector drawables, without seams between shapes (`scripts/gen_app_icon.py`, `scripts/check_app_icon.py`).
-- Widget-list preview: a static picture drawn by the real renderer from shared example weather in English and German (`previewImage`, 960x450 px).
-- Bug report form: a GitHub issue form asks for app version, Android version, launcher, weather source, optional diagnostics and a screenshot, and is linked from the README.
-- Release build: release workflow with pinned actions, tag/version and previous `versionCode` checks, signing validation without a debug fallback, hardened APK metadata, and licence and third-party notices inside the APK.
+- Detail row: precipitation now reads as "until 22:00" or "60% from 23:00", every value gets the room it needs, and the row keeps the same height in every weather.
+- Clock in battery saver: the widget clock updates on the full minute, also when the app is not open, and stays correct in battery saver on Android 12 and newer; on Android 8 to 11 see Known limits.
+- Size fallback: if the launcher reports no widget size on Android 12 and newer, the widget fills the cell instead of showing a small fixed-size block.
+- Forecast day tap: tapping a forecast day opens that day in Breezy Weather, even when Breezy has to start first.
+- Micro 5 and Jersey 15 now match the text height of Press Start 2P, with a clearer gap between date and place.
+- App screens: main screen and settings use plain language, show a live widget preview and sample values, and include an in-app licences screen.
+- App icon: a new pixel-art cloud and rain icon, with a matching single-colour version for themed icons.
+- Widget list: the widget picker shows a real preview picture in English and German.
+- Bug report form: a GitHub issue form asks for the details needed to reproduce a problem.
+
+### Install
+
+Download the APK attached to this release and open it, or add `https://github.com/upbox-org/bitweather` as an app source in Obtainium. Android asks once to allow installs from this source.
 
 ### Known limits
 
