@@ -1245,12 +1245,16 @@ The intent also names the place whose list was used
 (`MAIN_ACTIVITY_LOCATION_FORMATTED_ID`). The widget prefers the current position,
 but Breezy opens its first place when none is named, so with several places the
 tap could show another place and, with a list starting on another day, another day.
+When the widget's weather came from Open-Meteo, the day opens in Breezy's nearest
+place within 30 km of the widget's place, and without such a place Breezy's start
+page opens, because the page of a day does not say which place it shows.
 `maestro/widget_tap_cold.yaml` holds Breezy's start for 3 s; 0.8.2 selects
 21 December there, the new code the tapped 23 December.
 Without that artificial delay, with battery saver on and a busy computer, the
 right day was in front 9.9 s after the tap and drawn after about 13 s. Breezy's
 list was there after 5.8 s of the 10 s limit; the rest is Breezy's own start. If
-the list takes longer than the limit, Breezy opens on today.
+the list takes longer than the limit, Breezy opens on today (on its start page
+when the weather came from Open-Meteo).
 
 ## 2026-12-29 - Release rehearsal and APK hardening
 

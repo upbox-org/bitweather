@@ -22,11 +22,13 @@ private data class RawBreezyDailyDateDto(
  * What Breezy is asked to open. [dailyIndex] counts in the list of [locationId],
  * Breezy's own id of that place (its `formattedId`). Without an id Breezy opens
  * its first place, so an index other than today never comes without one.
+ * [startPage] asks for Breezy's normal start page instead, which names its place.
  */
 data class BreezyForecastResolution(
     val variant: BreezyVariant,
     val dailyIndex: Int,
     val locationId: String? = null,
+    val startPage: Boolean = false,
 )
 
 /**
@@ -37,9 +39,15 @@ data class BreezyForecastResolution(
  * entries that lack temperatures still occupy their index. Any unreadable or
  * incompatible provider or a missing date yields [TODAY], which Breezy's
  * DetailsViewModel maps to its today index.
+ *
+ * Weather from Open-Meteo belongs to a place of bitweather, not of Breezy. The
+ * day then opens in Breezy's nearest place within [NEAR_PLACE_KM]. If there is
+ * none, or Breezy does not answer, Breezy's start page opens: the page of a
+ * day does not say which place it shows.
  */
 object BreezyForecastResolver {
     const val TODAY = -1
+    const val NEAR_PLACE_KM = 30.0
 
     /**
      * Blocks until Breezy's provider answers, which includes starting Breezy;
@@ -51,45 +59,66 @@ object BreezyForecastResolver {
         variants: List<BreezyVariant> = BreezyContract.VARIANTS,
     ): BreezyForecastResolution? {
         val app = context.applicationContext
-        val today = today(app, variants) ?: return null
+        val withoutAnswer = withoutAnswer(app, variants) ?: return null
         // The provider is unreadable without its dangerous read permission.
-        if (!BreezyProviderAccess.hasPermission(app, today.variant)) return today
+        if (!BreezyProviderAccess.hasPermission(app, withoutAnswer.variant)) return withoutAnswer
         return try {
-            resolveNow(app, today, targetDate)
+            resolveNow(app, withoutAnswer, targetDate)
         } catch (_: Exception) {
-            today
+            withoutAnswer
         }
     }
 
-    /** Opens today without asking the provider; null if Breezy is not installed. */
-    fun today(
+    /** What to open when Breezy says nothing useful; null if Breezy is not installed. */
+    fun withoutAnswer(
         context: Context,
         variants: List<BreezyVariant> = BreezyContract.VARIANTS,
     ): BreezyForecastResolution? {
         val app = context.applicationContext
         val installed = BreezyProviderAccess.installedVariants(app, variants)
-        val variant = installed.firstOrNull { BreezyProviderAccess.hasPermission(app, it) }
-            ?: installed.firstOrNull()
-            ?: return null
-        return BreezyForecastResolution(variant, TODAY)
+        val readable = installed.firstOrNull { BreezyProviderAccess.hasPermission(app, it) }
+        val variant = readable ?: installed.firstOrNull() ?: return null
+        val startPage = readable != null && openMeteoPlace(app) != null
+        return BreezyForecastResolution(variant, TODAY, startPage = startPage)
+    }
+
+    /** The widget's place if its weather came from Open-Meteo, else null. */
+    private fun openMeteoPlace(context: Context): Place? =
+        FileWeatherCache.forContext(context).read()
+            ?.takeIf { it.source == WeatherSource.OPEN_METEO }
+            ?.place
+
+    /** The place whose list the tapped day belongs to, or null if Breezy has none. */
+    private fun locationFor(
+        context: Context,
+        variant: BreezyVariant,
+    ): BreezyProviderAccess.LocationRow? {
+        val place = openMeteoPlace(context)
+            ?: return BreezyProviderAccess.queryPrimaryLocation(context, variant)
+        fun distance(row: BreezyProviderAccess.LocationRow) =
+            PlaceResolver.distanceKm(place.lat, place.lon, row.lat, row.lon)
+        return BreezyProviderAccess.queryLocations(context, variant)
+            .filter { distance(it) <= NEAR_PLACE_KM }
+            .minByOrNull { distance(it) }
     }
 
     private fun resolveNow(
         context: Context,
-        today: BreezyForecastResolution,
+        withoutAnswer: BreezyForecastResolution,
         targetDate: String,
     ): BreezyForecastResolution {
-        val variant = today.variant
+        val variant = withoutAnswer.variant
         BreezyProviderAccess.requireCompatibleVersion(context, variant)
-        val location = BreezyProviderAccess.queryPrimaryLocation(context, variant)
-        if (location.id.isBlank()) return today
+        val location = locationFor(context, variant)
+        if (location == null || location.id.isBlank()) return withoutAnswer
         val jsonText = BreezyProviderAccess.queryWeatherJson(context, variant, location.id)
         val rawDates = parseRawDailyDates(jsonText)
         // Breezy shows an empty page for a place without days, so do not ask for it.
-        if (rawDates.isEmpty()) return today
-        return today.copy(
+        if (rawDates.isEmpty()) return withoutAnswer
+        return withoutAnswer.copy(
             dailyIndex = indexForDate(rawDates, targetDate, location.timeZone),
             locationId = location.id,
+            startPage = false,
         )
     }
 
