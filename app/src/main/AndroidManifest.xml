@@ -85,7 +85,8 @@
         <activity
             android:name=".ConfigActivity"
             android:exported="false"
-            android:label="@string/config_title" />
+            android:label="@string/config_title"
+            android:windowSoftInputMode="stateHidden" />
 
         <activity
             android:name=".LicencesActivity"
