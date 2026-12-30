@@ -99,8 +99,16 @@ class PrecipitationWording(
                 PrecipitationText(WidgetLabels.PLACEHOLDER, strings.spokenUnknown)
             is PrecipitationState.Dry ->
                 PrecipitationText(percent.orEmpty(), spokenChance.orEmpty())
-            is PrecipitationState.Now ->
-                (state.end?.let(::until) ?: strings.now).let { PrecipitationText(it, it) }
+            is PrecipitationState.Now -> when {
+                state.end != null -> until(state.end).let { PrecipitationText(it, it) }
+                state.chance != null -> PrecipitationText(
+                    text = "$percent ${strings.now}",
+                    spoken = "${strings.now}, ${spokenChance.orEmpty()}",
+                    short = percent.orEmpty(),
+                    spokenShort = spokenChance.orEmpty(),
+                )
+                else -> PrecipitationText(strings.now, strings.now)
+            }
             is PrecipitationState.Later -> {
                 val from = String.format(locale, strings.from, time(state.start))
                 PrecipitationText(

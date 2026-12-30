@@ -46,7 +46,11 @@ class PrecipitationTextTest {
             "until 10 PM", "until 22:00", "bis 10 PM", "bis 22 Uhr", true,
         ),
         Case(
-            "now, longer than the window", rain(40, null, null, true),
+            "now, end unknown", rain(40, null, null, true),
+            "40% now", "40% now", "40% jetzt", "40% jetzt", true,
+        ),
+        Case(
+            "now, end and probability unknown", rain(null, null, null, true),
             "now", "now", "jetzt", "jetzt", true,
         ),
         Case(
@@ -67,7 +71,7 @@ class PrecipitationTextTest {
         ),
         Case(
             "started since the last update, end unknown", rain(60, at("20T20:00")),
-            "now", "now", "jetzt", "jetzt", true,
+            "60% now", "60% now", "60% jetzt", "60% jetzt", true,
         ),
         Case(
             "ended since the last update", rain(60, at("20T18:00"), at("20T20:00")),
@@ -123,6 +127,30 @@ class PrecipitationTextTest {
         assertEquals("until 22:00", text("21:00:00"))
         assertEquals("until 22:00", text("21:59:59"))
         assertEquals("60%", text("22:00:00"))
+    }
+
+    @Test
+    fun `rain without an end shows chance and now with the right short and spoken forms`() {
+        for (is24Hour in listOf(false, true)) {
+            val en = wording(german = false, is24Hour = is24Hour).describe(PrecipitationState.Now(90, null))
+            assertEquals("90% now", en.text)
+            assertEquals("90%", en.short)
+            assertEquals("now, probability 90 percent", en.spoken)
+            assertEquals("probability 90 percent", en.spokenShort)
+            val de = wording(german = true, is24Hour = is24Hour).describe(PrecipitationState.Now(90, null))
+            assertEquals("90% jetzt", de.text)
+            assertEquals("90%", de.short)
+            assertEquals("jetzt, zu 90 Prozent wahrscheinlich", de.spoken)
+            assertEquals("zu 90 Prozent wahrscheinlich", de.spokenShort)
+        }
+        for (german in listOf(false, true)) for (is24Hour in listOf(false, true)) {
+            val unknown = wording(german, is24Hour).describe(PrecipitationState.Now(null, null))
+            val word = if (german) "jetzt" else "now"
+            assertEquals(word, unknown.text)
+            assertEquals(word, unknown.short)
+            assertEquals(word, unknown.spoken)
+            assertEquals(word, unknown.spokenShort)
+        }
     }
 
     @Test
@@ -187,7 +215,7 @@ class PrecipitationTextTest {
                 .describe(PrecipitationState.of(window, millis, berlin)).text
         }
         for (window in listOf(rain(60, null, null, true), rain(60, at("20T20:00")))) {
-            assertEquals("now", text(window, "21T08:59"))
+            assertEquals("60% now", text(window, "21T08:59"))
             assertEquals("60%", text(window, "21T09:00"))
             assertEquals("60%", text(window, "24T12:00"))
             // Written by a version that did not note the end of the window.

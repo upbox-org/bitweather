@@ -297,6 +297,20 @@ class WidgetDetailRowTest {
     }
 
     @Test
+    fun `rain without an end shows chance and now when wide and only the chance when narrow`() {
+        val window = rain(90, null, null, true)
+        fun precipitation(setup: Setup): String =
+            plan(setup, window, extreme = false).detailSlots
+                .single { it.metric == DetailMetric.PRECIPITATION }.text!!.text
+        for ((language, wideText) in listOf("en" to "90% now", "de" to "90% jetzt")) {
+            val wide = standard.copy(language = language, sizeDp = 392.73f to 152.73f)
+            val narrow = standard.copy(language = language, sizeDp = 250f to 110f)
+            assertEquals("$language wide", wideText, precipitation(wide))
+            assertEquals("$language narrow", "90%", precipitation(narrow))
+        }
+    }
+
+    @Test
     fun `precipitation in the optional slot stays while it is expected`() {
         val setup = standard.copy(display = precipitationLast, sizeDp = 250f to 110f)
         assertEquals("until 22:00", shown(states.getValue("now"), setup).last())
@@ -340,11 +354,14 @@ class WidgetDetailRowTest {
             ).contentDescription
         }
         val wide = 392.73f to 152.73f
+        val narrow = 250f to 110f
         for ((text, expected) in mapOf(
             spoken("en", false, "now", wide) to "Precipitation until 10 PM",
             spoken("de", true, "now", wide) to "Niederschlag bis 22 Uhr",
-            spoken("en", true, "now, open end", wide) to "Precipitation now",
-            spoken("de", true, "now, open end", wide) to "Niederschlag jetzt",
+            spoken("en", true, "now, open end", wide) to "Precipitation now, probability 40 percent",
+            spoken("de", true, "now, open end", wide) to "Niederschlag jetzt, zu 40 Prozent wahrscheinlich",
+            spoken("en", true, "now, open end", narrow) to "Precipitation probability 40 percent",
+            spoken("de", true, "now, open end", narrow) to "Niederschlag zu 40 Prozent wahrscheinlich",
             spoken("en", true, "chance", wide) to "Precipitation probability 40 percent",
             spoken("de", true, "chance", wide) to "Niederschlag zu 40 Prozent wahrscheinlich",
             spoken("en", true, "none", wide) to "Precipitation unknown",
