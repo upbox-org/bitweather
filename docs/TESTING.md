@@ -183,12 +183,11 @@ no clock masks):
   (crop rect plus widget tap-zone rects for the regions manifest). The same
   mechanism records Breezy selected-day evidence from `BREEZY_<name>_DAY_<n>`
   markers.
-- **Widget pictures** snap only the reference to its state palette: a
-  reference pixel that is at most 8 per channel away from a palette colour is
-  replaced by that colour (the nearest one if several match). A capture pixel
-  is equal when it is at most 8 per channel away from the snapped reference
-  pixel at the same place; where the reference pixel is near no palette
-  colour, the capture pixel must match it exactly. The palette is the
+- **Widget pictures** compare against the state palette without snapping to
+  one nearest colour: a capture pixel is equal when at least one palette
+  colour is at most 8 per channel away from both the raw reference pixel and
+  the capture pixel; where the reference pixel is near no palette colour, the
+  capture pixel must match it exactly. The palette is the
   wallpaper colour, text colour, text/icon outline contrast colours and the
   opaque colours of the active icon pack PNGs. This absorbs the emulator
   software GPU's invisible rounding (max 6 observed) when the launcher draws

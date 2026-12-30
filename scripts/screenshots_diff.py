@@ -10,14 +10,13 @@ status bar and above the navigation bar. No downscaling and no clock masks are
 applied: the fixture/AVD clock is fixed in the flows so time and date text is
 compared too.
 
-Comparison is pixel-exact after snapping only the reference widget palette:
-for widget crops, reference pixels within 8 per channel of one state palette
-colour (wallpaper, text, outline contrast, or an opaque active icon pack
-colour) are snapped to that colour; a capture pixel is equal when it is within
-8 per channel of that snapped reference pixel. Reference pixels near no
-palette colour must match the capture pixel exactly. Settings screens are
-compared pixel-exactly without snapping. There is no area tolerance and no
-other per-channel colour tolerance. The `different` option `--threshold` is
+Comparison is pixel-exact with a widget palette rule: for widget crops, a
+capture pixel is equal when at least one state palette colour (wallpaper,
+text, outline contrast, or an opaque active icon pack colour) is within 8 per
+channel of both the raw reference pixel and the capture pixel. Reference
+pixels near no palette colour must match the capture pixel exactly. Settings
+screens are compared pixel-exactly without palette matching. There is no area
+tolerance and no other per-channel colour tolerance. The `different` option `--threshold` is
 kept only so that any non-zero value is rejected explicitly instead of
 reintroducing a tolerance unnoticed.
 
@@ -35,7 +34,7 @@ import sys
 import zlib
 from pathlib import Path
 
-from widget_palette import closest_palette_color, palette_for_image, snap_rgb_with_palette
+from widget_palette import palette_for_image, snap_rgb_with_palette
 
 
 def _paeth(a: int, b: int, c: int) -> int:
@@ -250,46 +249,52 @@ def compare_widget_rgb(
 ) -> tuple[bool, int, int]:
     """Compare a widget capture against a raw reference image and palette.
 
-    Only the reference is snapped to the palette. A raw reference pixel near
-    a palette colour (within the snap limit, resolved by closest_palette_color)
-    allows the capture pixel within 8 per channel of that snapped colour; a
-    reference pixel near no palette colour must equal the capture pixel
-    exactly.
+    A capture pixel is equal when there is at least one palette colour within
+    the snap limit (8 per channel) of both the raw reference pixel and the
+    capture pixel. A reference pixel near no palette colour must equal the
+    capture pixel exactly. Results are cached per (reference, capture) colour.
     """
     if len(source_rgb) != len(reference_rgb) or len(source_rgb) % 3 != 0:
         raise ValueError("RGB buffers must have the same pixel size")
     total = len(source_rgb) // 3
     if source_rgb == reference_rgb:
         return True, 0, total
-    ref_cache: dict[int, tuple[int, int, int] | None] = {}
+    palette_list = tuple(palette)
+    pair_cache: dict[int, bool] = {}
     changed = 0
     source = source_rgb
     reference = reference_rgb
     limit = 8
     for i in range(0, len(source), 3):
         gr, gg, gb = reference[i], reference[i + 1], reference[i + 2]
-        key = (gr << 16) | (gg << 8) | gb
-        try:
-            target = ref_cache[key]
-        except KeyError:
-            candidate, _distance = closest_palette_color((gr, gg, gb), palette)
-            target = candidate
-            ref_cache[key] = target
         sr, sg, sb = source[i], source[i + 1], source[i + 2]
-        if target is None:
-            equal = sr == gr and sg == gg and sb == gb
-        else:
-            equal = (
-                abs(sr - target[0]) <= limit
-                and abs(sg - target[1]) <= limit
-                and abs(sb - target[2]) <= limit
-            )
+        ref_key = (gr << 16) | (gg << 8) | gb
+        src_key = (sr << 16) | (sg << 8) | sb
+        cache_key = (ref_key << 24) | src_key
+        try:
+            equal = pair_cache[cache_key]
+        except KeyError:
+            candidates = [
+                p for p in palette_list
+                if abs(gr - p[0]) <= limit
+                and abs(gg - p[1]) <= limit
+                and abs(gb - p[2]) <= limit
+            ]
+            if not candidates:
+                equal = sr == gr and sg == gg and sb == gb
+            else:
+                equal = any(
+                    abs(sr - p[0]) <= limit
+                    and abs(sg - p[1]) <= limit
+                    and abs(sb - p[2]) <= limit
+                    for p in candidates
+                )
+            pair_cache[cache_key] = equal
         if not equal:
             changed += 1
             if early_exit:
                 return False, changed, total
     return changed == 0, changed, total
-
 
 def write_diff_png(
     path: Path,

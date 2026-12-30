@@ -224,8 +224,8 @@ def main() -> int:
                 _set_pixel(changed_10, width, x, y, (max(0, r - 10), g, b))
     rule_result(bytes(changed_10), expect_equal=False, label="text colour changed by 10 in one channel")
 
-    # New rule: only the reference is snapped; capture pixels within 8 per
-    # channel of the snapped reference are equal, everything else exact.
+    # Palette rule: one palette colour within 8 per channel of both the
+    # reference and capture pixel is equal; otherwise exact.
     two_name = "style_settings/style_settings_hex_123abc.png"
     tw, th, trgb = diff.read_png(GOLDENS / two_name)
     tp = palette.palette_for_image(two_name, tw, th, trgb)
@@ -238,6 +238,14 @@ def main() -> int:
             f"same white edge rounded to icon colour: expected EQUAL, got {changed}/{total} changed"
         )
     print("PASS: white edge rounded to (249,249,250) is equal (snap only reference)")
+    rounded_ref = bytearray(trgb)
+    _set_pixel(rounded_ref, tw, 207, 444, (249, 249, 249))
+    equal, changed, total = diff.compare_widget_rgb(trgb, bytes(rounded_ref), tp)
+    if not equal:
+        raise AssertionError(
+            f"rounded reference white (249,249,249) vs white capture: expected EQUAL, got {changed}/{total} changed"
+        )
+    print("PASS: rounded reference white (249,249,249) vs white capture is equal")
     wrong_palette = bytearray(trgb)
     _set_pixel(wrong_palette, tw, 207, 444, (244, 247, 251))
     equal, changed, total = diff.compare_widget_rgb(bytes(wrong_palette), trgb, tp)

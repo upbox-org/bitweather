@@ -5,9 +5,9 @@
 The emulator's software GPU rounds mixed pixels by at most 8 per channel when
 the launcher draws the home page with a matrix that is not a plain
 whole-number shift. These resting-state rounding differences are not visible,
-so widget references snap to their state palette with an 8/255 per-channel
-limit and captures are allowed within 8 of the snapped reference pixel only
-(else exact); settings screens are compared without snapping.
+so widget comparisons accept a capture pixel when one state palette colour is
+within 8/255 per channel of both the reference and the capture pixel (else
+exact); settings screens are compared without palette matching.
 """
 from __future__ import annotations
 
