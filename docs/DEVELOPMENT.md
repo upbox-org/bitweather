@@ -200,10 +200,13 @@ Test-only dependencies are JUnit 4.13.2 (EPL-1.0), Robolectric 4.16
 SDK jars (`org.robolectric:android-all-instrumented` for APIs 32, 33, 35 and
 36) are test-only dependencies in `gradle/libs.versions.toml`, one
 non-transitive configuration per version; `:app:writeRobolectricDeps` writes
-their Gradle cache paths to `app/build/robolectric-deps.properties` before the
+their resolved paths to `app/build/robolectric-deps.properties` before the
 unit tests, so the tests download nothing and `releaseRuntimeClasspath` stays
 unchanged. A test that needs another SDK version needs its jar added to the
-version catalog and `app/build.gradle.kts`.
+version catalog and `app/build.gradle.kts`. Local builds take only this module
+from `~/.m2` first (a first-time build downloads about 700 MB once and Gradle
+keeps them); GitHub workflows run the Maven mirror init script. See
+[Testing](TESTING.md#testing) for the limit and details.
 
 ## Requirements
 
@@ -320,11 +323,12 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
   the APK `bitweather-<version>.apk` and attaches it to a **draft** GitHub
   release whose notes are the matching `CHANGELOG.md` section. Both workflows
   are linted locally with `actionlint`.
-- Both workflows run a "Download dependencies" step before their first Gradle
-  test step: `:app:writeRobolectricDeps :app:compileDebugUnitTestKotlin`, at
-  most three times with 60 s and 120 s pauses, so the four Robolectric SDK jars
-  are cached before the tests and one bad Maven Central answer does not fail a
-  run. The test steps themselves stay single-run. The wrapper has `retries=3`.
+- Both workflows run `bash scripts/ci_maven_mirror.sh` in a step of its own
+  before the first `./gradlew`, then a "Download dependencies" step:
+  `:app:writeRobolectricDeps :app:compileDebugUnitTestKotlin`, at most three
+  times with 60 s and 120 s pauses. The test steps stay single-run; the
+  wrapper has `retries=3`. See [Testing](TESTING.md#testing) for the Maven
+  mirror and the local `~/.m2` rule.
 
 ## Testing on a device
 

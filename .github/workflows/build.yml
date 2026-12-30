@@ -31,6 +31,9 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
 
+      - name: Use Maven Central mirror
+        run: bash scripts/ci_maven_mirror.sh
+
       - name: Download dependencies
         run: |
           for attempt in 1 2 3; do
