@@ -1610,7 +1610,7 @@ with the generator output. No Kotlin icon code and no icon-pack format version
 changed. Roborazzi references that show the detail row, the widget previews,
 example references and README pictures were re-recorded once together with the
 colour art change; only icon and detail-row pixels changed. Maestro
-screenshots are recaptured separately.
+screenshots were recaptured for 0.9.0.
 
 ## 2026-12-30 - New colour icon pack art
 
@@ -1650,8 +1650,8 @@ origin and licence, and `scripts/check_licence_copies.py` stays green.
 and the colour contact sheet now distinguish the final colour art from the
 placeholder packs. All Roborazzi references showing the colour pack, the
 README pictures and the widget previews were rebuilt once after every change;
-outside icons and the detail row nothing differs, and Maestro screenshots are
-recaptured separately.
+outside icons and the detail row nothing differs; Maestro screenshots were
+recaptured for 0.9.0.
 
 ## 2026-12-30 - No gap in small icon outlines
 
@@ -1670,3 +1670,16 @@ Off and the text outline are unchanged. The readability limit was not lowered;
 `WidgetIconOutlineTest` covers the one-pixel line at scale 2 with decoration 4
 and the unchanged `scale >= cell` case. Only pictures with changed thin icon
 outlines were re-recorded; all changed pixels lie inside the new ring.
+
+## 2026-12-30 - Emulator references for the new art
+
+The 38 emulator references in `screenshots/maestro/` were recaptured with the
+APK of cd80e32: 37 pictures changed (new colour art, thermometer, rain text
+and at most 6 of 255 GPU rounding on text) and were replaced; the unchanged
+`rows_and_formats_rows_all_off.png` was kept. `regions.json` and the file list
+are unchanged, and `docs/images/settings.png` was rebuilt from the new settings
+reference. `scripts/test_visual_checks.py` lists the two now-identical state
+pairs as allowed equal groups: Jersey 15 remains selected on the default-pack
+picture, and Outline is already active on the custom #123ABC picture.
+`scripts/widget_palette.py` no longer carries the 16 old default colours now
+that no committed reference needs them.

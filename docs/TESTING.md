@@ -215,11 +215,9 @@ no clock masks):
   A change of 10 in one channel fails. Exact colours are checked by the
   Roborazzi references, which stay exact with `maxDistance = 0`. Palette
   colours closer than 16 per channel are reported by
-  `scripts/test_widget_colors.py`; the palette includes the new colour pack's
-  22 colours and, until the Maestro references are recaptured, the 16 old
-  default placeholder colours, so it has close pairs (for example
-  `(255,240,176)`/`(255,243,176)`, distance 3), and a wrong colour in that
-  overlap could snap to either.
+  `scripts/test_widget_colors.py`; the palette is the colour pack's 22
+  colours, so it has close pairs (for example `(207,214,230)`/`(212,220,236)`,
+  distance 6), and a wrong colour in that overlap could snap to either.
 - Every reference state was captured at least three times and the captures
   were compared with each other to measure noise. The per-state noise table
   is in the report for this change; no global tolerance is allowed if a state

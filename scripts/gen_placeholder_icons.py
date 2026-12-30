@@ -80,7 +80,7 @@ PALETTE: Dict[str, RGBA] = {
 }
 
 # Alternative palette for the example pack so it is visibly different from the
-# built-in default pack while keeping the exact same pixel maps.
+# mono and dark mono packs while keeping the same placeholder pixel maps.
 EXAMPLE_PALETTE: Dict[str, RGBA] = {
     **PALETTE,
     "Y": (255, 120, 160, 255),
@@ -102,7 +102,7 @@ EXAMPLE_PALETTE: Dict[str, RGBA] = {
     "v": (100, 130, 220, 255),
 }
 
-# Mono built-in variants: the same pixel maps reduced to one opaque colour.
+# Mono built-in variants: the older placeholder pixel maps reduced to one opaque colour.
 MONO_WHITE: RGBA = (255, 255, 255, 255)  # #FFFFFF
 MONO_DARK: RGBA = (11, 21, 32, 255)      # #0B1520 (outline-free dark mono)
 COLOUR_ART_AUTHOR = "upbox-org, based on art by Riclmbr"

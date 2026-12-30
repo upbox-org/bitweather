@@ -64,7 +64,7 @@ if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/test_validate_iconpack.py"; then
     exit 1
 fi
 
-# The committed built-in and example packs equal the placeholder generator output.
+# The committed built-in and example packs equal the icon pack generator output.
 if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/test_icon_packs.py"; then
     echo "FAIL"
     exit 1

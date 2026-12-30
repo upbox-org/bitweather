@@ -429,7 +429,7 @@ docs/ICONS.md                Icon pack format v1, validation, colour art and pla
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
 docs/images/                 Generated README pictures (build with scripts/build_readme_images.py)
 screenshots/example/         Renderer references for README pictures and widget-list previews
-docs/screenshots/            Placeholder icon contact sheets and emulator widget screenshots
+docs/screenshots/            Colour/placeholder icon contact sheets and 0.8.2 emulator widget screenshots
 docs/REPORT-0.8.1.md         0.8.1 historical report with 0.8.2 correction notes
 docs/REPORT-0.8.2.md         0.8.2 edge gate, scores, white before/after, golden changes
 CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.8.2

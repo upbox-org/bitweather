@@ -1,8 +1,11 @@
 # Screenshots
 
 This directory contains icon contact sheets (approved colour art and
-placeholder packs), settings screenshots and emulator screenshots of the
-standalone bitweather widget. Widget images
+placeholder packs), settings screenshots and historical 0.8.2 emulator
+screenshots of the standalone bitweather widget. The emulator widget pictures
+here still show the default colour pack's old placeholder art; the current
+0.9.0 emulator references with the approved colour art and thermometer are in
+`screenshots/maestro/`. Widget images
 refreshed for 0.8.2 use the default **Outline** style and were re-captured on
 the `upbox-nogms` AVD (Android 16 / API 36, 1080×2400, 420 dpi) with the
 bitweather 0.8.2 debug APK and the deterministic debug fixture: Berlin 8°C,
