@@ -55,6 +55,7 @@ Download the APK attached to this release and open it, or add `https://github.co
 - New app icon, and a real picture in the widget picker.
 - An icon pack that breaks a rule is refused with a clear reason.
 - The keyboard no longer opens by itself when returning to settings.
+- The settings no longer jump when you return to them.
 
 ## [0.8.2] - 2026-12-22
 
