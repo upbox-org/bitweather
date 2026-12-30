@@ -31,7 +31,10 @@ Download the APK attached to this release and open it, or add `https://github.co
 
 **Widget**
 
-- Rain in the detail row reads "until 22:00" or "60% from 23:00".
+- Rain in the detail row reads "until 22:00" or "60% from 23:00"; rain without a known end shows its chance, such as "90% now".
+- The feels-like icon in the detail row is a thermometer.
+- The colour icon pack has new pixel art based on art by Riclmbr (CC0 1.0).
+- Small icons have a closed outline without gaps.
 - The clock changes on the full minute, also in battery saver on Android 12 and newer.
 - The widget fills its space right after you add it, and an app in landscape no longer leaves it cut off (Android 12 and newer).
 - A tap on a forecast day opens the right day, also when Breezy Weather has to start first and after an app update.
@@ -51,6 +54,7 @@ Download the APK attached to this release and open it, or add `https://github.co
 - "Copy diagnostics" collects what a bug report needs, without your exact coordinates.
 - New app icon, and a real picture in the widget picker.
 - An icon pack that breaks a rule is refused with a clear reason.
+- The keyboard no longer opens by itself when returning to settings.
 
 ## [0.8.2] - 2026-12-22
 

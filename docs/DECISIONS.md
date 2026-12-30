@@ -1647,3 +1647,21 @@ placeholder packs. All Roborazzi references showing the colour pack, the
 README pictures and the widget previews were rebuilt once after every change;
 outside icons and the detail row nothing differs, and Maestro screenshots are
 recaptured separately.
+
+## 2026-12-30 - No gap in small icon outlines
+
+The approved colour art exposed gaps in `OutlineMode.OUTLINE`: the icon outline
+was stamped only at offsets `-cell`, `0` and `+cell`, so when an icon pixel
+(`scale`) was smaller than `cell`, thin parts such as rain drops got a
+background-coloured gap. The readability gate failed on Micro 5 4x2 white and
+mid-grey forecast icons (75.5% and 80.3%, worst contrast 1.46 to 2.71) while
+the limit stayed 95%.
+
+`WidgetBitmapRenderer.drawIcon` now stamps Outline as a filled square ring from
+`-cell` to `+cell` in steps of `min(scale, cell)`, always including `-cell`,
+`0` and `+cell`. The outer size stays the same, layout, bounds and tap areas do
+not change, and for `scale >= cell` the pixels are identical to before. Shadow,
+Off and the text outline are unchanged. The readability limit was not lowered;
+`WidgetIconOutlineTest` covers the one-pixel line at scale 2 with decoration 4
+and the unchanged `scale >= cell` case. Only pictures with changed thin icon
+outlines were re-recorded; all changed pixels lie inside the new ring.
