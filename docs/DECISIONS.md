@@ -1291,7 +1291,7 @@ APK Signature Scheme v2 with the throwaway certificate, versionName `0.8.2` /
 versionCode `11`, not debuggable, no fixture receiver/classes, `zipalign -c -P 16`
 successful, no build paths or user names in entries, and no debug markers.
 Remaining permissions and reasons: INTERNET (HTTPS Open-Meteo weather and
-geocoding), RECEIVE_BOOT_COMPLETED (BootReceiver refresh after boot and app update),
+geocoding), RECEIVE_BOOT_COMPLETED (BootReceiver refresh after boot),
 SET_ALARM (clock tap `ACTION_SHOW_ALARMS`, protected by DeskClock with this
 permission), Breezy standard/debug `READ_PROVIDER` (optional read-only Breezy
 integration), WAKE_LOCK and ACCESS_NETWORK_STATE (merged by WorkManager for
