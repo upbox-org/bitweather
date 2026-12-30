@@ -109,11 +109,13 @@ repository web page: **Settings** → **Secrets and variables** → **Actions** 
 Local release builds use the same four environment variables:
 `export` them before `./gradlew --no-daemon assembleRelease`. A missing or
 wrong value fails with a clear error and never falls back to debug signing.
-The workflow first runs a "Download dependencies" step that fetches
-Robolectric's Android SDK jars and compiles the unit tests (up to three
-attempts, with 60 s and 120 s pauses), then `./gradlew --no-daemon lint
-testDebugUnitTest` without the secrets, then `./gradlew --no-daemon
-assembleRelease` with the four secrets.
+Before any `./gradlew`, the workflow runs `scripts/ci_maven_mirror.sh` so
+GitHub uses the Maven mirror; local builds use `~/.m2` first for that one
+module. See [Testing](TESTING.md#testing) for the limit and details. The
+workflow then runs a "Download dependencies" step that fetches the jars and
+compiles the unit tests (up to three attempts, with 60 s and 120 s pauses),
+then `./gradlew --no-daemon lint testDebugUnitTest` without the secrets, then
+`./gradlew --no-daemon assembleRelease` with the four secrets.
 
 ## 4. Change version and add the changelog section
 

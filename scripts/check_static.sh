@@ -19,6 +19,8 @@ run_check() {
 }
 
 run_check python3 scripts/check_app_icon.py
+run_check python3 scripts/check_workflows.py
+run_check python3 scripts/test_check_workflows.py
 run_check python3 scripts/check_links.py
 run_check python3 scripts/check_app_names.py
 run_check python3 scripts/check_project_url.py
