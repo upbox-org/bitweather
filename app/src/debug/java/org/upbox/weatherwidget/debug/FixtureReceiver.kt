@@ -51,6 +51,12 @@ import java.time.OffsetDateTime
  */
 class FixtureReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_SCROLL_PROBE) {
+            DebugScrollProbe.arm()
+            setResultCode(0)
+            setResultData("armed")
+            return
+        }
         if (intent.action != ACTION_FIXTURE) return
         val app = context.applicationContext
         val redraw = intent.getBooleanExtra(EXTRA_REDRAW, false)
@@ -172,6 +178,7 @@ class FixtureReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_FIXTURE = "org.upbox.weatherwidget.debug.FIXTURE"
+        const val ACTION_SCROLL_PROBE = "org.upbox.weatherwidget.debug.SCROLL_PROBE"
         const val EXTRA_STALE = "stale"
         const val EXTRA_BREEZY = "breezy"
         const val EXTRA_REDRAW = "redraw"
