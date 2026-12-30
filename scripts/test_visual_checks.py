@@ -104,6 +104,14 @@ EQUAL_GROUPS = {
         "settings_en_de/settings_en_de_main_restored.png",
         "widget_pin/widget_pin_main.png",
     ],
+    "Jersey 15 font remains selected when the default icon pack is shown again": [
+        "fonts_and_packs/fonts_and_packs_font_jersey15.png",
+        "fonts_and_packs/fonts_and_packs_pack_default.png",
+    ],
+    "Outline is already selected when the custom #123ABC colour state is captured again": [
+        "style_settings/style_settings_hex_123abc.png",
+        "style_settings/style_settings_outline.png",
+    ],
 }
 
 # The default widget is Press Start 2P in Standard size on the 4x2 home
