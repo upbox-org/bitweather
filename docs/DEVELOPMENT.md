@@ -5,9 +5,9 @@ internals. The product overview is in [`../README.md`](../README.md).
 
 ## Project identity
 
-- **Working title:** bitweather
-- **applicationId / namespace:** `org.upbox.weatherwidget` (fixed, independent of
-  the final name)
+- **Name:** bitweather
+- **applicationId / namespace:** `org.upbox.weatherwidget` (fixed for ever:
+  Android treats another ID as another app)
 - **App label:** bitweather
 - **Minimum Android version:** Android 8.0 (API 26); target and compile SDK 37
 - **Licence:** GPL-3.0-or-later
@@ -25,7 +25,7 @@ for other apps.
 
 The app stays dependency-light: no Glance, Compose, Play Services or proprietary
 SDKs. It also keeps an optional read-only `ContentProvider` contract v1 that
-exposes the cached snapshot, the placeholder pixel-grid font and 16x16 weather
+exposes the cached snapshot, the pixel-grid font and 16x16 weather
 icons to third-party apps. The standalone widget renders from the cache
 directly and does not depend on the provider.
 
@@ -403,7 +403,7 @@ docs/FONT.md                 Fixed checked font list, candidate evaluation, cris
 docs/PACKS.md                Pack overview: data only, supported icon packs, fixed fonts
 docs/ICONPACK_FORMAT.md      Exact icon pack format v1 spec for AI agents and authors
 docs/ICONPACK_HOWTO.md       Plain-language icon pack guide with copy-paste AI prompt
-docs/font-preview.png        FreeType 4x sample sheet of the placeholder pixel font
+docs/font-preview.png        FreeType 4x sample sheet of the default pixel font
 docs/DECISIONS.md            Toolchain, font, data-layer, provider and cleanup decisions
 docs/ICONS.md                Icon pack format v1, validation, placeholders and replacement guide
 docs/RELEASE.md              Keystore, KeePassXC, GitHub secrets, tagging, Obtainium
@@ -447,7 +447,7 @@ bitweather is free software licensed under the GNU General Public License,
 version 3 or (at your option) any later version (`GPL-3.0-or-later`). See
 [`../LICENSE`](../LICENSE). Source files carry SPDX licence identifiers.
 
-The bundled **Press Start 2P**, **Micro 5** and **Jersey 15** placeholder fonts
+The bundled **Press Start 2P**, **Micro 5** and **Jersey 15** pixel fonts
 are licensed under the SIL Open Font License 1.1; each licence text is next to
 the font at `app/src/main/assets/fonts/PressStart2P-OFL.txt`,
 `Micro5-OFL.txt` and `Jersey15-OFL.txt` (identical copies in
@@ -463,9 +463,9 @@ documented in [`../licenses/README.md`](../licenses/README.md).
 - **Press Start 2P** by CodeMan38 / The Press Start 2P Project Authors,
   distributed via
   [google/fonts](https://github.com/google/fonts/tree/main/ofl/pressstart2p)
-  under the SIL Open Font License 1.1. It is the default placeholder font.
+  under the SIL Open Font License 1.1. It is the default font.
 - **Micro 5** and **Jersey 15** by The Soft Type Project Authors, distributed
   via [google/fonts](https://github.com/google/fonts) (`ofl/micro5`,
-  `ofl/jersey15`) under the SIL Open Font License 1.1. They are placeholder
-  fonts in the fixed checked list (see [`FONT.md`](FONT.md)).
+  `ofl/jersey15`) under the SIL Open Font License 1.1. They are part of the
+  fixed checked list (see [`FONT.md`](FONT.md)).
 - Built with the Android Open Source Project SDK, Kotlin and Gradle.

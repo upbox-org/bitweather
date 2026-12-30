@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Prove that the placeholder font is crisp at its native pixel size.
+"""Prove that the pixel font is crisp at its native pixel size.
 
 The script renders the test string with FreeType, hinting off and antialiasing
 off (FT_LOAD_TARGET_MONO), once at the font's native pixel size

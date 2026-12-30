@@ -2,7 +2,7 @@
 
 bitweather is a standalone app with its own home-screen widget. It also keeps
 an optional read-only `ContentProvider` contract v1 that exposes the cached
-weather snapshot, placeholder pixel font and weather icons to third-party apps.
+weather snapshot, pixel-grid font and weather icons to third-party apps.
 The standalone widget does not depend on this provider. The contract is fixed;
 third-party clients rely on the names and URIs below. No provider name, URI,
 permission or JSON key changes in 0.6.1.

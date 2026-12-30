@@ -307,8 +307,8 @@ equal. The before/after emulator captures are in `docs/REPORT-0.8.1.md`.
 
 ## Adding a checked font (maintainers only)
 
-The maintainer owns the final pixel font. Until then, the fixed list stays small and
-checked; there is no user-font upload.
+The fixed checked list is final: Press Start 2P stays the default, and Micro 5
+and Jersey 15 stay bundled. There is no user-font upload.
 
 1. **Draw the glyphs on a pixel grid.** Use a consistent square cell grid and
    draw integer-cell pixels only (no fractional/freehand curves or offsets).

@@ -1564,3 +1564,7 @@ the Android SDK; checks that need Pillow or fontTools belong in
 `scripts/check.sh` on the maintainer's machine. `scripts/test_check_sh.py`
 guards both sides: no Kotlin test starts an external program, and `check.sh`
 still runs every tool check and fails without a stamp when one fails.
+
+## 2026-12-30 - Final name
+
+bitweather stays as the name, and the app icon, Micro 5 and the wind arrow stay as they are. The application ID, provider names, URIs and the icon pack format do not change.
