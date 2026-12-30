@@ -541,16 +541,36 @@ object WidgetBitmapRenderer {
                 }
                 placement.decorationMode == OutlineMode.OUTLINE -> {
                     val mask = decorationFor(key, drawn).second
-                    for (dy in -1..1) {
-                        for (dx in -1..1) {
-                            if (dx == 0 && dy == 0) continue
-                            canvas.drawBitmap(
-                                mask,
-                                (placement.x + dx * cell).toFloat(),
-                                (placement.y + dy * cell).toFloat(),
-                                iconPaint,
-                            )
+                    val step = minOf(placement.scale, cell).coerceAtLeast(1)
+                    val offsetsList = ArrayList<Int>()
+                    var offset = -cell
+                    while (offset <= cell) {
+                        offsetsList.add(offset)
+                        offset += step
+                    }
+                    if (offsetsList.last() != cell) offsetsList.add(cell)
+                    if (0 !in offsetsList) {
+                        offsetsList.add(0)
+                        offsetsList.sort()
+                    }
+                    val offsets = offsetsList.toIntArray()
+                    var iy = 0
+                    while (iy < offsets.size) {
+                        val dy = offsets[iy]
+                        var ix = 0
+                        while (ix < offsets.size) {
+                            val dx = offsets[ix]
+                            if (dx != 0 || dy != 0) {
+                                canvas.drawBitmap(
+                                    mask,
+                                    (placement.x + dx).toFloat(),
+                                    (placement.y + dy).toFloat(),
+                                    iconPaint,
+                                )
+                            }
+                            ix++
                         }
+                        iy++
                     }
                 }
             }
