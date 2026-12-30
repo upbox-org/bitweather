@@ -21,12 +21,13 @@ import java.lang.ref.WeakReference
  */
 object DebugActivityHolder {
     private var resumed: WeakReference<ConfigActivity>? = null
-    private var registered = false
+    private var registeredApplication: Application? = null
 
     fun register(application: Application) {
         synchronized(this) {
-            if (registered) return
-            registered = true
+            if (registeredApplication === application) return
+            registeredApplication = application
+            resumed = null
         }
         application.registerActivityLifecycleCallbacks(
             object : Application.ActivityLifecycleCallbacks {

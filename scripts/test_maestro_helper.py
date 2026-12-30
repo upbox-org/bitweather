@@ -144,8 +144,8 @@ class HelperTests(unittest.TestCase):
     def test_app_page_align_asks_twice_and_uses_answer(self) -> None:
         calls: list[tuple[str, ...]] = []
         replies = iter([
-            b'Broadcast completed: result=0, data="scrollY=420"\n',
-            b'Broadcast completed: result=0, data="scrollY=420"\n',
+            b'Broadcast completed: result=0, data="before=0 scrollY=420"\n',
+            b'Broadcast completed: result=0, data="before=420 scrollY=420"\n',
         ])
         helper.fix_clock = lambda: None  # type: ignore[assignment]
         helper._shell = lambda *args, timeout=30: (  # type: ignore[assignment]
@@ -161,13 +161,26 @@ class HelperTests(unittest.TestCase):
             self.assertIn("align", call)
             self.assertIn("font_press_start_2p", call)
 
-        replies = iter([
-            b'Broadcast completed: result=0, data="scrollY=420"\n',
-            b'Broadcast completed: result=0, data="scrollY=421"\n',
-        ])
-        with self.assertRaises(RuntimeError) as ctx:
-            helper.app_page("font_press_start_2p")
-        self.assertIn("scroll position moved after settle", str(ctx.exception))
+    def test_app_page_align_moved_or_jumped_back_fails_with_numbers(self) -> None:
+        helper.fix_clock = lambda: None  # type: ignore[assignment]
+        helper.wait_until_still = lambda timeout=45.0: 2  # type: ignore[assignment]
+        for second_answer, numbers in (
+            ("before=420 scrollY=421", ("420", "421")),
+            ("before=200 scrollY=420", ("420", "200")),
+        ):
+            replies = iter([
+                b'Broadcast completed: result=0, data="before=0 scrollY=420"\n',
+                f'Broadcast completed: result=0, data="{second_answer}"\n'.encode(),
+            ])
+            helper._shell = lambda *args, timeout=30: (  # type: ignore[assignment]
+                _completed(next(replies))
+            )
+            with self.assertRaises(RuntimeError) as ctx:
+                helper.app_page("font_press_start_2p")
+            message = str(ctx.exception)
+            self.assertIn("scroll position moved after settle", message)
+            for number in numbers:
+                self.assertIn(number, message)
 
     def test_app_page_align_error_answer_fails_endpoint(self) -> None:
         helper.fix_clock = lambda: None  # type: ignore[assignment]

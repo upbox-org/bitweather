@@ -34,7 +34,7 @@ import java.time.OffsetDateTime
  * into the normal cache/settings and immediately redraws placed widgets.
  * [EXTRA_ALIGN] scrolls the settings screen in front so the named view top is
  * at the top of the visible scroll area (or the page end) and answers via the
- * ordered broadcast result: `scrollY=<n>` or an error string. The fixture clock is fixed at Mon 2026-12-21 21:02
+ * ordered broadcast result: `before=<n> scrollY=<n>` or an error string. The fixture clock is fixed at Mon 2026-12-21 21:02
  * Europe/Berlin and the forecast/precipitation dates match that day, so the
  * UI tests do not depend on the calendar date. It always selects
  * OPEN_METEO_ONLY and leaves the files directory writable; the UI test script
@@ -152,10 +152,19 @@ class FixtureReceiver : BroadcastReceiver() {
             0,
             content.height - (scroll.height - scroll.paddingTop - scroll.paddingBottom),
         )
+        val before = scroll.scrollY
         val targetY = rect.top.coerceIn(0, maxScroll)
-        scroll.fling(0)
+        // scrollTo first, then fling(0): a zero fling starts at the current
+        // mScrollY, so the next computeScroll frame keeps this target instead
+        // of returning to the position from before the call.
         scroll.scrollTo(0, targetY)
-        return 0 to "scrollY=${scroll.scrollY}"
+        scroll.fling(0)
+        val reached = scroll.scrollY
+        val answer = "before=$before scrollY=$reached"
+        if (reached != targetY) {
+            return 1 to "$answer target=$targetY"
+        }
+        return 0 to answer
     }
 
     companion object {

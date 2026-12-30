@@ -120,7 +120,7 @@ def _broadcast_result(output: str) -> tuple[int, str | None]:
     return code, data
 
 
-def redraw_widgets(align: str | None = None) -> int | None:
+def redraw_widgets(align: str | None = None) -> tuple[int, int] | None:
     fix_clock()
     args: list[object] = [
         "am",
@@ -143,13 +143,13 @@ def redraw_widgets(align: str | None = None) -> int | None:
     if align is None:
         return None
     code, data = _broadcast_result(output)
-    if code != 0 or not data or not data.startswith("scrollY="):
+    if code != 0 or not data:
         detail = data if data is not None else f"result={code}"
         raise RuntimeError(f"align {align} failed: {detail}")
-    try:
-        return int(data.split("=", 1)[1])
-    except ValueError as exc:
-        raise RuntimeError(f"align {align} returned invalid answer: {data}") from exc
+    match = re.fullmatch(r"before=(\d+) scrollY=(\d+)", data)
+    if not match:
+        raise RuntimeError(f"align {align} returned invalid answer: {data}")
+    return int(match.group(1)), int(match.group(2))
 
 
 def app_page(align: str | None = None) -> None:
@@ -157,11 +157,14 @@ def app_page(align: str | None = None) -> None:
         redraw_widgets()
         return
     first = redraw_widgets(align)
+    assert first is not None
     wait_until_still()
     second = redraw_widgets(align)
-    if first != second:
+    assert second is not None
+    if second[0] != first[1] or second[1] != first[1]:
         raise RuntimeError(
-            f"align {align} scroll position moved after settle: {first} -> {second}"
+            f"align {align} scroll position moved after settle: "
+            f"first scrollY={first[1]} second before={second[0]} scrollY={second[1]}"
         )
 
 

@@ -226,9 +226,14 @@ no clock masks):
   `FixtureReceiver`'s redraw extra also calls `WeatherDataProvider.notifyChanged`
   so the open activity re-renders its sticky preview. For scrolled settings
   pictures the flow passes `ALIGN=<view entry name>` through `runFlow` env;
-  `/app-page?align=NAME` sends the extra, fails on a non-zero broadcast result
-  or error data, waits until the screen is still, sends the align request a
-  second time and fails when the returned `scrollY` moved in between. The five
+  `/app-page?align=NAME` sends the extra; its answer is
+  `before=N scrollY=M`, with a non-zero broadcast result when `scrollY` is not
+  the target. The helper fails on a non-zero result, waits until the screen is
+  still, sends the align request a second time and fails when the second
+  `before` differs from the first `scrollY` (or the position moved). A target
+  that lies deeper than the page can scroll (for example
+  `config_diagnostics_heading` on the closed diagnostics page) ends at the
+  bottom of the page. The five
   aligned pictures are `fonts_and_packs_settings_font` (`config_font_label`),
   `fonts_and_packs_settings_packs` (`config_icon_pack_label`),
   `offline_refresh_failed` (`config_section_weather_heading`), and both

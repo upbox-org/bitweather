@@ -6,8 +6,8 @@ import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Looper
 import android.graphics.Rect
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -38,6 +38,13 @@ import kotlin.math.max
 @Config(sdk = [35])
 class FixtureAlignTest {
     private val context = RuntimeEnvironment.getApplication()
+
+    private data class Fixture(
+        val activity: ConfigActivity,
+        val scroll: ScrollView,
+        val maxScroll: Int,
+        val targetTop: Int,
+    )
 
     @Before
     fun setUp() {
@@ -79,8 +86,7 @@ class FixtureAlignTest {
         return assertNotNull(result).let { result!! }
     }
 
-    @Test
-    fun `align returns same scrollY from two scroll positions and rejects unknown view`() {
+    private fun fixture(): Fixture {
         val activity = Robolectric.buildActivity(ConfigActivity::class.java).setup().get()
         val metrics = activity.resources.displayMetrics
         val decor = activity.window.decorView
@@ -102,30 +108,66 @@ class FixtureAlignTest {
         assertTrue("settings page must be scrollable", maxScroll > 0)
         val rect = Rect(0, 0, target.width, target.height)
         content.offsetDescendantRectToMyCoords(target, rect)
-        val viewTopInContent = rect.top
+        val targetTop = rect.top
         assertTrue(
-            "target must be in the middle of the page, top=$viewTopInContent max=$maxScroll",
-            viewTopInContent > 0 && viewTopInContent < maxScroll,
+            "target must be in the middle of the page, top=$targetTop max=$maxScroll",
+            targetTop > 0 && targetTop < maxScroll,
         )
+        return Fixture(activity, scroll, maxScroll, targetTop)
+    }
 
-        val middle = maxScroll / 2
-        assertTrue("middle must differ from page ends", middle > 0 && middle < maxScroll)
-        scroll.scrollTo(0, middle)
-        assertEquals(middle, scroll.scrollY)
+    private fun settleFrames(scroll: ScrollView) {
+        var previous = scroll.scrollY
+        repeat(500) {
+            scroll.computeScroll()
+            val current = scroll.scrollY
+            if (current == previous) return
+            previous = current
+        }
+        throw AssertionError("scroll position did not settle: scrollY=${scroll.scrollY}")
+    }
+
+    private fun assertPositionAfterFrames(fixture: Fixture, answer: String?) {
+        settleFrames(fixture.scroll)
+        assertEquals(
+            "after frames ($answer)",
+            "scrollY=${fixture.targetTop}",
+            "scrollY=${fixture.scroll.scrollY}",
+        )
+    }
+
+    @Test
+    fun `align stays at target after frames from rest and rejects unknown view`() {
+        val fixture = fixture()
+        val middle = fixture.maxScroll / 2
+        assertTrue("middle must differ from page ends", middle > 0 && middle < fixture.maxScroll)
+        fixture.scroll.scrollTo(0, middle)
+        assertEquals(middle, fixture.scroll.scrollY)
         val first = align("font_press_start_2p")
         assertEquals("align failed: ${first.second}", 0, first.first)
-        assertEquals("scrollY=$viewTopInContent", first.second)
-        assertEquals(viewTopInContent, scroll.scrollY)
+        assertEquals("before=$middle scrollY=${fixture.targetTop}", first.second)
+        assertEquals(fixture.targetTop, fixture.scroll.scrollY)
+        assertPositionAfterFrames(fixture, first.second)
+
         val second = align("font_press_start_2p")
         assertEquals("align failed: ${second.second}", 0, second.first)
-        assertEquals("scrollY=$viewTopInContent", second.second)
+        assertEquals(
+            "before=${fixture.targetTop} scrollY=${fixture.targetTop}",
+            second.second,
+        )
+        assertEquals(fixture.targetTop, fixture.scroll.scrollY)
+        assertPositionAfterFrames(fixture, second.second)
 
-        scroll.scrollTo(0, maxScroll)
-        assertEquals(maxScroll, scroll.scrollY)
+        fixture.scroll.scrollTo(0, fixture.maxScroll)
+        assertEquals(fixture.maxScroll, fixture.scroll.scrollY)
         val fromEnd = align("font_press_start_2p")
         assertEquals("align failed: ${fromEnd.second}", 0, fromEnd.first)
-        assertEquals("scrollY=$viewTopInContent", fromEnd.second)
-        assertEquals(viewTopInContent, scroll.scrollY)
+        assertEquals(
+            "before=${fixture.maxScroll} scrollY=${fixture.targetTop}",
+            fromEnd.second,
+        )
+        assertEquals(fixture.targetTop, fixture.scroll.scrollY)
+        assertPositionAfterFrames(fixture, fromEnd.second)
 
         val unknown = align("no_such_view_for_bildvergleich")
         assertNotEquals(0, unknown.first)
@@ -133,5 +175,18 @@ class FixtureAlignTest {
             "unknown view answer was: ${unknown.second}",
             unknown.second.orEmpty().contains("unknown view"),
         )
+    }
+
+    @Test
+    fun `align replaces a running fling and stays at target after frames`() {
+        val fixture = fixture()
+        val start = fixture.maxScroll / 2
+        fixture.scroll.scrollTo(0, start)
+        fixture.scroll.fling(3000)
+        val result = align("font_press_start_2p")
+        assertEquals("align failed: ${result.second}", 0, result.first)
+        assertEquals("before=$start scrollY=${fixture.targetTop}", result.second)
+        assertEquals(fixture.targetTop, fixture.scroll.scrollY)
+        assertPositionAfterFrames(fixture, result.second)
     }
 }
