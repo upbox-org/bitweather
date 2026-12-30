@@ -146,7 +146,7 @@ class LicenceTextTest {
         assertEquals(12, sections.childCount)
         val titles = (0 until sections.childCount step 2)
             .map { (sections.getChildAt(it) as TextView).text.toString() }
-        assertTrue(titles.any { it.contains("Wettersymbole basierend auf Artwork von Riclmbr (CC0 1.0)") })
+        assertTrue(titles.any { it.contains("Wettersymbole nach Grafiken von Riclmbr (CC0 1.0)") })
         val row = sections.getChildAt(0) as TextView
         assertTrue(row.text.toString().contains("Diese App (GPL 3.0 oder später)"))
         assertTrue(row.contentDescription.toString().contains("eingeklappt"))

@@ -1638,7 +1638,7 @@ with the generator output and runs in `scripts/check.sh`. The palette checks
 opaque colours of the active pack PNGs, so the new 22-colour palette works
 without lower limits; the readability gate keeps its limits and passes. The
 in-app licence list adds the English entry `Weather icons based on art by
-Riclmbr (CC0 1.0)` and the German `Wettersymbole basierend auf Artwork von
+Riclmbr (CC0 1.0)` and the German `Wettersymbole nach Grafiken von
 Riclmbr (CC0 1.0)`; `licenses/README.md` and `THIRD-PARTY-NOTICES.txt` name the
 origin and licence, and `scripts/check_licence_copies.py` stays green.
 `docs/ICONS.md`, `docs/PACKS.md`, `docs/DEVELOPMENT.md`, `docs/screenshots`
