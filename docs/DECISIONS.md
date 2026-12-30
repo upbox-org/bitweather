@@ -1779,3 +1779,68 @@ columns on the report sheet. Re-recorded references: only
 `widget_press-start-2p_4x2_en_large.png` (and the readability manifest); no
 Standard picture changed. All 52 widget goldens pass the edge readability
 gate at 100% of ink border sides.
+
+## 2026-12-30 - Short and full weekday date formats and a custom date format
+
+**Date choices.** `WidgetDateFormat` gains `SHORT_WEEKDAY_NUMERIC`,
+`FULL_WEEKDAY_NUMERIC` and the last entry `CUSTOM`. The two fixed formats
+always write the numeric part as `dd.mm.yyyy` (two-digit day and month, this
+order, independent of the locale). A short weekday always gets exactly one dot
+after it: German `Mi., 30.12.2026` even though the CLDR short weekday already
+contains a dot, English `Wed., 30.12.2026`. The full format reads `Mittwoch,
+30.12.2026` / `Wednesday, 30.12.2026`. The existing three entries keep their
+`DateFormat.getBestDateTimePattern` skeletons and default remains
+`WEEKDAY_DAY_MONTH`.
+
+**Custom format.** The last spinner entry shows `Custom` / `Eigenes Format`
+instead of a sample date; all other entries keep showing the sample date
+(2026-12-21) in their format. Choosing custom shows a text field initialized
+with the stored valid pattern (default `ddd., dd.mm.yyyy`), the live example
+for the sample date, and one line with the usable values. `WidgetDatePattern`
+parses patterns itself and formats with fixed JDK patterns; user text is never
+passed as a pattern string to `SimpleDateFormat` or `DateTimeFormatter`.
+Tokens are case-insensitive: `d`, `dd`, `ddd`, `dddd`, `m`, `mm`, `mmm`,
+`mmmm`, `yy`, `yyyy`, and `EEE`/`EEEE` for short/full weekday. In German,
+`T`, `TT`, `TTT`, `TTTT` are day/day-number/short/full weekday aliases and
+`J`, `JJ`, `JJJJ` are year (full/two-digit/full) aliases, following German
+Excel date codes. Everything that is not a token is literal, and single
+quotes hold literal text (`''` produces one apostrophe). German short
+weekdays keep their own dot unless the next literal starts with a dot, so
+`ddd., dd.mm.yyyy` still produces `Mi., 30.12.2026`. Empty input, input
+without a token, more than 30 characters, unknown tokens, an unclosed quote
+and characters not present in all three bundled pixel fonts are rejected with
+a short localized message at the field; the widget keeps the last valid
+pattern. Valid patterns save while typing (no Apply button), survive
+rotation/restart/app update, and `resetWidgetDisplaySettings` removes both the
+date format and the custom pattern key. A missing, unknown or broken stored
+value falls back to the default format or default pattern; the pattern getter
+and `WidgetDisplaySettings.fromStored` validate the stored value. The text
+field and its panel are greyed out together with the date format while the
+date row is off. `docs/DEVELOPMENT.md` lists the settings.
+
+**Long row 2.** All three fonts, 4x2 and smaller widgets, English and German
+were checked with long place names. Row 2 still shrinks text down to the
+existing 5.1 dp readability minimum first; before going below that minimum
+the date now shortens step by step in this order: full weekday to short
+weekday, four-digit year to two digits, then without weekday (for example
+`Wednesday, 30.12.2026` -> `Wed., 30.12.2026` -> `Wed., 30.12.26` ->
+`30.12.26`). Custom patterns shorten long weekdays, four-digit years and
+weekday tokens the same way. If even the shortest date and the place do not
+fit, the existing split fallback keeps the date at its minimum and the place
+name keeps its present fit rule; no word is cut in the middle, nothing
+overlaps, and the temperature stays visible. Existing formats keep their
+previous layout path and reference pixels. `WidgetLabels` supplies the
+candidate texts; `WidgetLayout.kt` only adds the optional fallback list and
+the row-2 choice loop so the text-size work stays separate. The widget's
+screen-reader description still uses the full selected date text, not the
+shortened visible row-2 text. The provider contract v1 is unchanged.
+
+**Tests.** `WidgetDatePatternTest` covers all tokens in both languages, quoted
+literals, dot collapsing and every error; `WidgetFormatsTest` covers both new
+fixed formats and renderer custom/fallback output; `WidgetDisplay080Test` and
+`WidgetSettings080Test` cover stored values, fallback and reset;
+`WidgetDateFormatSettingsTest` covers the field, live example, validation,
+saving while typing, restart and reset in English and German;
+`WidgetDateFormatLayoutTest` renders long dates with long places for all
+fonts and smaller widgets, checks the shortening order and checks that the
+screen reader keeps the full date. No reference picture changed.

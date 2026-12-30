@@ -55,14 +55,40 @@ directly and does not depend on the provider.
   note under Text size.
 - **Rows and formats:** switches for the clock row, date/place row, detail row
   and forecast row; 3, 4 or 5 forecast days; date formats (weekday and
-  day-month, day-month only, numeric); time format (system default, 12-hour,
-  24-hour); pressure unit (hPa, inHg, mmHg); wind unit (km/h, Beaufort);
-  temperature unit (°C/°F); text size (Compact, Standard, Large; Compact makes
-  clock, date and forecast smaller, Large uses free height for larger steps and
-  icons follow their text); detail slots
-  (Feels like, Humidity, Wind, Precipitation, Pressure, UV index, None).
+  day-month, day-month only, numeric, short weekday with numeric date and year
+  `Wed., 30.12.2026` / `Mi., 30.12.2026`, full weekday with numeric date and
+  year `Wednesday, 30.12.2026` / `Mittwoch, 30.12.2026`, and a custom
+  pattern); time format (system default, 12-hour, 24-hour); pressure unit
+  (hPa, inHg, mmHg); wind unit (km/h, Beaufort); temperature unit (°C/°F);
+  text size (Compact, Standard, Large; Compact makes clock, date and forecast
+  smaller, Large uses free height for larger steps and icons follow their text);
+  detail slots (Feels like, Humidity, Wind, Precipitation, Pressure, UV index,
+  None).
   Defaults: all rows on, 5 forecast days, weekday date, system time, hPa, km/h,
   Standard, slots Feels like, Humidity, Wind, Precipitation, Pressure.
+- **Custom date format:** the last date choice shows a text field with the
+  current pattern (default `ddd., dd.mm.yyyy`), the live example for the sample
+  date and the usable values. Tokens are case-insensitive: `d`, `dd`, `ddd`
+  (short weekday), `dddd` (full weekday), `m`, `mm`, `mmm` (short month),
+  `mmmm` (full month), `yy`, `yyyy`; `EEE`/`EEEE` are aliases for the weekday.
+  In German, `T`, `TT`, `TTT`, `TTTT` follow Excel's German day codes
+  and `J`, `JJ`, `JJJJ` the year codes. Everything
+  else is literal; `'text'` is quoted literal text. Empty input, input without
+  a token, more than 30 characters, an unknown token or an unclosed quote, and
+  characters missing from the bundled pixel fonts are rejected with a short
+  message at the field; the widget keeps the last valid pattern. Valid input
+  is saved while typing, survives restart and update, and a broken stored
+  value falls back to `ddd., dd.mm.yyyy`. Reset display settings restores the
+  default date format and removes the custom pattern.
+- **Long date and place row:** row 2 shrinks text down to its existing
+  minimum first. If the date and place still do not fit side by side, the date
+  is shortened step by step before the text goes below that minimum: full
+  weekday to short weekday, then the four-digit year to two digits, then
+  without the weekday (for example `Wednesday, 30.12.2026` -> `Wed.,
+  30.12.2026` -> `Wed., 30.12.26` -> `30.12.26`). The place name keeps its
+  existing fit rule, nothing overlaps, the temperature stays visible, and the
+  screen-reader description keeps the full selected date, not the shortened
+  visible text.
 - **Detail row:** every value gets the width it needs, and digits are never lower
   than 5.1 dp (0.81 mm). If space is short, the fifth value goes first, then the
   percentage in front of a time, then the text gets smaller down to the minimum,

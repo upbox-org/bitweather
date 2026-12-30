@@ -215,14 +215,19 @@ object WidgetBitmapRenderer {
             locale = state.locale,
             is24Hour = is24Hour,
         )
-        val datePattern = DateFormat.getBestDateTimePattern(
-            state.locale,
-            state.display.dateFormat.skeleton,
-        )
-        val dateText = WidgetLabels.formatDate(
+        val dateText = WidgetLabels.formatWidgetDate(
             nowMillis = state.nowMillis,
             locale = state.locale,
-            bestPattern = datePattern,
+            format = state.display.dateFormat,
+            customPattern = state.display.dateCustomPattern,
+            zoneId = state.zoneId,
+            bestPattern = DateFormat::getBestDateTimePattern,
+        )
+        val dateFallbackTexts = WidgetLabels.dateFallbackTexts(
+            nowMillis = state.nowMillis,
+            locale = state.locale,
+            format = state.display.dateFormat,
+            customPattern = state.display.dateCustomPattern,
             zoneId = state.zoneId,
         )
         val snapshot = state.snapshot
@@ -305,6 +310,7 @@ object WidgetBitmapRenderer {
             detailEnabled = state.display.detailEnabled,
             clockText = clockText,
             dateText = dateText,
+            dateFallbackTexts = dateFallbackTexts,
             placeTempText = placeTempText,
             staleText = staleText,
             detailSlots = detailInputs,

@@ -67,7 +67,7 @@ enum class IconColorMode(val key: String) {
     }
 }
 
-/** Selectable date-format skeletons, resolved with DateFormat.getBestDateTimePattern. */
+/** Selectable date formats. The first three skeletons resolve with DateFormat.getBestDateTimePattern. */
 enum class WidgetDateFormat(val key: String, val skeleton: String) {
     /** Weekday and day-month, e.g. "Thu, 17 Dec" / "Do., 17. Dez." (today's default). */
     WEEKDAY_DAY_MONTH("weekday", "EEE d MMM"),
@@ -75,7 +75,17 @@ enum class WidgetDateFormat(val key: String, val skeleton: String) {
     DAY_MONTH("dayMonth", "d MMM"),
     /** Numeric day and month only, e.g. "12/17" / "17.12.". */
     NUMERIC("numeric", "Md"),
+    /** Short weekday and numeric date with year, e.g. "Wed., 30.12.2026" / "Mi., 30.12.2026". */
+    SHORT_WEEKDAY_NUMERIC("weekdayNumericShort", ""),
+    /** Full weekday and numeric date with year, e.g. "Wednesday, 30.12.2026" / "Mittwoch, 30.12.2026". */
+    FULL_WEEKDAY_NUMERIC("weekdayNumericFull", ""),
+    /** User-defined pattern stored separately, validated by WidgetDatePattern. */
+    CUSTOM("custom", ""),
     ;
+
+    /** True for the three entries that still come from DateFormat.getBestDateTimePattern. */
+    val usesBestPattern: Boolean
+        get() = this == WEEKDAY_DAY_MONTH || this == DAY_MONTH || this == NUMERIC
 
     companion object {
         fun fromKey(key: String?): WidgetDateFormat? = entries.firstOrNull { it.key == key }
@@ -225,6 +235,7 @@ data class WidgetDisplaySettings(
     val forecastRowEnabled: Boolean = true,
     val forecastDays: Int = WidgetForecastLength.DEFAULT,
     val dateFormat: WidgetDateFormat = WidgetDateFormat.WEEKDAY_DAY_MONTH,
+    val dateCustomPattern: String = WidgetDatePattern.DEFAULT_PATTERN,
     val timeFormat: WidgetTimeFormat = WidgetTimeFormat.SYSTEM,
     val pressureUnit: PressureUnit = PressureUnit.HPA,
     val clockTapTarget: String? = null,
@@ -261,10 +272,12 @@ data class WidgetDisplaySettings(
             forecastRowEnabled: Boolean = true,
             forecastDays: Int = WidgetForecastLength.DEFAULT,
             dateFormatKey: String? = null,
+            dateCustomPattern: String? = null,
             timeFormatKey: String? = null,
             pressureUnitKey: String? = null,
             clockTapTarget: String? = null,
             dateTapTarget: String? = null,
+            locale: Locale = Locale.getDefault(),
         ): WidgetDisplaySettings {
             val slots = List(SLOT_COUNT) { index ->
                 slotKeys.getOrNull(index)?.let(DetailMetric::fromKey)
@@ -284,6 +297,9 @@ data class WidgetDisplaySettings(
                 forecastDays = WidgetForecastLength.normalize(forecastDays),
                 dateFormat = WidgetDateFormat.fromKey(dateFormatKey)
                     ?: WidgetDateFormat.WEEKDAY_DAY_MONTH,
+                dateCustomPattern = WidgetDatePattern.parseOrNull(dateCustomPattern, locale)
+                    ?.let { dateCustomPattern }
+                    ?: WidgetDatePattern.DEFAULT_PATTERN,
                 timeFormat = WidgetTimeFormat.fromKey(timeFormatKey)
                     ?: WidgetTimeFormat.SYSTEM,
                 pressureUnit = PressureUnit.fromKey(pressureUnitKey) ?: PressureUnit.HPA,

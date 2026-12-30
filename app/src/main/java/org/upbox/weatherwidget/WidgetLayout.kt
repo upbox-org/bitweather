@@ -215,6 +215,8 @@ data class WidgetLayoutInput(
     val detailEnabled: Boolean,
     val clockText: String,
     val dateText: String,
+    /** Progressively shorter date texts tried before row 2 goes below its minimum text size. */
+    val dateFallbackTexts: List<String> = emptyList(),
     val placeTempText: String,
     val staleText: String?,
     val detailSlots: List<WidgetDetailSlotInput>,
@@ -630,6 +632,8 @@ object WidgetLayoutPlanner {
         val minCap = (WidgetDetailRowPlanner.MIN_CAP_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
         val smallest = if (capCells > 0) (minCap + capCells - 1) / capCells else 1
         val minIconScale = ((minCap + 7) / 8).coerceIn(1, MAX_DETAIL_ICON_SCALE)
+        fun belowMinimumHeight(step: Int): Boolean =
+            capCells > 0 && capCells * step < WidgetDetailRowPlanner.MIN_CAP_HEIGHT_DP * density
 
         val basePad = max(4, (4f * density).roundToInt())
         val padX = basePad.coerceAtMost(max(0, (width - 1) / 2))
@@ -741,22 +745,50 @@ object WidgetLayoutPlanner {
 
         fun measureDate(target: Int, preferred: Int): RowSize {
             val steps = stepsFor(preferred, target)
-            val px = nativePx * target
-            val dateBox = measureBox(input.dateText, px, target, measureOutline, metrics)
-            val placeBox = measureBox(input.placeTempText, px, target, measureOutline, metrics)
-            val gap = contentWidth - dateBox.width - placeBox.width
-            val deco = decoration(measureOutline, cellPx(target))
-            val visibleGap = gap + deco.right + deco.left + metrics.blankEnd(input.dateText, px)
-            val apart = visibleGap >= ROW2_GAP_CHARS * metrics.measure("0", px).right
-            val height = steps.height(
-                target,
-                letters = max(dateBox.height, placeBox.height),
-                line = max(dateBox.lineHeight, placeBox.lineHeight),
-            )
-            val fits = gap >= cellGap && height <= FIT_ROW_HEIGHT && apart
+            val dateCandidates = (listOf(input.dateText) + input.dateFallbackTexts).distinct()
+            fun boxAt(text: String, multiple: Int): MeasuredBox =
+                measureBox(text, nativePx * multiple, multiple, measureOutline, metrics)
+            fun fitsSideBySide(dateText: String, multiple: Int, apart: Boolean): Boolean {
+                val dateBox = boxAt(dateText, multiple)
+                val placeBox = boxAt(input.placeTempText, multiple)
+                val gap = contentWidth - dateBox.width - placeBox.width
+                if (gap < cellGap) return false
+                val deco = decoration(measureOutline, cellPx(multiple))
+                val visibleGap = gap + deco.right + deco.left + metrics.blankEnd(dateText, nativePx * multiple)
+                return !apart || visibleGap >= ROW2_GAP_CHARS * metrics.measure("0", nativePx * multiple).right
+            }
+            fun sideBySide(candidate: String, lowest: Int): Int? =
+                (steps.largest downTo lowest)
+                    .firstOrNull { fitsSideBySide(candidate, it, apart = false) }
+                    ?.let { step ->
+                        (step downTo steps.givingWay(step))
+                            .firstOrNull { fitsSideBySide(candidate, it, apart = true) } ?: step
+                    }
+            val minimumMultiple = steps.smallest.coerceIn(1, steps.largest.coerceAtLeast(1))
+            var chosenDate: String? = null
+            var row2Multiple: Int? = null
+            for (candidate in dateCandidates) {
+                val step = sideBySide(candidate, minimumMultiple) ?: continue
+                chosenDate = candidate
+                row2Multiple = step
+                break
+            }
+            if (row2Multiple == null && input.dateFallbackTexts.isEmpty()) {
+                for (candidate in dateCandidates) {
+                    val step = sideBySide(candidate, 1) ?: continue
+                    chosenDate = candidate
+                    row2Multiple = step
+                    break
+                }
+            }
+            if (chosenDate == null || row2Multiple == null) {
+                return RowSize(0, false)
+            }
+            val dateBox = boxAt(chosenDate, row2Multiple)
+            val placeBox = boxAt(input.placeTempText, row2Multiple)
             return RowSize(
                 tightHeight = max(dateBox.height, placeBox.height),
-                feasible = fits,
+                feasible = true,
             )
         }
 
@@ -787,7 +819,12 @@ object WidgetLayoutPlanner {
                 fixedMultiple = target,
                 fixedIconScale = iconScale,
             )
-            return planner.measureTarget(input.detailSlots, target, iconScale)
+            return planner.measureTarget(
+                input.detailSlots,
+                target,
+                iconScale,
+                centered = input.textSize == WidgetTextSize.LARGE,
+            )
         }
 
         fun forecastIconFor(
@@ -861,19 +898,48 @@ object WidgetLayoutPlanner {
                 capCells == 5 -> max(smallest, steps.matched)
                 else -> smallest
             }
+            fun legacyCompactFloor(slot: RowSlot): Int = when {
+                capCells == WidgetTextSteps.REFERENCE_CAP_CELLS -> when (slot) {
+                    RowSlot.CLOCK -> prefsCompact.clock
+                    RowSlot.DATE -> prefsCompact.row2
+                    RowSlot.DETAIL -> prefsCompact.detail
+                    RowSlot.FORECAST -> prefsCompact.forecast
+                }
+                capCells == 5 -> {
+                    val preferred = when (slot) {
+                        RowSlot.CLOCK -> prefsCompact.clock
+                        RowSlot.DATE -> prefsCompact.row2
+                        RowSlot.DETAIL -> prefsCompact.detail
+                        RowSlot.FORECAST -> prefsCompact.forecast
+                    }
+                    compactFloor(preferred, settingSteps(preferred))
+                }
+                else -> when (slot) {
+                    RowSlot.CLOCK -> prefsCompact.clock
+                    RowSlot.DATE -> prefsCompact.row2
+                    RowSlot.DETAIL -> prefsCompact.detail
+                    RowSlot.FORECAST -> prefsCompact.forecast
+                }
+            }
+            fun keepLegibleCompact(proposed: Int, standardStep: Int, slot: RowSlot): Int {
+                if (proposed >= standardStep || !belowMinimumHeight(proposed)) return proposed
+                return if (proposed >= legacyCompactFloor(slot)) proposed else standardStep
+            }
             if (clockRow) {
                 val steps = settingSteps(prefsCompact.clock)
-                targets[RowSlot.CLOCK] = max(
+                val proposed = max(
                     compactFloor(prefsCompact.clock, steps),
                     min(baseClock - 1, steps.largest),
                 ).coerceAtMost(baseClock)
+                targets[RowSlot.CLOCK] = keepLegibleCompact(proposed, baseClock, RowSlot.CLOCK)
             }
             if (dateRow) {
                 val steps = settingSteps(prefsCompact.row2)
-                targets[RowSlot.DATE] = max(
+                val proposed = max(
                     compactFloor(prefsCompact.row2, steps),
                     min(baseDate - 1, steps.largest),
                 ).coerceAtMost(baseDate)
+                targets[RowSlot.DATE] = keepLegibleCompact(proposed, baseDate, RowSlot.DATE)
             }
             if (detailEnabled) {
                 val upper = settingSteps(prefsCompact.detail).largest
@@ -882,10 +948,11 @@ object WidgetLayoutPlanner {
             }
             if (forecastRow) {
                 val steps = settingSteps(prefsCompact.forecast)
-                targets[RowSlot.FORECAST] = max(
+                val proposed = max(
                     compactFloor(prefsCompact.forecast, steps),
                     min(baseForecast - 1, steps.largest),
                 ).coerceAtMost(baseForecast)
+                targets[RowSlot.FORECAST] = keepLegibleCompact(proposed, baseForecast, RowSlot.FORECAST)
             }
             val detailTarget = targets[RowSlot.DETAIL]
             val forecastTarget = targets[RowSlot.FORECAST]
@@ -968,36 +1035,62 @@ object WidgetLayoutPlanner {
         )
         val blockCount = enabledRows.size
         val gapCount = blockCount + 1
+        val standardRows = buildList {
+            if (clockRow) add(standard.row1)
+            if (dateRow) add(standard.row2)
+            if (detailEnabled) standard.detailRow?.let(::add)
+            if (forecastRow) add(standard.forecastRow)
+        }
+        val standardMinGap = standardRows.zipWithNext { a, b -> b.top - a.bottom }
+            .minOrNull() ?: 0
+        val requiredLargeGap = if (standardRows.size >= 2 && standardMinGap > 0) {
+            maxOf(1, (2 * standardMinGap + 2) / 3)
+        } else {
+            1
+        }
 
-        var bestTargets: LinkedHashMap<RowSlot, Int>? = null
-        var bestScore: List<Int>? = null
-        val current = LinkedHashMap<RowSlot, Int>()
-
-        fun compareScore(a: List<Int>, b: List<Int>): Boolean {
+        fun tightSumFor(combo: Map<RowSlot, Int>): Int =
+            enabledRows.sumOf { slot ->
+                val target = combo[slot] ?: starts.getValue(slot)
+                candidateMaps.getValue(slot).getValue(target).tightHeight
+            }
+        fun gapOk(combo: Map<RowSlot, Int>): Boolean {
+            val free = height - tightSumFor(combo)
+            if (free <= 0) return false
+            return free / gapCount >= requiredLargeGap
+        }
+        fun grownRows(combo: Map<RowSlot, Int>): Int =
+            enabledRows.count { (combo[it] ?: 0) > (starts.getValue(it) ?: 0) }
+        fun oldScore(combo: Map<RowSlot, Int>): List<Int> = listOf(
+            grownRows(combo),
+            enabledRows.sumOf { (combo[it] ?: 0) - (starts.getValue(it) ?: 0) },
+            combo[RowSlot.CLOCK] ?: 0,
+            combo[RowSlot.DATE] ?: 0,
+            combo[RowSlot.FORECAST] ?: 0,
+            combo[RowSlot.DETAIL] ?: 0,
+        )
+        fun betterScore(a: List<Int>, b: List<Int>): Boolean {
             for (index in a.indices) {
                 if (a[index] != b[index]) return a[index] > b[index]
             }
             return false
         }
 
-        fun search(index: Int, tightSum: Int, feasible: Boolean) {
-            if (!feasible) return
+        var bestTargets: LinkedHashMap<RowSlot, Int>? = null
+        var bestScore: List<Int>? = null
+        val gapCombos = ArrayList<LinkedHashMap<RowSlot, Int>>()
+        val current = LinkedHashMap<RowSlot, Int>()
+
+        fun search(index: Int, tightSum: Int) {
             if (index == enabledRows.size) {
                 if (height - tightSum < gapCount) return
-                val grownRows = enabledRows.count { (current.getValue(it) ?: 0) > (starts.getValue(it) ?: 0) }
-                val totalSteps = enabledRows.sumOf { (current.getValue(it) ?: 0) - (starts.getValue(it) ?: 0) }
-                val score = listOf(
-                    grownRows,
-                    totalSteps,
-                    current[RowSlot.CLOCK] ?: 0,
-                    current[RowSlot.DATE] ?: 0,
-                    current[RowSlot.FORECAST] ?: 0,
-                    current[RowSlot.DETAIL] ?: 0,
-                )
-                if (bestScore == null || compareScore(score, bestScore!!)) {
+                val combo = LinkedHashMap(current)
+                val score = oldScore(combo)
+                if (bestScore == null || betterScore(score, bestScore!!)) {
                     bestScore = score
-                    bestTargets = LinkedHashMap(current)
+                    bestTargets = combo
                 }
+                if (gapOk(combo)) gapCombos.add(combo)
                 return
             }
             val slot = enabledRows[index]
@@ -1006,12 +1099,66 @@ object WidgetLayoutPlanner {
                 if (!candidate.feasible) continue
                 if (tightSum + candidate.tightHeight > height) continue
                 current[slot] = target
-                search(index + 1, tightSum + candidate.tightHeight, true)
+                search(index + 1, tightSum + candidate.tightHeight)
             }
         }
-        search(0, 0, true)
+        search(0, 0)
 
-        val chosen = bestTargets ?: LinkedHashMap(starts.filterKeys { it in enabledRows })
+        val initial = bestTargets ?: LinkedHashMap(starts.filterKeys { it in enabledRows })
+        val clockEnabled = clockRow
+        val clockGrown: (Map<RowSlot, Int>) -> Boolean = { combo ->
+            !clockEnabled || (combo[RowSlot.CLOCK] ?: 0) > startClock
+        }
+        val withAnotherGrown: (Map<RowSlot, Int>) -> Boolean = { combo ->
+            val dependencies = if (clockEnabled) grownRows(combo) >= 2 else grownRows(combo) >= 1
+            dependencies
+        }
+        val bothGrownCombos = gapCombos.filter { clockGrown(it) && withAnotherGrown(it) }
+        val clockGrownCombos = gapCombos.filter { clockGrown(it) }
+        val eligible = when {
+            bothGrownCombos.isNotEmpty() -> bothGrownCombos
+            clockGrownCombos.isNotEmpty() -> clockGrownCombos
+            else -> gapCombos
+        }
+        fun within(combo: Map<RowSlot, Int>, limits: Map<RowSlot, Int>): Boolean =
+            enabledRows.all { (combo[it] ?: 0) <= (limits[it] ?: 0) }
+
+        val chosen: LinkedHashMap<RowSlot, Int> = if (gapOk(initial)) {
+            initial
+        } else if (eligible.isNotEmpty() && eligible.any { within(it, initial) }) {
+            // Clock first, then date row, then forecast; detail is not reduced here.
+            var working = LinkedHashMap(initial)
+            while (!gapOk(working)) {
+                var changed = false
+                for (slot in listOf(RowSlot.CLOCK, RowSlot.DATE, RowSlot.FORECAST)) {
+                    if (slot !in enabledRows) continue
+                    val value = working.getValue(slot)
+                    val lower = candidateMaps.getValue(slot).entries
+                        .filter { it.value.feasible && it.key < value }
+                        .maxByOrNull { it.key }?.key ?: continue
+                    val candidate = LinkedHashMap(working)
+                    candidate[slot] = lower
+                    if (eligible.any { within(it, candidate) }) {
+                        working = candidate
+                        changed = true
+                        break
+                    }
+                }
+                if (!changed) break
+            }
+            if (gapOk(working)) {
+                working
+            } else {
+                eligible.filter { within(it, working) }
+                    .maxWithOrNull { a, b -> if (betterScore(oldScore(a), oldScore(b))) 1 else -1 }
+                    ?: eligible.maxWithOrNull { a, b -> if (betterScore(oldScore(a), oldScore(b))) 1 else -1 }
+                    ?: initial
+            }
+        } else if (eligible.isNotEmpty()) {
+            eligible.maxWithOrNull { a, b -> if (betterScore(oldScore(a), oldScore(b))) 1 else -1 } ?: initial
+        } else {
+            initial
+        }
         val detailTarget = chosen[RowSlot.DETAIL]
         val forecastTarget = chosen[RowSlot.FORECAST]
         val control = PlanControl(
@@ -1343,11 +1490,12 @@ object WidgetLayoutPlanner {
             val dateTarget = control?.targets?.get(RowSlot.DATE)
             val row2Steps = steps(preferences.row2) { referenceLine(it) <= row2H }
                 .let { if (dateTarget != null) it.capped(dateTarget) else it }
+            val dateCandidates = (listOf(input.dateText) + input.dateFallbackTexts).distinct()
 
             /** Whether date and place fit next to each other, [apart] or with the smallest gap. */
-            fun fitsSideBySide(multiple: Int, apart: Boolean): Boolean {
+            fun fitsSideBySide(dateText: String, multiple: Int, apart: Boolean): Boolean {
                 val px = nativePx * multiple
-                val dateBox = measureBox(input.dateText, px, multiple, outlineMode, metrics)
+                val dateBox = measureBox(dateText, px, multiple, outlineMode, metrics)
                 val placeBox = measureBox(input.placeTempText, px, multiple, outlineMode, metrics)
                 val height = row2Steps.height(
                     multiple,
@@ -1357,33 +1505,56 @@ object WidgetLayoutPlanner {
                 val gap = contentWidth - dateBox.width - placeBox.width
                 if (gap < cellGap || height > row2H) return false
                 val deco = decoration(outlineMode, cellPx(multiple))
-                val visibleGap = gap + deco.right + deco.left + metrics.blankEnd(input.dateText, px)
+                val visibleGap = gap + deco.right + deco.left + metrics.blankEnd(dateText, px)
                 return !apart || visibleGap >= ROW2_GAP_CHARS * metrics.measure("0", px).right
             }
-            // Closer together they read like one sentence, but much smaller text would be worse.
-            val row2Multiple = (row2Steps.largest downTo 1).firstOrNull { fitsSideBySide(it, apart = false) }
-                ?.let { step ->
-                    (step downTo row2Steps.givingWay(step)).firstOrNull { fitsSideBySide(it, apart = true) } ?: step
+            fun sideBySide(candidate: String, lowest: Int): Int? =
+                (row2Steps.largest downTo lowest)
+                    .firstOrNull { fitsSideBySide(candidate, it, apart = false) }
+                    ?.let { step ->
+                        (step downTo row2Steps.givingWay(step))
+                            .firstOrNull { fitsSideBySide(candidate, it, apart = true) } ?: step
+                    }
+            // Shrink the text down to the existing minimum, but shorten the date step
+            // by step before going below it.
+            val minimumMultiple = row2Steps.smallest.coerceIn(1, row2Steps.largest.coerceAtLeast(1))
+            var chosenDate: String? = null
+            var row2Multiple: Int? = null
+            for (candidate in dateCandidates) {
+                val step = sideBySide(candidate, minimumMultiple) ?: continue
+                chosenDate = candidate
+                row2Multiple = step
+                break
+            }
+            if (row2Multiple == null && input.dateFallbackTexts.isEmpty()) {
+                // Existing formats keep the old fallback below the minimum.
+                for (candidate in dateCandidates) {
+                    val step = sideBySide(candidate, 1) ?: continue
+                    chosenDate = candidate
+                    row2Multiple = step
+                    break
                 }
-            if (row2Multiple != null) {
+            }
+            if (row2Multiple != null && chosenDate != null) {
                 val px = nativePx * row2Multiple
                 fun whole(text: String) =
                     fitted(text, px, row2Multiple, measureBox(text, px, row2Multiple, outlineMode, metrics), false)
                 val fittedPlace = whole(input.placeTempText)
-                datePlacement = placeFitted(whole(input.dateText), contentLeft, row2Top, row2H)
+                datePlacement = placeFitted(whole(chosenDate), contentLeft, row2Top, row2H)
                 placePlacement = placeFitted(fittedPlace, contentRight - fittedPlace.width, row2Top, row2H)
             }
             if (datePlacement == null || placePlacement == null) {
                 val leftShare = ((contentWidth - cellGap) * 55 / 100).coerceAtLeast(1)
                 val rightShare = (contentWidth - cellGap - leftShare).coerceAtLeast(1)
                 val fittedDate = fitText(
-                    input.dateText,
+                    dateCandidates.last(),
                     steps = WidgetTextSteps(1, reference = 1, matched = 1),
                     maxWidth = leftShare,
                     maxHeight = row2H,
                     nativePx = nativePx,
                     outlineMode = outlineMode,
                     metrics = metrics,
+                    minMultiple = if (input.dateFallbackTexts.isNotEmpty()) minimumMultiple else 1,
                 ) ?: emptyFitted(nativePx)
                 val fittedPlace = fitText(
                     input.placeTempText,
@@ -1429,6 +1600,7 @@ object WidgetLayoutPlanner {
                 metrics = metrics,
                 fixedMultiple = detailTarget,
                 fixedIconScale = if (control != null) control.detailIconScale else null,
+                centerVertically = control != null && input.textSize == WidgetTextSize.LARGE,
             ).plan(input.detailSlots)
         }
         val detailSlots = detailPlan?.slots.orEmpty()

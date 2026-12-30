@@ -40,6 +40,7 @@ internal class WidgetDetailRowPlanner(
     private val metrics: WidgetTextMetrics,
     private val fixedMultiple: Int? = null,
     private val fixedIconScale: Int? = null,
+    private val centerVertically: Boolean = false,
 ) {
     private class Value(val index: Int, val slot: WidgetDetailSlotInput)
 
@@ -80,17 +81,29 @@ internal class WidgetDetailRowPlanner(
             chooseGeometry(values)
         }
         val fit = chooseValues(values, geometry)
-        val top = row.top + (row.height - geometry.height) / 2
-        val block = RectI(row.left, top, row.right, top + geometry.height)
+        val verticalShift = if (centerVertically) {
+            max(0, geometry.below - smallestDownExtent(geometry))
+        } else {
+            0
+        }
+        val blockHeight = geometry.height + verticalShift
+        val top = row.top + (row.height - blockHeight) / 2
+        val block = RectI(row.left, top, row.right, top + blockHeight)
+        val middle = top + geometry.above + verticalShift
         return WidgetDetailRowPlan(
-            slots = place(fit, geometry, top + geometry.above),
+            slots = place(fit, geometry, middle),
             block = block,
             geometryMultiple = geometry.multiple,
         )
     }
 
     /** Measures one fixed step and icon scale without touching the current texts' fit. */
-    internal fun measureTarget(slots: List<WidgetDetailSlotInput>, multiple: Int, iconScale: Int): TargetMeasure? {
+    internal fun measureTarget(
+        slots: List<WidgetDetailSlotInput>,
+        multiple: Int,
+        iconScale: Int,
+        centered: Boolean = false,
+    ): TargetMeasure? {
         val values = values(slots)
         if (values.isEmpty()) return null
         val candidate = geometry(values, multiple, iconScale.coerceAtLeast(1))
@@ -99,8 +112,9 @@ internal class WidgetDetailRowPlanner(
             val widest = value.slot.reference.maxOfOrNull { textWidth(it, multiple) } ?: 0
             textOffset(value.slot, candidate) + widest
         } + itemGap(multiple) * (values.size - 1)
+        val shift = if (centered) max(0, candidate.below - smallestDownExtent(candidate)) else 0
         return TargetMeasure(
-            height = candidate.height,
+            height = candidate.height + shift,
             fitsWidth = fitsWidth,
             fitsAllReferences = widestReference <= row.width,
         )
@@ -134,6 +148,19 @@ internal class WidgetDetailRowPlanner(
             above = max(inks.maxOf { it.ascent } - baseline + outline.top, icon / 2 + iconOutline.top),
             below = max(inks.maxOf { it.descent } + baseline + outline.bottom, icon - icon / 2 + iconOutline.bottom),
         )
+    }
+
+    /** Lowest possible visible ink extent below the middle for digits and outline. */
+    private fun smallestDownExtent(geometry: Geometry): Int {
+        val multiple = geometry.multiple
+        val outline = decoration(multiple)
+        val iconOutline = iconDecoration(multiple)
+        val px = nativePx * multiple
+        val digit = metrics.ink("0", px)
+        val textDown = baselineBelowMiddle(multiple) + digit.descent + outline.bottom
+        val iconSize = ICON_SIZE * geometry.iconScale
+        val iconDown = iconSize - iconSize / 2 + iconOutline.bottom
+        return max(textDown, iconDown)
     }
 
     /** The largest icons, and with them the largest text, that have room in every weather. */

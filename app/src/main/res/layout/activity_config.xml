@@ -765,6 +765,53 @@
                 android:layout_height="wrap_content"
                 android:minHeight="48dp" />
 
+            <LinearLayout
+                android:id="@+id/widget_date_format_custom_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/widget_date_format_custom_input"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="@string/config_widget_date_format_custom_hint"
+                    android:importantForAutofill="no"
+                    android:inputType="textVisiblePassword|textNoSuggestions"
+                    android:minHeight="48dp"
+                    android:textColor="@color/app_text"
+                    android:textColorHint="@color/app_muted" />
+
+                <TextView
+                    android:id="@+id/widget_date_format_custom_example"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/config_widget_date_format_custom_example_placeholder"
+                    android:textColor="@color/app_text"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/widget_date_format_custom_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/config_widget_date_format_custom_values"
+                    android:textColor="@color/app_muted"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/widget_date_format_custom_error"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/app_accent"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/widget_time_format_label"
                 android:layout_width="wrap_content"

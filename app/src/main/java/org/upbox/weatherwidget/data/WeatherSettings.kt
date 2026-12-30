@@ -5,6 +5,7 @@ package org.upbox.weatherwidget.data
 import android.content.Context
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.Locale
 
 enum class SourceMode {
     AUTO,
@@ -315,6 +316,22 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             notifyChanged()
         }
 
+    /** Custom date pattern; a missing or broken stored value falls back to the default pattern. */
+    var widgetDateCustomPattern: String
+        get() {
+            val stored = prefs.getString(KEY_WIDGET_DATE_CUSTOM_PATTERN, null)
+            return if (WidgetDatePattern.parseOrNull(stored, currentLocale()) != null) {
+                stored!!
+            } else {
+                WidgetDatePattern.DEFAULT_PATTERN
+            }
+        }
+        set(value) {
+            if (WidgetDatePattern.parseOrNull(value, currentLocale()) == null) return
+            prefs.edit().putString(KEY_WIDGET_DATE_CUSTOM_PATTERN, value).apply()
+            notifyChanged()
+        }
+
     var widgetTimeFormat: WidgetTimeFormat
         get() = WidgetTimeFormat.fromKey(prefs.getString(KEY_WIDGET_TIME_FORMAT, null))
             ?: WidgetTimeFormat.SYSTEM
@@ -378,11 +395,16 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         forecastRowEnabled = widgetForecastRowEnabled,
         forecastDays = widgetForecastDays,
         dateFormatKey = prefs.getString(KEY_WIDGET_DATE_FORMAT, null),
+        dateCustomPattern = prefs.getString(KEY_WIDGET_DATE_CUSTOM_PATTERN, null),
         timeFormatKey = prefs.getString(KEY_WIDGET_TIME_FORMAT, null),
         pressureUnitKey = prefs.getString(KEY_WIDGET_PRESSURE_UNIT, null),
         clockTapTarget = widgetClockTapTarget,
         dateTapTarget = widgetDateTapTarget,
+        locale = currentLocale(),
     )
+
+    private fun currentLocale(): Locale =
+        appContext.resources.configuration.locales[0] ?: Locale.getDefault()
 
     /** Restores every widget display preference to its default without touching data settings. */
     fun resetWidgetDisplaySettings() {
@@ -433,6 +455,7 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
         private const val KEY_WIDGET_FORECAST_ROW_ENABLED = "widget_forecast_row_enabled"
         private const val KEY_WIDGET_FORECAST_DAYS = "widget_forecast_days"
         private const val KEY_WIDGET_DATE_FORMAT = "widget_date_format"
+        private const val KEY_WIDGET_DATE_CUSTOM_PATTERN = "widget_date_custom_pattern"
         private const val KEY_WIDGET_TIME_FORMAT = "widget_time_format"
         private const val KEY_WIDGET_PRESSURE_UNIT = "widget_pressure_unit"
         private const val KEY_WIDGET_CLOCK_TAP_TARGET = "widget_clock_tap_target"
@@ -450,6 +473,7 @@ class SharedPrefsWeatherSettings(context: Context) : WeatherSettings {
             KEY_WIDGET_FORECAST_ROW_ENABLED,
             KEY_WIDGET_FORECAST_DAYS,
             KEY_WIDGET_DATE_FORMAT,
+            KEY_WIDGET_DATE_CUSTOM_PATTERN,
             KEY_WIDGET_TIME_FORMAT,
             KEY_WIDGET_PRESSURE_UNIT,
             KEY_WIDGET_CLOCK_TAP_TARGET,

@@ -22,6 +22,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -75,6 +77,7 @@ import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 import org.upbox.weatherwidget.data.WidgetColor
 import org.upbox.weatherwidget.data.WidgetDateFormat
+import org.upbox.weatherwidget.data.WidgetDatePattern
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
 import org.upbox.weatherwidget.data.WidgetForecastLength
 import org.upbox.weatherwidget.data.WidgetTextColorPreset
@@ -161,6 +164,10 @@ class ConfigActivity : Activity() {
     private lateinit var widgetTextSizeNote: TextView
     private lateinit var widgetForecastDaysSpinner: Spinner
     private lateinit var widgetDateFormatSpinner: Spinner
+    private lateinit var widgetDateFormatCustomPanel: LinearLayout
+    private lateinit var widgetDateFormatCustomInput: EditText
+    private lateinit var widgetDateFormatCustomExample: TextView
+    private lateinit var widgetDateFormatCustomError: TextView
     private lateinit var widgetTimeFormatSpinner: Spinner
     private lateinit var widgetClockTapTargetSpinner: Spinner
     private lateinit var widgetDateTapTargetSpinner: Spinner
@@ -176,6 +183,7 @@ class ConfigActivity : Activity() {
     private lateinit var iconPackErrors: TextView
     private lateinit var chooseIconPackButton: Button
     private var updatingColorUi = false
+    private var updatingDateFormatUi = false
     private var lastSearchError: String? = null
     private var searchRunning = false
     private var pendingPlaceSearchFocus = false
@@ -232,6 +240,10 @@ class ConfigActivity : Activity() {
         widgetTextSizeNote = findViewById(R.id.widget_text_size_note)
         widgetForecastDaysSpinner = findViewById(R.id.widget_forecast_days_spinner)
         widgetDateFormatSpinner = findViewById(R.id.widget_date_format_spinner)
+        widgetDateFormatCustomPanel = findViewById(R.id.widget_date_format_custom_panel)
+        widgetDateFormatCustomInput = findViewById(R.id.widget_date_format_custom_input)
+        widgetDateFormatCustomExample = findViewById(R.id.widget_date_format_custom_example)
+        widgetDateFormatCustomError = findViewById(R.id.widget_date_format_custom_error)
         widgetTimeFormatSpinner = findViewById(R.id.widget_time_format_spinner)
         widgetClockTapTargetSpinner = findViewById(R.id.widget_clock_tap_target_spinner)
         widgetDateTapTargetSpinner = findViewById(R.id.widget_date_tap_target_spinner)
@@ -272,6 +284,7 @@ class ConfigActivity : Activity() {
         iconPackErrors = findViewById(R.id.icon_pack_errors)
         chooseIconPackButton = findViewById(R.id.choose_icon_pack_button)
         setupPreview()
+        setupDateFormatCustomInput()
         renderWidgetSettings()
         setupWidgetStyleSettings()
         markHeadings()
@@ -1316,7 +1329,9 @@ class ConfigActivity : Activity() {
         widgetDateFormatSpinner.adapter = wrappingSpinnerAdapter(
             dateFormats.map(::dateFormatLabel),
         )
-        widgetDateFormatSpinner.setSelection(dateFormats.indexOf(settings.widgetDateFormat))
+        widgetDateFormatSpinner.setSelection(
+            dateFormats.indexOf(settings.widgetDateFormat).coerceAtLeast(0),
+        )
         widgetDateFormatSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(
                 parent: AdapterView<*>?,
@@ -1329,10 +1344,12 @@ class ConfigActivity : Activity() {
                     settings.widgetDateFormat = format
                     onSettingChanged()
                 }
+                renderDateCustomUi(updateInput = format == WidgetDateFormat.CUSTOM)
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
+        renderDateCustomUi(updateInput = true)
 
         val timeFormats = WidgetTimeFormat.entries
         widgetTimeFormatSpinner.onItemSelectedListener = null
@@ -1395,17 +1412,137 @@ class ConfigActivity : Activity() {
             widgetForecastDaysSpinner,
             widgetForecastDaysLabel,
         )
+        val dateOn = settings.widgetDateRowEnabled
         setControlEnabled(
-            settings.widgetDateRowEnabled,
+            dateOn,
             widgetDateFormatSpinner,
             widgetDateFormatLabel,
         )
+        setControlEnabled(
+            dateOn,
+            widgetDateFormatCustomInput,
+        )
+        widgetDateFormatCustomPanel.alpha = if (dateOn) 1f else 0.45f
+        widgetDateFormatCustomPanel.isEnabled = dateOn
         setControlEnabled(
             settings.widgetClockRowEnabled,
             widgetTimeFormatSpinner,
             widgetTimeFormatLabel,
         )
     }
+
+    private fun uiLocale(): Locale =
+        resources.configuration.locales[0] ?: Locale.getDefault()
+
+    private fun dateSampleMillis(): Long = ZonedDateTime.of(
+        2026,
+        12,
+        21,
+        12,
+        0,
+        0,
+        0,
+        ZoneId.systemDefault(),
+    ).toInstant().toEpochMilli()
+
+    private fun setupDateFormatCustomInput() {
+        widgetDateFormatCustomInput.addTextChangedListener(
+            object : TextWatcher {
+                override fun beforeTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    count: Int,
+                    after: Int,
+                ) = Unit
+
+                override fun onTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    before: Int,
+                    count: Int,
+                ) = Unit
+
+                override fun afterTextChanged(s: Editable?) {
+                    if (updatingDateFormatUi) return
+                    onCustomDatePatternChanged(s?.toString().orEmpty())
+                }
+            },
+        )
+    }
+
+    private fun renderDateCustomUi(updateInput: Boolean) {
+        val custom = settings.widgetDateFormat == WidgetDateFormat.CUSTOM
+        widgetDateFormatCustomPanel.visibility = if (custom) View.VISIBLE else View.GONE
+        if (!custom) {
+            widgetDateFormatCustomError.visibility = View.GONE
+            return
+        }
+        val locale = uiLocale()
+        val pattern = settings.widgetDateCustomPattern
+        if (updateInput) {
+            updatingDateFormatUi = true
+            widgetDateFormatCustomInput.setText(pattern)
+            updatingDateFormatUi = false
+        }
+        widgetDateFormatCustomExample.text = getString(
+            R.string.config_widget_date_format_custom_example,
+            WidgetLabels.formatCustomDate(
+                nowMillis = dateSampleMillis(),
+                locale = locale,
+                pattern = pattern,
+                zoneId = ZoneId.systemDefault(),
+            ),
+        )
+        widgetDateFormatCustomError.visibility = View.GONE
+        updateControlAvailability()
+    }
+
+    private fun onCustomDatePatternChanged(text: String) {
+        if (settings.widgetDateFormat != WidgetDateFormat.CUSTOM) return
+        val locale = uiLocale()
+        when (val result = WidgetDatePattern.parse(text, locale)) {
+            is WidgetDatePattern.ParseResult.Valid -> {
+                widgetDateFormatCustomError.visibility = View.GONE
+                widgetDateFormatCustomExample.text = getString(
+                    R.string.config_widget_date_format_custom_example,
+                    WidgetLabels.formatCustomDate(
+                        nowMillis = dateSampleMillis(),
+                        locale = locale,
+                        pattern = text,
+                        zoneId = ZoneId.systemDefault(),
+                    ),
+                )
+                if (settings.widgetDateCustomPattern != text) {
+                    settings.widgetDateCustomPattern = text
+                    onSettingChanged()
+                }
+            }
+            is WidgetDatePattern.ParseResult.Invalid -> {
+                widgetDateFormatCustomError.text = customDateFormatError(result)
+                widgetDateFormatCustomError.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun customDateFormatError(result: WidgetDatePattern.ParseResult.Invalid): String =
+        when (result.error) {
+            WidgetDatePattern.Error.EMPTY ->
+                getString(R.string.config_widget_date_format_error_empty)
+            WidgetDatePattern.Error.NO_TOKENS ->
+                getString(R.string.config_widget_date_format_error_no_token)
+            WidgetDatePattern.Error.TOO_LONG ->
+                getString(R.string.config_widget_date_format_error_too_long)
+            WidgetDatePattern.Error.UNKNOWN_TOKEN -> getString(
+                R.string.config_widget_date_format_error_unknown_token,
+                result.detail.orEmpty(),
+            )
+            WidgetDatePattern.Error.UNSUPPORTED_CHARACTER -> getString(
+                R.string.config_widget_date_format_error_unsupported_character,
+                result.detail.orEmpty(),
+            )
+            WidgetDatePattern.Error.UNCLOSED_QUOTE ->
+                getString(R.string.config_widget_date_format_error_unclosed_quote)
+        }
 
     private fun setControlEnabled(enabled: Boolean, vararg views: View) {
         views.forEach { view ->
@@ -1423,26 +1560,17 @@ class ConfigActivity : Activity() {
     )
 
     private fun dateFormatLabel(format: WidgetDateFormat): String {
-        val locale = resources.configuration.locales[0] ?: Locale.getDefault()
-        val pattern = android.text.format.DateFormat.getBestDateTimePattern(
-            locale,
-            format.skeleton,
-        )
-        val sampleMillis = ZonedDateTime.of(
-            2026,
-            12,
-            21,
-            12,
-            0,
-            0,
-            0,
-            ZoneId.systemDefault(),
-        ).toInstant().toEpochMilli()
-        return WidgetLabels.formatDate(
-            nowMillis = sampleMillis,
+        if (format == WidgetDateFormat.CUSTOM) {
+            return getString(R.string.config_widget_date_format_custom)
+        }
+        val locale = uiLocale()
+        return WidgetLabels.formatWidgetDate(
+            nowMillis = dateSampleMillis(),
             locale = locale,
-            bestPattern = pattern,
+            format = format,
+            customPattern = settings.widgetDateCustomPattern,
             zoneId = ZoneId.systemDefault(),
+            bestPattern = android.text.format.DateFormat::getBestDateTimePattern,
         )
     }
 
