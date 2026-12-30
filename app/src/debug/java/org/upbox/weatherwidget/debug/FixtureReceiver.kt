@@ -34,7 +34,8 @@ import java.time.OffsetDateTime
  * into the normal cache/settings and immediately redraws placed widgets.
  * [EXTRA_ALIGN] scrolls the settings screen in front so the named view top is
  * at the top of the visible scroll area (or the page end) and answers via the
- * ordered broadcast result: `before=<n> scrollY=<n>` or an error string. The fixture clock is fixed at Mon 2026-12-21 21:02
+ * ordered broadcast result: `before=<n> scrollY=<n>` or an error string.
+ * Without [EXTRA_REDRAW] it only scrolls and answers, without redrawing. The fixture clock is fixed at Mon 2026-12-21 21:02
  * Europe/Berlin and the forecast/precipitation dates match that day, so the
  * UI tests do not depend on the calendar date. It always selects
  * OPEN_METEO_ONLY and leaves the files directory writable; the UI test script
@@ -52,17 +53,19 @@ class FixtureReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_FIXTURE) return
         val app = context.applicationContext
-        if (intent.getBooleanExtra(EXTRA_REDRAW, false)) {
+        val redraw = intent.getBooleanExtra(EXTRA_REDRAW, false)
+        if (redraw) {
             WeatherDataProvider.notifyChanged(app)
             BitweatherWidgetProvider.updateAllWidgets(app)
-            val align = intent.getStringExtra(EXTRA_ALIGN)
-            if (align != null) {
-                val (code, answer) = alignSettings(align)
-                setResultCode(code)
-                setResultData(answer)
-            }
+        }
+        val align = intent.getStringExtra(EXTRA_ALIGN)
+        if (align != null) {
+            val (code, answer) = alignSettings(align)
+            setResultCode(code)
+            setResultData(answer)
             return
         }
+        if (redraw) return
         val breezy = intent.getBooleanExtra(EXTRA_BREEZY, false)
         val stale = intent.getBooleanExtra(EXTRA_STALE, false)
         val updatedAt = if (stale) FIXED_NOW_MILLIS - STALE_AGE_MILLIS else FIXED_NOW_MILLIS

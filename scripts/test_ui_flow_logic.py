@@ -453,7 +453,16 @@ cat "$MAESTRO_OUT/flow-results.txt"
                 return name, value
         return name, None
 
-    def test_diagnostics_asserts_have_own_scroll_targets(self) -> None:
+    @staticmethod
+    def _scroll_to_target(block: list[str]) -> str | None:
+        for line in block[1:]:
+            stripped = line.strip()
+            if stripped.startswith("TARGET:"):
+                value = stripped.split(":", 1)[1].strip()
+                return value.strip('"').strip("'")
+        return None
+
+    def test_diagnostics_asserts_follow_scroll_to(self) -> None:
         diagnostic_ids = {
             "diagnostics_privacy_note",
             "diagnostics_panel",
@@ -472,18 +481,19 @@ cat "$MAESTRO_OUT/flow-results.txt"
             last_scroll: str | None = None
             for block in self._flow_commands(ROOT / "maestro" / name):
                 command, target = self._flow_command_target(block)
-                if command == "scrollUntilVisible" and target:
-                    last_scroll = short_name(target)
+                if self._is_run_flow_file(block, "_scroll_to.yaml"):
+                    last_scroll = self._scroll_to_target(block)
+                    self.assertIsNotNone(
+                        last_scroll, f"{name}: _scroll_to.yaml without TARGET",
+                    )
                 elif command == "assertVisible":
                     self.assertIsNotNone(target, f"{name}: assertVisible without target")
                     assert target is not None
                     short = short_name(target)
                     if name == "diagnostics.yaml" or short in diagnostic_ids:
-                        self.assertEqual(
+                        self.assertIsNotNone(
                             last_scroll,
-                            short,
-                            f"{name}: assertVisible {short!r} has no own "
-                            f"scrollUntilVisible target (last was {last_scroll!r})",
+                            f"{name}: assertVisible {short!r} has no _scroll_to before it",
                         )
 
     @staticmethod
@@ -525,9 +535,7 @@ cat "$MAESTRO_OUT/flow-results.txt"
                 if self._is_run_flow_file(block, "_open_settings.yaml"):
                     scrolled_in_settings = False
                     continue
-                if command == "scrollUntilVisible" and target and (
-                    "org.upbox.weatherwidget:id/" in target
-                ):
+                if self._is_run_flow_file(block, "_scroll_to.yaml"):
                     scrolled_in_settings = True
                     continue
                 if command == "runScript" and "scroll_config.js" in "\n".join(block):
@@ -572,63 +580,31 @@ cat "$MAESTRO_OUT/flow-results.txt"
                         "runFlow _home_widget.yaml (the helper already presses HOME)"
                     )
 
-    def test_center_element_is_allowed_only_in_listed_places(self) -> None:
-        allowed = [
-            ("diagnostics.yaml", "diagnostics_toggle", "scrolls to toggle to open diagnostics; diagnostics_closed position comes from ALIGN"),
-            ("diagnostics.yaml", "diagnostics_privacy_note", "brings diagnostics fields into view before assertions"),
-            ("diagnostics.yaml", "raw_values", "brings raw_values into view for open assertions; diagnostics_open position comes from ALIGN"),
-            ("diagnostics.yaml", "diagnostics_toggle", "second toggle position for closing diagnostics panel check"),
-            ("fonts_and_packs.yaml", "font_jersey15", "scrolls font list into view for taps; settings_font position comes from ALIGN"),
-            ("fonts_and_packs.yaml", "icon_pack_dark", "scrolls icon packs into view for taps; settings_packs position comes from ALIGN"),
-            ("offline.yaml", "refresh_now_button", "first refresh tap position in recorded offline flow"),
-            ("offline.yaml", "diagnostics_toggle", "opens diagnostics panel in recorded offline flow"),
-            ("offline.yaml", "config_section_weather_heading", "scrolls back to weather section; offline_refresh_failed position comes from ALIGN"),
-            ("offline.yaml", "refresh_now_button", "second refresh tap position after diagnostics in offline flow"),
-            ("rows_and_formats.yaml", "widget_forecast_days_spinner", "forecast-days spinner position for rows pictures and taps"),
-            ("rows_and_formats.yaml", "widget_slot_5", "slot control position for rows picture"),
-            ("rows_and_formats.yaml", "widget_forecast_days_spinner", "forecast-days spinner position for second rows state"),
-            ("rows_and_formats.yaml", "widget_date_format_spinner", "date-format spinner position for rows pictures and taps"),
-            ("rows_and_formats.yaml", "widget_time_format_spinner", "time-format spinner position for rows pictures and taps"),
-            ("rows_and_formats.yaml", "widget_forecast_row_switch", "forecast-row switch position for rows picture and tap"),
-            ("rows_and_formats.yaml", "widget_forecast_days_spinner", "forecast-days spinner position for third rows state"),
-            ("rows_and_formats.yaml", "widget_date_format_spinner", "date-format spinner position for second rows state"),
-            ("rows_and_formats.yaml", "widget_time_format_spinner", "time-format spinner position for second rows state"),
-            ("rows_and_formats.yaml", "widget_forecast_days_spinner", "forecast-days spinner position for fourth rows state"),
-            ("rows_and_formats.yaml", "widget_pressure_inhg", "pressure unit position for rows picture and tap"),
-            ("settings_en_de.yaml", "System", "language row position controls English/German settings picture"),
-            ("settings_en_de.yaml", "System", "language row position controls second English/German settings picture"),
-            ("style_settings.yaml", "widget_text_color_preset", "text-colour preset position for first style settings picture"),
-            ("style_settings.yaml", "widget_text_color_preset", "text-colour preset position for second style settings picture"),
-            ("style_settings.yaml", "Invalid hex colour. Use #RRGGBB (for example #FFD166).", "invalid hex error position for style settings picture"),
-            ("style_settings.yaml", "Own colour (#123ABC)", "own-colour control position for style settings picture and tap"),
-            ("style_settings.yaml", "widget_outline_outline", "outline control position for style settings picture and tap"),
-            ("style_settings.yaml", "reset_widget_display_button", "reset button position for style settings picture"),
-            ("style_settings.yaml", "widget_text_color_preset", "text-colour preset position for third style settings picture"),
-        ]
-        actual: list[tuple[str, str]] = []
+    def test_no_flow_uses_scroll_until_visible_or_center_element(self) -> None:
+        for flow_file in sorted((ROOT / "maestro").glob("*.yaml")):
+            text = flow_file.read_text(encoding="utf-8")
+            self.assertNotIn(
+                "scrollUntilVisible", text,
+                f"{flow_file.name}: use _scroll_to.yaml instead of scrollUntilVisible",
+            )
+            self.assertNotIn(
+                "centerElement", text,
+                f"{flow_file.name}: centerElement is not allowed without scrollUntilVisible",
+            )
+
+    def test_scroll_to_subflow_uses_target(self) -> None:
+        subflow = (ROOT / "maestro/_scroll_to.yaml").read_text(encoding="utf-8")
+        self.assertIn("runScript: scroll_to.js", subflow)
+        self.assertIn("org.upbox.weatherwidget:id/${TARGET}", subflow)
         for flow_file in sorted((ROOT / "maestro").glob("*.yaml")):
             for block in self._flow_commands(flow_file):
-                if not any(line.strip() == "centerElement: true" for line in block):
+                if not self._is_run_flow_file(block, "_scroll_to.yaml"):
                     continue
-                command, target = self._flow_command_target(block)
-                self.assertEqual(
-                    command, "scrollUntilVisible",
-                    f"{flow_file.name}: centerElement outside scrollUntilVisible",
+                target = self._scroll_to_target(block)
+                self.assertTrue(
+                    target,
+                    f"{flow_file.name}: _scroll_to.yaml needs TARGET",
                 )
-                self.assertIsNotNone(
-                    target, f"{flow_file.name}: centerElement without scroll target",
-                )
-                assert target is not None
-                short = target.split(":id/", 1)[-1] if ":id/" in target else target.replace("\\", "")
-                actual.append((flow_file.name, short))
-        expected = [(file, target) for file, target, _reason in allowed]
-        from collections import Counter
-        self.assertEqual(
-            Counter(actual),
-            Counter(expected),
-            "centerElement: true outside the explicit allowlist; add file, target and "
-            f"reason in test_ui_flow_logic.py (actual={sorted(actual)})",
-        )
 
     def test_failed_flow_makes_finish_flows_exit_nonzero(self) -> None:
         with tempfile.TemporaryDirectory() as td:

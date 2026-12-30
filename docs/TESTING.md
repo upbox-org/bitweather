@@ -83,7 +83,8 @@ build contains a fixture hook that does not exist in release builds. A
 debug-only `BroadcastReceiver`
 (`org.upbox.weatherwidget.debug.FixtureReceiver`, action
 `org.upbox.weatherwidget.debug.FIXTURE`, optional boolean extras `stale`,
-`breezy` and `redraw`, plus string extra `align` together with `redraw`)
+`breezy` and `redraw`, plus string extra `align`; with `redraw` it redraws
+first, without `redraw` it only scrolls the settings screen and answers)
 writes a fixed weather snapshot for Berlin with fixed
 date/time **Mon 2026-12-21 21:02 Europe/Berlin** (forecast dates
 2026-12-21..2026-12-28, precipitation window 2026-12-21 20:00-22:00
@@ -207,10 +208,14 @@ no clock masks):
   with a written reason instead).
 - `fonts_and_packs`, `style_settings` and `rows_and_formats` also use the same
   cropped rule in the `different` check to prove the expected widget states
-  actually change. Flows reach each control with `scrollUntilVisible` on a
-  stable control id, so screenshots do not depend on a fixed number of swipes.
-  The `offline_refresh_failed` capture is scrolled back to the weather section
-  heading before the screenshot.
+  actually change. The flows scroll the settings page only through the debug
+  receiver (`maestro/_scroll_to.yaml` with `TARGET` calls
+  `GET /scroll-to?id=NAME`, which aligns without clock or redraw and uses the
+  same double request and `before` check before a short visible check on that
+  id); `scrollUntilVisible` and finger swipes are not used on the settings
+  page, so scrolling it with a finger is not covered by these flows. The
+  `offline_refresh_failed` capture is aligned to
+  `config_section_weather_heading` before the screenshot.
 - `maestro/_home_widget.yaml` calls the helper only to set the clock (one
   combined adb shell call), send the redraw broadcast and press
   `KEYCODE_HOME`. Maestro then waits once with a hard `extendedWaitUntil` on
@@ -241,6 +246,9 @@ no clock masks):
   The subflow then waits until `main_preview_image` or `config_preview_image`
   has a content description containing `Time 9:02 PM` or `Uhrzeit 21:02`,
   proving the new bitmap is on screen before the exact screenshot is taken.
+  The flows use `_scroll_to.yaml` (same align request without clock change or
+  redraw) before assertions and taps; `scripts/check_maestro_flows.py` rejects
+  `scrollUntilVisible` in every flow and names `_scroll_to.yaml` instead.
 - The emulator AVD must have `app.lawnchair.upbox.debug` as HOME launcher.
   `scripts/ui-test.sh` requires it at boot (it repairs a missing role with
   `cmd role add-role-holder --user 0 android.app.role.HOME

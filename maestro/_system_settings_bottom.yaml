@@ -1,0 +1,18 @@
+appId: org.upbox.weatherwidget
+---
+# Android Settings list only: fixed swipes to its bottom clamp so System stays visible.
+- swipe:
+    start: 50%, 75%
+    end: 50%, 25%
+    duration: 300
+    waitToSettleTimeoutMs: 100
+- swipe:
+    start: 50%, 75%
+    end: 50%, 25%
+    duration: 300
+    waitToSettleTimeoutMs: 100
+- swipe:
+    start: 50%, 75%
+    end: 50%, 25%
+    duration: 300
+    waitToSettleTimeoutMs: 100

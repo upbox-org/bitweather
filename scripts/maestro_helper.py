@@ -6,6 +6,7 @@ Endpoints:
   GET /resume-config
   GET /home-widget                     set AVD clock, redraw widgets/preview, press HOME only
   GET /app-page[?align=NAME]           set clock and redraw preview; align settings scroll
+  GET /scroll-to?id=NAME               align settings scroll only (no clock, no redraw)
   GET /settle-screen                   wait until two exact screenshots 300 ms apart match
   GET /scroll-config?swipes=N          reopen ConfigActivity at top and swipe N times
   GET /activity?name=LABEL&expect=SUBSTRING&wait=MS
@@ -120,9 +121,45 @@ def _broadcast_result(output: str) -> tuple[int, str | None]:
     return code, data
 
 
-def redraw_widgets(align: str | None = None) -> tuple[int, int] | None:
-    fix_clock()
+def _parse_align_answer(output: str, name: str) -> tuple[int, int]:
+    code, data = _broadcast_result(output)
+    if code != 0 or not data:
+        detail = data if data is not None else f"result={code}"
+        raise RuntimeError(f"align {name} failed: {detail}")
+    match = re.fullmatch(r"before=(\d+) scrollY=(\d+)", data)
+    if not match:
+        raise RuntimeError(f"align {name} returned invalid answer: {data}")
+    return int(match.group(1)), int(match.group(2))
+
+
+def _broadcast_align(
+    align: str, *, redraw: bool, fix_clock_first: bool
+) -> tuple[int, int]:
+    if fix_clock_first:
+        fix_clock()
     args: list[object] = [
+        "am",
+        "broadcast",
+        "-n",
+        f"{PACKAGE}/.debug.FixtureReceiver",
+        "-a",
+        "org.upbox.weatherwidget.debug.FIXTURE",
+    ]
+    if redraw:
+        args.extend(["--ez", "redraw", "true"])
+    args.extend(["--es", "align", align, "--include-stopped-packages"])
+    proc = _shell(*args, timeout=30)
+    output = _text(proc)
+    if proc.returncode != 0 or "Broadcast completed" not in output:
+        raise RuntimeError(f"fixture broadcast failed: {output.strip()}")
+    return _parse_align_answer(output, align)
+
+
+def redraw_widgets(align: str | None = None) -> tuple[int, int] | None:
+    if align is not None:
+        return _broadcast_align(align, redraw=True, fix_clock_first=True)
+    fix_clock()
+    proc = _shell(
         "am",
         "broadcast",
         "-n",
@@ -133,40 +170,39 @@ def redraw_widgets(align: str | None = None) -> tuple[int, int] | None:
         "redraw",
         "true",
         "--include-stopped-packages",
-    ]
-    if align is not None:
-        args.extend(["--es", "align", align])
-    proc = _shell(*args, timeout=30)
+        timeout=30,
+    )
     output = _text(proc)
     if proc.returncode != 0 or "Broadcast completed" not in output:
         raise RuntimeError(f"fixture redraw broadcast failed: {output.strip()}")
-    if align is None:
-        return None
-    code, data = _broadcast_result(output)
-    if code != 0 or not data:
-        detail = data if data is not None else f"result={code}"
-        raise RuntimeError(f"align {align} failed: {detail}")
-    match = re.fullmatch(r"before=(\d+) scrollY=(\d+)", data)
-    if not match:
-        raise RuntimeError(f"align {align} returned invalid answer: {data}")
-    return int(match.group(1)), int(match.group(2))
+    return None
+
+
+def _check_double_align(name: str, request) -> None:
+    first = request()
+    wait_until_still()
+    second = request()
+    if second[0] != first[1] or second[1] != first[1]:
+        raise RuntimeError(
+            f"align {name} scroll position moved after settle: "
+            f"first scrollY={first[1]} second before={second[0]} scrollY={second[1]}"
+        )
 
 
 def app_page(align: str | None = None) -> None:
     if align is None:
         redraw_widgets()
         return
-    first = redraw_widgets(align)
-    assert first is not None
-    wait_until_still()
-    second = redraw_widgets(align)
-    assert second is not None
-    if second[0] != first[1] or second[1] != first[1]:
-        raise RuntimeError(
-            f"align {align} scroll position moved after settle: "
-            f"first scrollY={first[1]} second before={second[0]} scrollY={second[1]}"
-        )
+    _check_double_align(align, lambda: redraw_widgets(align))  # type: ignore[arg-type,return-value]
 
+
+def scroll_to(target: str) -> None:
+    if not target:
+        raise ValueError("missing id")
+    _check_double_align(
+        target,
+        lambda: _broadcast_align(target, redraw=False, fix_clock_first=False),
+    )
 
 def home_widget() -> None:
     redraw_widgets()
@@ -637,6 +673,13 @@ class Handler(BaseHTTPRequestHandler):
                     200,
                     f"app preview redrawn, align={align}" if align else "app preview redrawn",
                 )
+                return
+            if url.path == "/scroll-to":
+                target = (query.get("id") or [""])[0].strip()
+                if not target:
+                    raise ValueError("missing id")
+                scroll_to(target)
+                self.send_text(200, f"ConfigActivity aligned to {target}")
                 return
             if url.path == "/settle-screen":
                 try:

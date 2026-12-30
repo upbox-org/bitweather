@@ -2,24 +2,17 @@ appId: org.upbox.weatherwidget
 ---
 - runFlow: _pin_widget.yaml
 - runFlow: _open_settings.yaml
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_rows_label"
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
     waitToSettleTimeoutMs: 100
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_forecast_days_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
     enabled: false
@@ -31,13 +24,10 @@ appId: org.upbox.weatherwidget
 - runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_rows_forecast_off
 - runFlow: _resume_settings.yaml
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_clock_row_switch"
-    direction: UP
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_rows_label"
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_clock_row_switch"
     waitToSettleTimeoutMs: 100
@@ -53,47 +43,31 @@ appId: org.upbox.weatherwidget
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_slot_1"
     enabled: false
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_slot_5"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_slot_label_5"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_slot_5"
     enabled: false
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_forecast_days_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
     enabled: false
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_date_format_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
     enabled: false
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_time_format_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
     enabled: false
@@ -105,13 +79,10 @@ appId: org.upbox.weatherwidget
 - runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_rows_all_off
 - runFlow: _resume_settings.yaml
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_clock_row_switch"
-    direction: UP
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_rows_label"
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_clock_row_switch"
     waitToSettleTimeoutMs: 100
@@ -121,50 +92,34 @@ appId: org.upbox.weatherwidget
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_detail_switch"
     waitToSettleTimeoutMs: 100
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_rows_label"
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_forecast_row_switch"
     waitToSettleTimeoutMs: 100
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_slot_1"
     enabled: true
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_forecast_days_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
     enabled: true
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_date_format_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
     enabled: true
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_time_format_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
     enabled: true
@@ -176,14 +131,10 @@ appId: org.upbox.weatherwidget
 - runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_rows_all_on
 - runFlow: _resume_settings.yaml
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
-    direction: UP
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_forecast_days_label"
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_forecast_days_spinner"
     waitToSettleTimeoutMs: 100
@@ -227,13 +178,10 @@ appId: org.upbox.weatherwidget
 - runScript: settle_screen.js
 - takeScreenshot: rows_and_formats_forecast_5
 - runFlow: _resume_settings.yaml
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_date_format_label"
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_date_format_spinner"
     waitToSettleTimeoutMs: 100
@@ -268,13 +216,10 @@ appId: org.upbox.weatherwidget
 - tapOn:
     text: "Mon, Dec 21"
     waitToSettleTimeoutMs: 100
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_time_format_label"
 - tapOn:
     id: "org.upbox.weatherwidget:id/widget_time_format_spinner"
     waitToSettleTimeoutMs: 100
@@ -309,14 +254,10 @@ appId: org.upbox.weatherwidget
 - tapOn:
     text: ".*Like the system.*"
     waitToSettleTimeoutMs: 100
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/widget_pressure_inhg"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "widget_pressure_unit_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/widget_pressure_hpa"
     checked: true

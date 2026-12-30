@@ -182,6 +182,49 @@ class HelperTests(unittest.TestCase):
             for number in numbers:
                 self.assertIn(number, message)
 
+    def test_scroll_to_aligns_twice_without_clock_or_redraw(self) -> None:
+        calls: list[tuple[str, ...]] = []
+        replies = iter([
+            b'Broadcast completed: result=0, data="before=100 scrollY=420"\n',
+            b'Broadcast completed: result=0, data="before=420 scrollY=420"\n',
+        ])
+        helper.fix_clock = lambda: calls.append(("fix_clock",))  # type: ignore[assignment]
+        helper._shell = lambda *args, timeout=30: (  # type: ignore[assignment]
+            calls.append(tuple(str(a) for a in args))
+            or _completed(next(replies))
+        )
+        helper.wait_until_still = lambda timeout=45.0: calls.append(("settled",)) or 2  # type: ignore[assignment]
+        helper.scroll_to("config_font_label")
+        self.assertNotIn(("fix_clock",), calls)
+        broadcasts = [call for call in calls if call and call[0] == "am"]
+        self.assertEqual(len(broadcasts), 2)
+        self.assertEqual(calls[1], ("settled",))
+        for call in broadcasts:
+            self.assertIn("align", call)
+            self.assertIn("config_font_label", call)
+            self.assertNotIn("redraw", call)
+            self.assertNotIn("true", call)
+
+    def test_scroll_to_error_and_jump_back_fail(self) -> None:
+        helper.fix_clock = lambda: self.fail("scroll_to must not change the clock")  # type: ignore[assignment]
+        helper.wait_until_still = lambda timeout=45.0: 2  # type: ignore[assignment]
+        helper._shell = lambda *args, timeout=30: _completed(  # type: ignore[assignment]
+            b'Broadcast completed: result=1, data="unknown view: nope"\n'
+        )
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.scroll_to("nope")
+        self.assertIn("unknown view: nope", str(ctx.exception))
+        replies = iter([
+            b'Broadcast completed: result=0, data="before=0 scrollY=420"\n',
+            b'Broadcast completed: result=0, data="before=200 scrollY=420"\n',
+        ])
+        helper._shell = lambda *args, timeout=30: _completed(next(replies))  # type: ignore[assignment]
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.scroll_to("config_font_label")
+        message = str(ctx.exception)
+        self.assertIn("420", message)
+        self.assertIn("200", message)
+
     def test_app_page_align_error_answer_fails_endpoint(self) -> None:
         helper.fix_clock = lambda: None  # type: ignore[assignment]
         helper._shell = lambda *args, timeout=30: _completed(  # type: ignore[assignment]

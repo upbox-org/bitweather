@@ -2,14 +2,10 @@ appId: org.upbox.weatherwidget
 ---
 - runFlow: _pin_widget.yaml
 - runFlow: _open_settings.yaml
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/font_jersey15"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "config_font_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/font_press_start_2p"
     text: "Press Start 2P"
@@ -71,14 +67,10 @@ appId: org.upbox.weatherwidget
 - runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_font_jersey15
 - runFlow: _resume_settings.yaml
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/icon_pack_dark"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "config_icon_pack_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/icon_pack_default"
     text: "Colour"

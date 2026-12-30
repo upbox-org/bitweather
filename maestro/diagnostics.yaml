@@ -8,16 +8,11 @@ appId: org.upbox.weatherwidget
     visible:
       id: "org.upbox.weatherwidget:id/config_section_weather_heading"
     timeout: 120000
-# The diagnostics toggle is the last control of the collapsed page. Centering
-# keeps scrolling until the page is clamped at the bottom, which is stable.
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/diagnostics_toggle"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+# Closed diagnostics section at the bottom clamp.
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "config_diagnostics_heading"
 - assertNotVisible:
     id: "org.upbox.weatherwidget:id/diagnostics_panel"
 - assertNotVisible:
@@ -35,27 +30,18 @@ appId: org.upbox.weatherwidget
 - tapOn:
     id: "org.upbox.weatherwidget:id/diagnostics_toggle"
     waitToSettleTimeoutMs: 100
-# Every asserted element gets its own scroll target, top to bottom.
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/diagnostics_privacy_note"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+# Diagnostics field assertions, top to bottom.
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "config_diagnostics_heading"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/diagnostics_privacy_note"
-# Scroll to the bottom clamp before taking the open screenshot. This is stable
-# whether or not the app scrolls to the Diagnostics heading after opening.
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/raw_values"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+# Bring raw_values into view for the open diagnostics assertions.
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "raw_values"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/raw_values"
     text: ".*\"lat\": 52\\.5.*"
@@ -74,14 +60,10 @@ appId: org.upbox.weatherwidget
       ALIGN: "config_diagnostics_heading"
 - runScript: settle_screen.js
 - takeScreenshot: diagnostics_open
-- scrollUntilVisible:
-    element:
-      id: "org.upbox.weatherwidget:id/diagnostics_toggle"
-    direction: UP
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "config_diagnostics_heading"
 - tapOn:
     id: "org.upbox.weatherwidget:id/diagnostics_toggle"
     waitToSettleTimeoutMs: 100

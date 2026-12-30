@@ -1,0 +1,7 @@
+appId: org.upbox.weatherwidget
+---
+- runScript: scroll_to.js
+- extendedWaitUntil:
+    visible:
+      id: "org.upbox.weatherwidget:id/${TARGET}"
+    timeout: 10000

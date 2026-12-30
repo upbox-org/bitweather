@@ -137,6 +137,11 @@ def main() -> int:
         if "uiautomator" in raw:
             errors.append(f"{path.name}: uses uiautomator")
         for line_no, line in enumerate(raw.splitlines(), 1):
+            if "scrollUntilVisible" in line:
+                errors.append(
+                    f"{path.name}:{line_no}: scrollUntilVisible is not allowed; "
+                    "use _scroll_to.yaml with TARGET instead"
+                )
             for ref in re.findall(r"org\.upbox\.weatherwidget:id/([A-Za-z0-9_]+)", line):
                 if ref not in ids:
                     errors.append(f"{path.name}:{line_no}: unknown id {ref}")
@@ -169,6 +174,12 @@ def main() -> int:
         for line_no, target in run_script_targets(raw):
             if not target or not (MAESTRO / target).is_file():
                 errors.append(f"{path.name}:{line_no}: missing runScript {target}")
+        for line_no, line in enumerate(raw.splitlines(), 1):
+            match_target = re.search(r'^\s*TARGET:\s*"([A-Za-z0-9_]+)"\s*$', line)
+            if match_target and match_target.group(1) not in ids:
+                errors.append(
+                    f"{path.name}:{line_no}: unknown _scroll_to TARGET {match_target.group(1)}"
+                )
         # Multi-line text selectors (tapOn text etc.).
         for match in re.finditer(r'text:\s*"([^"]+)"', raw):
             value = match.group(1)

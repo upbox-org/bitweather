@@ -39,14 +39,7 @@ appId: org.upbox.weatherwidget
 - launchApp:
     appId: com.android.settings
     stopApp: true
-- scrollUntilVisible:
-    element:
-      text: "System"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow: _system_settings_bottom.yaml
 - tapOn:
     text: "System"
     waitToSettleTimeoutMs: 1000
@@ -107,14 +100,7 @@ appId: org.upbox.weatherwidget
 - launchApp:
     appId: com.android.settings
     stopApp: true
-- scrollUntilVisible:
-    element:
-      text: "System"
-    direction: DOWN
-    timeout: 120000
-    speed: 40
-    waitToSettleTimeoutMs: 100
-    centerElement: true
+- runFlow: _system_settings_bottom.yaml
 - tapOn:
     text: "System"
     waitToSettleTimeoutMs: 1000
