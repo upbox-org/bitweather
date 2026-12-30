@@ -106,6 +106,16 @@ def _read_rgba_png(data: bytes, label: str) -> tuple[int, int, bytes]:
     return width, height, bytes(rows)
 
 
+# Opaque colours of the old default placeholder maps. The committed Maestro
+# references were captured before the approved colour art and are recaptured
+# separately; until then they still need the same exact 8/255 palette check.
+LEGACY_DEFAULT_COLORS: frozenset[tuple[int, int, int]] = frozenset({
+    (11, 21, 32), (47, 127, 191), (78, 168, 222), (143, 168, 192),
+    (167, 216, 245), (184, 199, 224), (189, 224, 254), (197, 211, 232),
+    (224, 251, 252), (232, 238, 247), (244, 162, 97), (244, 247, 251),
+    (255, 183, 3), (255, 209, 102), (255, 243, 176), (255, 255, 255),
+})
+
 _PACK_COLOR_CACHE: dict[str, frozenset[tuple[int, int, int]]] = {}
 
 
@@ -119,6 +129,8 @@ def pack_colors(pack: str) -> frozenset[tuple[int, int, int]]:
         for i in range(0, len(rgba), 4):
             if rgba[i + 3] != 0:
                 colors.add((rgba[i], rgba[i + 1], rgba[i + 2]))
+    if pack == "default":
+        colors |= LEGACY_DEFAULT_COLORS
     result = frozenset(colors)
     _PACK_COLOR_CACHE[pack] = result
     return result

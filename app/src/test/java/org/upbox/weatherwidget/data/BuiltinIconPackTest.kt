@@ -36,10 +36,10 @@ class BuiltinIconPackTest {
 
     @Test
     fun `all three built-in packs validate against format v1`() {
-        val expectedNames = mapOf(
-            "default" to "bitweather default",
-            "mono" to "bitweather mono",
-            "dark" to "bitweather dark mono",
+        val expectedMetadata = mapOf(
+            "default" to ("bitweather default" to "upbox-org, based on art by Riclmbr"),
+            "mono" to ("bitweather mono" to "upbox-org"),
+            "dark" to ("bitweather dark mono" to "upbox-org"),
         )
         assertEquals(listOf("default", "mono", "dark"), BuiltinIconPacks.ALL.map { it.id })
         for (builtin in BuiltinIconPacks.ALL) {
@@ -48,8 +48,9 @@ class BuiltinIconPackTest {
             val result = IconPackValidator.validate(files)
             assertTrue("${builtin.id}: ${result.issues}", result.valid)
             assertNotNull(result.metadata)
-            assertEquals(expectedNames[builtin.id], result.metadata!!.name)
-            assertEquals("upbox-org", result.metadata!!.author)
+            val (name, author) = expectedMetadata.getValue(builtin.id)
+            assertEquals(name, result.metadata!!.name)
+            assertEquals(author, result.metadata!!.author)
             assertEquals("GPL-3.0-or-later", result.metadata!!.license)
         }
     }
@@ -63,7 +64,7 @@ class BuiltinIconPackTest {
         assertEquals(defaultFiles.keys, darkFiles.keys)
 
         var validated = 0
-        for (path in defaultFiles.keys.sorted()) {
+        for (path in monoFiles.keys.sorted()) {
             if (!path.endsWith(".png")) continue
             val defaultColours = opaqueColours(defaultFiles.getValue(path))
             assertTrue("$path default should be colour art", defaultColours.size > 1)
@@ -72,7 +73,7 @@ class BuiltinIconPackTest {
             val darkColours = opaqueColours(darkFiles.getValue(path))
             assertEquals("$path dark mono colours", setOf(0x0B1520), darkColours)
 
-            // The transparent/opaque silhouette is identical across variants.
+            // Mono and dark mono keep the same placeholder shapes; the colour pack has its own art.
             fun alphaMask(bytes: ByteArray): List<Int> {
                 val header = PngRgbaDecoder.readHeader(bytes)
                 val rgba = PngRgbaDecoder.decodeRgba(bytes, header)
@@ -80,8 +81,7 @@ class BuiltinIconPackTest {
                     rgba[index * 4 + 3].toInt() and 0xFF
                 }
             }
-            assertEquals("$path silhouette", alphaMask(defaultFiles.getValue(path)), alphaMask(monoFiles.getValue(path)))
-            assertEquals("$path dark silhouette", alphaMask(defaultFiles.getValue(path)), alphaMask(darkFiles.getValue(path)))
+            assertEquals("$path silhouette", alphaMask(monoFiles.getValue(path)), alphaMask(darkFiles.getValue(path)))
             validated++
         }
         assertEquals(39, validated)
