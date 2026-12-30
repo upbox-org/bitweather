@@ -368,20 +368,31 @@ preferred multiples:
   row by whole steps up to the old Large letter-height upper. It decides row
   by row (clock, date, forecast, detail) without cutting, overlapping or
   dropping a value; the detail row only grows when its reference texts fit.
-  On the smallest widgets where no larger step fits, Large stays at Standard
-  and the settings screen shows one short line under Text size explaining it.
+  To balance the drawn layout, Large steps back in the order clock, date row,
+  forecast until every neighbouring visible gap is at least two thirds of the
+  smallest Standard gap of the same widget; the visible gaps above and below
+  the detail row differ by at most a tenth of its height. Clock and, where the
+  widget allows it, at least one more row stay larger than Standard. On the
+  smallest widgets where no larger step fits, Large stays at Standard and the
+  settings screen shows one short line under Text size explaining it.
+- **Compact minimum.** A Compact step below the detail row's 5.1 dp minimum is
+  kept only when Compact used it before (Press Start 2P 2x forecast, Micro 5
+  3x forecast); otherwise the row keeps the Standard step. Jersey 15 on the
+  phone is therefore 4/2/2/2, with the Standard forecast icon.
 - Small icons follow their row's text step relative to Standard (smaller with
   Compact, larger with Large, unchanged when the text step is unchanged). The
   detail icon outline stays at the Standard reference cell for stability.
 
-For Jersey 15 on the 4x2 launcher size (796x492 at 2.75 density), all three
-settings wrote the same 4/3/2/2 steps before; now Compact is 3/2/2/1,
-Standard is 4/3/2/2 and Large is 8/3/2/2. For Press Start 2P on canonical
-4x2 (864x420) Compact/Standard/Large are 5/3/2/2, 6/4/3/3 and 8/4/3/3 (all
-five detail values stay visible in Large); on 5x3 (1080x630) they are
-5/3/2/2, 6/4/3/3 and 8/5/3/4. Whole pixel multiples of `nativePx` remain
-mandatory. See "Text size changes the text" in
-[`DECISIONS.md`](DECISIONS.md) for the full table and checks.
+On canonical 4x2 (864x420 at 2.75 density) the current steps
+(clock/date/detail/forecast) are: Press Start 2P 5/3/2/2, 6/4/3/3, 8/4/3/3;
+Micro 5 7/4/3/3, 8/6/4/4, 9/7/4/4; Jersey 15 3/1/1/1, 4/2/1/1, 5/3/1/1
+(Compact, Standard, Large). On 5x3 (1080x630) they are Press Start 2P
+5/3/2/2, 6/4/3/3, 8/5/3/4; Micro 5 7/4/3/3, 8/6/4/4, 11/7/6/6; Jersey 15
+5/3/2/1, 6/4/3/2, 7/4/3/2. On the tall phone widget Jersey 15 is 4/2/2/2
+Compact, 5/3/2/2 Standard and 6/4/2/2 Large. Whole pixel multiples of
+`nativePx` remain mandatory, and all three settings shorten long dates through
+`dateFallbackTexts` down to the row-2 minimum. See "Text size changes the
+text" in [`DECISIONS.md`](DECISIONS.md) for the full tables and checks.
 
 ## Why the old font was replaced
 

@@ -1749,10 +1749,10 @@ detail geometry for the anchor and weather stability.
 | Press Start 2P | Large | 8/4/4/3 | 8/4/3/3 | 8/5/4/4 | 8/5/3/4 |
 | Micro 5 | Compact | 7/4/3/3 | 7/4/3/3 | 7/4/3/3 | 7/4/3/3 |
 | Micro 5 | Standard | 8/6/4/4 | 8/6/4/4 | 8/6/4/4 | 8/6/4/4 |
-| Micro 5 | Large | 11/7/6/4 | 11/7/4/6 | 11/7/6/6 | 11/7/6/6 |
+| Micro 5 | Large | 11/7/6/4 | 9/7/4/4 | 11/7/6/6 | 11/7/6/6 |
 | Jersey 15 | Compact | 4/2/1/1 | 3/1/1/1 | 5/3/2/2 | 5/3/2/1 |
 | Jersey 15 | Standard | 4/2/1/1 | 4/2/1/1 | 6/4/3/2 | 6/4/3/2 |
-| Jersey 15 | Large | 4/2/2/2 | 8/3/1/2 | 6/4/3/2 | 8/4/3/3 |
+| Jersey 15 | Large | 4/2/2/2 | 5/3/1/1 | 6/4/3/2 | 7/4/3/2 |
 
 The detail row now keeps all five values in the 4x2 Press Start 2P Large
 case (the old path hid the optional fifth value). A larger step is only
@@ -1761,24 +1761,54 @@ leaving less than one pixel per outer/inner gap. The smallest resize sizes
 (180x90 dp) and 2x2-like narrow cells can keep Large equal to Standard; the
 settings note names that case instead of silently doing nothing.
 
-**Checks.** `WidgetTextSizeTest` runs all three fonts and settings on the
-tall launcher-size widget (1003x492 at 2.75 density): Compact is strictly
-smaller in clock, date and forecast, Large strictly larger in all three, at
-least two rows differ in all three settings, icons never move against their
-text and every detail cap keeps 5.1 dp. The same matrix was checked for the
-three candidate densities 2.625, 2.75 and 3.0 while measuring this change. It also covers the
-smallest 180x90 dp widget, the Press Start 2P Large exception at 495x248 px,
-and the settings preview flag. `WidgetDetailRowTest` (10,368 combinations),
-`WidgetFontSizingTest`, `WidgetRowsTest`, `WidgetStyleRenderTest`,
-`WidgetLetterHeightTest` and `WidgetIconOutlineTest` cover clipping,
-stability, equal gaps, the 5.1 dp minimum and the one-cell icon outline. The
-new test failed on 6075acb (`jersey15 compact clock 5 < 5` on the tall
-widget), and the old code reproduced identical text in all three Jersey 15
-columns on the report sheet. Re-recorded references: only
-`widget_press-start-2p_4x2_en_compact.png` and
-`widget_press-start-2p_4x2_en_large.png` (and the readability manifest); no
-Standard picture changed. All 52 widget goldens pass the edge readability
-gate at 100% of ink border sides.
+**Large balance.** Large steps back to keep its visible row gaps in proportion
+to Standard: no gap between neighbouring rows is smaller than two thirds of
+the smallest Standard gap of the same widget, and the visible gaps above and
+below the detail row differ by at most one tenth of its height. The balance
+was measured on the placed text and icon boxes, then verified on the drawn
+layout. Steps are taken back in order clock, then date row, then forecast;
+clock and, where the widget allows it, at least one more row stay larger than
+Standard. If that is impossible the row stays at Standard. The detail row for
+Large is centred vertically in a block expanded by the same amount so its
+reference texts still fit; the block height is stable across weather. On the
+phone widget the final steps are Press Start 2P 8/5/3/4, Micro 5 11/7/5/6 and
+Jersey 15 6/4/2/2 (Compact/Standard/Large before the balance: 8/5/3/4,
+11/7/5/6 and 8/4/2/3). On 4x2 the Large steps are 8/4/3/3 for Press Start 2P,
+9/7/4/4 for Micro 5 and 5/3/1/1 for Jersey 15.
+
+**Compact minimum.** A Compact step whose cap height is below the detail
+row's 5.1 dp readability minimum is only kept when Compact already used that
+step before this change (Press Start 2P 2x forecast, Micro 5 3x forecast);
+otherwise the row keeps the Standard step. Jersey 15 on the phone is therefore
+4/2/2/2 (not 4/2/2/1), and its forecast icons stay at the Standard scale.
+`WidgetDatePattern`'s progressively shorter dates must work in all three
+settings, including the Large growing step: `measureDate` and the row-2 choice
+use `dateFallbackTexts` and the row-2 minimum together.
+
+**Merge with date formats.** `work/bildvergleich` added
+`WidgetLayoutInput.dateFallbackTexts` and the row-2 shortening loop; this
+branch adds the text-size targets and balance on top. Both behaviours are
+kept: the row-2 loop caps at the chosen target for Compact/Large, uses the
+row-2 minimum, and `measureDate` evaluates the same fallback candidates for
+Large growth. Standard keeps both date shortening and its old path.
+
+**Checks.** `WidgetTextSizeTest` covers the tall launcher-size widget and
+the 495x248 exception; `WidgetTextSizeBalanceTest` measures the visible gaps
+of all three fonts on the phone, 4x2, 5x2, 5x3 and 4x1 widgets (Large gaps
+against Standard, detail gaps above/below, clock and another row larger where
+possible), checks the Compact 5.1 dp rule and Jersey 15 phone 4/2/2/2, and runs
+the 216-case matrix of three text sizes x six date formats x short/long place
+x three fonts x phone/4x2 for no cuts, overlaps or missing temperature.
+`WidgetDetailRowTest` (10,368 combinations), `WidgetFontSizingTest`,
+`WidgetRowsTest`, `WidgetStyleRenderTest`, `WidgetLetterHeightTest`,
+`WidgetIconOutlineTest`, `WidgetDateFormatLayoutTest` and the other date-format
+tests of the merged branch cover clipping, stability, equal gaps, the 5.1 dp
+minimum, the one-cell icon outline and all six date formats. The new balance
+and Compact tests failed on `3f3a810` (`micro5 phone detail gaps above 45
+below 50, row height 45`; `Jersey 15 phone Compact steps expected
+4/2/2/2 but was 4/2/2/1`). Re-recorded references: only Compact and Large
+pictures changed; no Standard picture changed. All 52 widget goldens pass the
+edge readability gate at 100% of ink border sides.
 
 ## 2026-12-30 - Short and full weekday date formats and a custom date format
 

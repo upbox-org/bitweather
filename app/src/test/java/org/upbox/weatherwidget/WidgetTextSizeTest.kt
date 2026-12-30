@@ -149,8 +149,18 @@ class WidgetTextSizeTest {
             assertTrue("$label compact date", compact.date.multiple < standard.date.multiple)
             assertTrue("$label compact forecast", forecastMultiple(compact) < forecastMultiple(standard))
             assertTrue("$label large clock", large.clock.multiple > standard.clock.multiple)
-            assertTrue("$label large date", large.date.multiple > standard.date.multiple)
-            assertTrue("$label large forecast", forecastMultiple(large) > forecastMultiple(standard))
+            assertTrue("$label large date not smaller", large.date.multiple >= standard.date.multiple)
+            assertTrue("$label large detail not smaller", detailMultiple(large) >= detailMultiple(standard))
+            assertTrue(
+                "$label large forecast not smaller",
+                forecastMultiple(large) >= forecastMultiple(standard),
+            )
+            assertTrue(
+                "$label large must grow another row too",
+                large.date.multiple > standard.date.multiple ||
+                    detailMultiple(large) > detailMultiple(standard) ||
+                    forecastMultiple(large) > forecastMultiple(standard),
+            )
 
             val rows = listOf(
                 "clock" to listOf(compact.clock.multiple, standard.clock.multiple, large.clock.multiple),
@@ -206,9 +216,9 @@ class WidgetTextSizeTest {
                 detailMultiple(large),
                 forecastMultiple(large),
             )
-            if (font == "press-start-2p") {
+            if (font == "press-start-2p" || font == "jersey15") {
                 assertEquals(
-                    "Press Start 2P at 495x248 documents that Large has no larger step",
+                    "$font at 495x248 documents that Large has no larger step",
                     rowsStandard,
                     rowsLarge,
                 )

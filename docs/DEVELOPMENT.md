@@ -49,10 +49,14 @@ directly and does not depend on the provider.
   rather than clip. The planner also redistributes height when rows are turned
   off. With all rows off, one line shows `bitweather`. Standard keeps its old
   plan; Compact steps one whole step below Standard in clock, date and forecast
-  where readable, and Large grows every row it can with the free height without
-  cutting, overlapping or dropping values. Small icons follow the text step;
-  when Large cannot grow in a widget size, the settings screen shows a short
-  note under Text size.
+  where readable (below 5.1 dp only where it did before), and Large grows every
+  row it can with the free height without cutting, overlapping or dropping
+  values. Large steps back in the order clock, date, forecast until its gaps
+  stay at least two thirds of Standard's smallest gap and the detail row's gaps
+  above and below differ by at most a tenth of its height; small icons follow
+  the text step. When Large cannot grow in a widget size, the settings screen
+  shows a short note under Text size. Long dates shorten through the row-2
+  fallback list in all three settings, including the Large growing step.
 - **Rows and formats:** switches for the clock row, date/place row, detail row
   and forecast row; 3, 4 or 5 forecast days; date formats (weekday and
   day-month, day-month only, numeric, short weekday with numeric date and year
