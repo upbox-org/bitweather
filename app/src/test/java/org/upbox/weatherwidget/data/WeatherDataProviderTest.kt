@@ -197,6 +197,9 @@ class WeatherDataProviderTest {
                 startsAt = "2026-12-17T15:00:00+01:00",
                 endsAt = "2026-12-17T17:00:00+01:00",
                 ongoing = false,
+                runProbMax = 50,
+                validUntil = "2026-12-17T21:00:00+01:00",
+                slotProbabilities = listOf(10, 60, null, 20, 0, 30, 40, 50, 15, 25, 35, 45),
             ),
         )
         FileWeatherCache.forContext(context).write(rich)

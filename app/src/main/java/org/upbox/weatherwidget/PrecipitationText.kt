@@ -2,6 +2,7 @@
 
 package org.upbox.weatherwidget
 
+import org.upbox.weatherwidget.data.PRECIP_WINDOW_HOURS
 import org.upbox.weatherwidget.data.PrecipWindow
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -11,8 +12,9 @@ import java.util.Locale
 /** What the cached precipitation window says at render time, in the time zone of the widget's clock. */
 sealed interface PrecipitationState {
     /**
-     * In percent, or null when the source gave none: next to a time the highest
-     * probability of that rain, otherwise that of the 12-hour window.
+     * In percent, or null when unknown: next to a time the highest probability
+     * of that rain, while raining now the chance of the hour containing the
+     * draw time, otherwise that of the 12-hour window.
      */
     val chance: Int?
 
@@ -46,11 +48,23 @@ sealed interface PrecipitationState {
                 start != null && nowMillis < start.toInstant().toEpochMilli() -> Later(window.runProbMax, start)
                 // Nothing is known about the hours after the window.
                 endIsUnknown -> dry
-                window.ongoing -> Now(window.runProbMax, end)
-                start != null || end != null -> Now(window.runProbMax, end)
+                window.ongoing -> Now(slotChance(window, nowMillis, zone), end)
+                start != null || end != null -> Now(slotChance(window, nowMillis, zone), end)
                 else -> dry
             }
         }
+
+        private fun slotChance(window: PrecipWindow, nowMillis: Long, zone: ZoneId): Int? {
+            val slots = window.slotProbabilities ?: return null
+            val validUntil = parse(window.validUntil, zone) ?: return null
+            val endMillis = validUntil.toInstant().toEpochMilli()
+            val firstSlotMillis = endMillis - PRECIP_WINDOW_HOURS * HOUR_MILLIS
+            if (nowMillis < firstSlotMillis || nowMillis >= endMillis) return null
+            val slot = ((nowMillis - firstSlotMillis) / HOUR_MILLIS).toInt()
+            return slots.getOrNull(slot)?.takeIf { it > 0 }
+        }
+
+        private const val HOUR_MILLIS = 3_600_000L
 
         private fun parse(value: String?, zone: ZoneId): OffsetDateTime? = value?.let {
             runCatching { OffsetDateTime.parse(it).atZoneSameInstant(zone).toOffsetDateTime() }.getOrNull()

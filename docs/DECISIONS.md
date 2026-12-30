@@ -1585,9 +1585,14 @@ icon was not recognised as a temperature.
 with `now` / `jetzt` when the end of the current rain is unknown:
 `90% now` / `90% jetzt`, short form `90%` (the percentage alone), screen reader
 `now, probability 90 percent` / `jetzt, zu 90 Prozent wahrscheinlich`, and with
-the short form shown the spoken chance only. When the probability is unknown,
-`now` / `jetzt` stay unchanged. `Now` with a known end (`until 22:00`), `Later`,
-`Dry`, `Unknown` and provider contract v1 do not change. The planner already
+the short form shown the spoken chance only. The chance while raining now is
+the rounded value of the cached hourly slot containing the moment of drawing
+(`PrecipWindow.slotProbabilities`, first slot 12 hours before `validUntil`), not
+the highest chance of the whole wet run. Missing or zero slot chances and old
+caches without the field show just `now` / `jetzt`; `Later` keeps `runProbMax`
+and `Dry` keeps `probMax`. `Now` with a known end (`until 22:00`), `Later`,
+`Dry`, `Unknown` and provider contract v1 do not change, and the widget-only
+slot field is not exposed by the provider. The planner already
 handles the long and short form like `Later`: the long form when the row has
 room, otherwise the short form; `PrecipitationWording.shortForms()` and
 `WidgetDetail.referenceTexts` keep the percentage and `now` in the reference

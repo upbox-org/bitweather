@@ -8,9 +8,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.upbox.weatherwidget.PrecipitationState
+import org.upbox.weatherwidget.PrecipitationWording
+import org.upbox.weatherwidget.TestPrecipitationStrings
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Locale
 
 class OpenMeteoParserTest {
 
@@ -167,6 +172,8 @@ class OpenMeteoParserTest {
         offsetSeconds: Int?,
         days: Int = 8,
         rainStamps: Set<String> = emptySet(),
+        wetAt: ((Long) -> Boolean)? = null,
+        probabilityAt: ((Long) -> Int)? = null,
     ): String {
         val start = LocalDate.parse(firstDay)
             .atStartOfDay(ZoneOffset.ofTotalSeconds(offsetSeconds ?: 0)).toEpochSecond()
@@ -187,8 +194,8 @@ class OpenMeteoParserTest {
               },
               "hourly":{
                 "time":[${hours.joinToString(",")}],
-                "precipitation":[${hours.joinToString(",") { if (it in rain) "0.5" else "0.0" }}],
-                "precipitation_probability":[${hours.joinToString(",") { if (it in rain) "70" else "5" }}]
+                "precipitation":[${hours.joinToString(",") { if (wetAt?.invoke(it) ?: (it in rain)) "0.5" else "0.0" }}],
+                "precipitation_probability":[${hours.joinToString(",") { (probabilityAt?.invoke(it) ?: if (it in rain) 70 else 5).toString() }}]
               }
             }
         """.trimIndent()
@@ -226,6 +233,31 @@ class OpenMeteoParserTest {
         val second = berlinRain("2026-12-20T23:10:00Z", "2026-12-21T00:00:00Z")
         assertTrue(second.ongoing)
         assertEquals("2026-12-21T01:00:00+01:00", second.endsAt)
+    }
+
+    @Test
+    fun `current hour precipitation chance comes through Open-Meteo parser`() {
+        val currentStamp = Instant.parse("2026-12-21T21:00:00Z").epochSecond
+        val laterStamp = Instant.parse("2026-12-22T07:00:00Z").epochSecond
+        val json = answer(
+            "2026-12-21", "Europe/Berlin", 3600,
+            wetAt = { true },
+            probabilityAt = { stamp ->
+                when (stamp) {
+                    currentStamp -> 40
+                    laterStamp -> 95
+                    else -> 10
+                }
+            },
+        )
+        val now = Instant.parse("2026-12-21T20:30:00Z").toEpochMilli()
+        val snapshot = parse(json, "2026-12-21T20:30:00Z")
+        val state = PrecipitationState.of(snapshot.precip, now, ZoneId.of("Europe/Berlin"))
+        assertEquals(
+            "40% now",
+            PrecipitationWording(TestPrecipitationStrings.EN, is24Hour = true, Locale.US)
+                .describe(state).text,
+        )
     }
 
     @Test

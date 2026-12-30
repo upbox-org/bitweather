@@ -60,7 +60,9 @@ directly and does not depend on the provider.
   than 5.1 dp (0.81 mm). If space is short, the fifth value goes first, then the
   percentage in front of a time, then the text gets smaller down to the minimum,
   then whole values go from the right. Precipitation reads `until 22:00` while it
-  lasts and `60% from 23:00` when it is expected, and it stays visible then.
+  lasts, `60% from 23:00` when it is expected and `90% now` / `90% jetzt` for
+  rain without a known end, using the chance of the hour containing the draw
+  time; it stays visible while it is on or expected.
 - **Unknown widget size:** some launchers do not report the size of a widget
   pinned from the app until they restart. On Android 12 and later bitweather
   then sends several sizes and the launcher picks the one that fits.

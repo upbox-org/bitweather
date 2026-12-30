@@ -19,6 +19,12 @@ data class PrecipWindow(
     val runProbMax: Int? = null,
     /** End of the hours this window was computed for; only for the widget. */
     val validUntil: String? = null,
+    /**
+     * Chances of the 12 hourly slots in percent, or null per slot. The first
+     * slot starts 12 hours before [validUntil]. Only for the widget, not part
+     * of the provider.
+     */
+    val slotProbabilities: List<Int?>? = null,
 )
 
 /**
@@ -98,6 +104,7 @@ fun precipitationWindow(
 
     val probabilities = slots.mapNotNull { it?.probabilityPercent }
     val probMax = probabilities.maxOrNull()?.roundToInt()
+    val slotProbabilities = slots.map { it?.probabilityPercent?.roundToInt() }
 
     // From the first wet hour on, up to the first hour known to be dry.
     val run = wet.withIndex().dropWhile { it.value != true }.takeWhile { it.value != false }
@@ -129,6 +136,7 @@ fun precipitationWindow(
         ongoing = ongoing,
         runProbMax = runProbMax,
         validUntil = format(currentHour.plusHours(PRECIP_WINDOW_HOURS)),
+        slotProbabilities = slotProbabilities,
     )
 }
 

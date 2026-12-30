@@ -272,6 +272,26 @@ class PrecipitationWindowTest {
     }
 
     @Test
+    fun `slot probabilities are rounded and fill gaps like the slots`() {
+        val hours = listOf(9, 12, 15).map { hour ->
+            HourlyPrecipitation(
+                timeMillis = now("00:00") + hour * 3_600_000L,
+                precipitationMm = 0.5,
+                probabilityPercent = when (hour) {
+                    12 -> 54.6
+                    15 -> 20.2
+                    else -> 10.0
+                },
+            )
+        }
+        val result = precipitationWindow(hours, now("12:30"), berlin)
+        assertEquals(
+            listOf(55, 55, 55, 20, 20, 20, 20, null, null, null, null, null),
+            result.slotProbabilities,
+        )
+    }
+
+    @Test
     fun `window notes the end of the hours it was computed for`() {
         val result = window(startHour = 12, precipitation = mapOf(0 to 0.5), nowTime = "12:59")
         assertEquals("2026-12-18T00:00:00+01:00", result.validUntil)

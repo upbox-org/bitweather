@@ -4,9 +4,12 @@ package org.upbox.weatherwidget
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.upbox.weatherwidget.data.HourlyPrecipitation
 import org.upbox.weatherwidget.data.PrecipWindow
+import org.upbox.weatherwidget.data.precipitationWindow
 import java.time.OffsetDateTime
 import java.util.Locale
 import java.time.ZoneId
@@ -20,7 +23,32 @@ class PrecipitationTextTest {
 
     /** Rain with its times: the probability is that of the rain itself. */
     private fun rain(chance: Int?, start: String?, end: String? = null, ongoing: Boolean = false) =
-        PrecipWindow(chance, start, end, ongoing, runProbMax = chance, validUntil = at("21T09:00"))
+        PrecipWindow(
+            chance,
+            start,
+            end,
+            ongoing,
+            runProbMax = chance,
+            validUntil = at("21T09:00"),
+            slotProbabilities = chance?.let { value -> List(12) { value } },
+        )
+
+    private fun hourlyWindow(
+        startTime: String,
+        fetchMillis: Long,
+        probability: (Int) -> Double?,
+        wet: (Int) -> Boolean = { true },
+    ): PrecipWindow {
+        val start = OffsetDateTime.parse(startTime)
+        val hourly = (0 until 24).map { offset ->
+            HourlyPrecipitation(
+                timeMillis = start.plusHours(offset.toLong()).toInstant().toEpochMilli(),
+                precipitationMm = if (wet(offset)) 0.5 else 0.0,
+                probabilityPercent = probability(offset),
+            )
+        }
+        return precipitationWindow(hourly, fetchMillis, berlin)
+    }
 
     private data class Case(
         val name: String,
@@ -127,6 +155,105 @@ class PrecipitationTextTest {
         assertEquals("until 22:00", text("21:00:00"))
         assertEquals("until 22:00", text("21:59:59"))
         assertEquals("60%", text("22:00:00"))
+    }
+
+    @Test
+    fun `rain now uses the chance of the hour at draw time, not of the wet run`() {
+        val window = hourlyWindow(
+            startTime = "2026-12-20T21:00:00+01:00",
+            fetchMillis = now,
+            probability = { offset ->
+                when (offset) {
+                    0 -> 40.0
+                    3 -> 30.0
+                    10 -> 95.0
+                    else -> 10.0
+                }
+            },
+        )
+        assertEquals(
+            "40% now",
+            wording(german = false, is24Hour = true).describe(PrecipitationState.of(window, now, berlin)).text,
+        )
+        val threeHoursLater = now + 3 * 3_600_000L
+        assertEquals(
+            "30% now",
+            wording(german = false, is24Hour = true)
+                .describe(PrecipitationState.of(window, threeHoursLater, berlin)).text,
+        )
+    }
+
+    @Test
+    fun `Later becomes Now and shows the chance of that hour`() {
+        val window = hourlyWindow(
+            startTime = "2026-12-20T21:00:00+01:00",
+            fetchMillis = now,
+            wet = { it >= 3 },
+            probability = { offset ->
+                when (offset) {
+                    3 -> 40.0
+                    4 -> 70.0
+                    5 -> 95.0
+                    else -> 10.0
+                }
+            },
+        )
+        val later = PrecipitationState.of(window, now, berlin)
+        assertEquals("95% from 00:00", wording(german = false, is24Hour = true).describe(later).text)
+        val atStart = OffsetDateTime.parse("2026-12-21T00:03:00+01:00").toInstant().toEpochMilli()
+        val during = PrecipitationState.of(window, atStart, berlin)
+        assertTrue(during is PrecipitationState.Now)
+        assertEquals("40% now", wording(german = false, is24Hour = true).describe(during).text)
+    }
+
+    @Test
+    fun `zero or missing chance in the current hour reads only now`() {
+        for (current in listOf(0.0, null)) {
+            val window = hourlyWindow(
+                startTime = "2026-12-20T21:00:00+01:00",
+                fetchMillis = now,
+                probability = { offset ->
+                    when (offset) {
+                        0 -> current
+                        10 -> 95.0
+                        else -> 10.0
+                    }
+                },
+            )
+            val state = PrecipitationState.of(window, now, berlin)
+            assertNull("current=$current", state.chance)
+            assertEquals("current=$current", "now", wording(german = false, is24Hour = true).describe(state).text)
+        }
+    }
+
+    @Test
+    fun `rain chance follows instants in the repeated hour when clocks go back`() {
+        // 25 October 2026: 02:00 to 03:00 happens twice in Europe/Berlin.
+        val start = OffsetDateTime.parse("2026-10-25T02:00:00+02:00")
+        val hourly = (0 until 24).map { offset ->
+            HourlyPrecipitation(
+                timeMillis = start.plusHours(offset.toLong()).toInstant().toEpochMilli(),
+                precipitationMm = 0.5,
+                probabilityPercent = when (offset) {
+                    0 -> 40.0
+                    1 -> 95.0
+                    else -> 10.0
+                },
+            )
+        }
+        val firstFetch = OffsetDateTime.parse("2026-10-25T02:30:00+02:00").toInstant().toEpochMilli()
+        val window = precipitationWindow(hourly, firstFetch, berlin)
+        assertEquals(
+            "40% now",
+            wording(german = false, is24Hour = true)
+                .describe(PrecipitationState.of(window, firstFetch, berlin)).text,
+        )
+        val repeated = OffsetDateTime.parse("2026-10-25T02:30:00+01:00").toInstant().toEpochMilli()
+        assertEquals(
+            "95% now",
+            wording(german = false, is24Hour = true)
+                .describe(PrecipitationState.of(window, repeated, berlin)).text,
+        )
     }
 
     @Test

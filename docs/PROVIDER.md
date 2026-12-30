@@ -169,6 +169,9 @@ Rules:
 - `precip.probMax` is computed over the same 12 buckets and only from hours
   where the source supplied a probability; if none do, the key is omitted
   while `startsAt`, `endsAt` and `ongoing` are still present.
+- Widget-only cached fields (`runProbMax`, `validUntil` and `slotProbabilities`)
+  are not part of this provider object; contract v1 keeps only `probMax`,
+  `startsAt`, `endsAt` and `ongoing`.
 
 Example of a 0.5.0 snapshot with additive keys:
 

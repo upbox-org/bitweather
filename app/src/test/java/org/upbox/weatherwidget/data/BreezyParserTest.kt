@@ -8,9 +8,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.upbox.weatherwidget.PrecipitationState
+import org.upbox.weatherwidget.PrecipitationWording
+import org.upbox.weatherwidget.TestPrecipitationStrings
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 import java.util.TimeZone
 
 class BreezyParserTest {
@@ -167,6 +171,35 @@ class BreezyParserTest {
         assertEquals("2026-12-15T15:00:00+01:00", precip.startsAt)
         assertEquals("2026-12-15T17:00:00+01:00", precip.endsAt)
         assertEquals(60, precip.probMax)
+    }
+
+    @Test
+    fun `current hour precipitation chance comes through Breezy parser`() {
+        val utc = ZoneId.of("UTC")
+        val midnight = LocalDate.of(2026, 12, 21).atStartOfDay(utc)
+        val daily = (0L until 5L).joinToString(",") {
+            val date = midnight.plusDays(it).toInstant().toEpochMilli()
+            """{"date": $date, "day": {"temperature": {"temperature": {"value": 1.0, "unit": "c"}}}}"""
+        }
+        val hourly = (0L until 24L).joinToString(",") { hour ->
+            val date = midnight.plusHours(hour).toInstant().toEpochMilli()
+            val probability = when (hour) {
+                11L -> 40
+                21L -> 95
+                else -> 10
+            }
+            """{"date": $date, "precipitation": {"total": {"value": 0.5, "unit": "mm"}}, "precipitationProbability": {"total": {"value": $probability, "unit": "percent"}}}"""
+        }
+        val json = """{"current":{"temperature":{"temperature":{"value":1.0,"unit":"c"}}},""" +
+            """"daily":[$daily],"hourly":[$hourly]}"""
+        val now = midnight.plusMinutes(11 * 60 + 20).toInstant().toEpochMilli()
+        val snapshot = BreezyParser.parse(json, Place("Berlin", 52.52, 13.41), "UTC", now)
+        val state = PrecipitationState.of(snapshot.precip, now, utc)
+        assertEquals(
+            "40% now",
+            PrecipitationWording(TestPrecipitationStrings.EN, is24Hour = true, Locale.US)
+                .describe(state).text,
+        )
     }
 
     @Test
