@@ -1038,7 +1038,8 @@ reads; the layout only sees a long and a short form. Texts are in
 | Nothing known | `--` | `--` | `--` |
 | No precipitation expected, or already over | `40%` | `40%` | `40%` |
 | Now, end known | `until 10 PM` | `until 22:00` | `bis 22 Uhr` |
-| Now, longer than the 12-hour window | `now` | `now` | `jetzt` |
+| Now, end unknown, probability known | `90% now` | `90% now` | `90% jetzt` |
+| Now, end unknown, probability unknown | `now` | `now` | `jetzt` |
 | Later | `60% from 11 PM` | `60% from 23:00` | `60% ab 23 Uhr` |
 | Later, short form or probability unknown | `from 11 PM` | `from 23:00` | `ab 23 Uhr` |
 
@@ -1076,7 +1077,9 @@ room for the longest values. The text size itself may change with its length.
 
 **Giving way.** Every value gets the width it needs; equal slots are kept when
 all values fit them. When the row is too narrow, in this order: the optional
-fifth value goes, the percentage in front of a time goes, the text shrinks to
+fifth value goes, then the short form of the precipitation text is used (the
+percentage in front of a time goes for a later time; for rain now without a
+known end the word `now` goes and the percentage stays), the text shrinks to
 the minimum, and then whole values go from the last slot forward. Precipitation
 stays while it is on or expected; if it is in the fifth slot, another value is
 the optional one. Values stand further apart than words inside a value, and
@@ -1572,3 +1575,75 @@ bitweather stays as the name, and the app icon, Micro 5 and the wind arrow stay 
 ## 2026-12-30 - Unit tests download nothing
 
 Robolectric's Android SDK jars for APIs 32, 33, 35 and 36 are test-only dependencies in `gradle/libs.versions.toml`, resolved by one non-transitive configuration per version; `:app:writeRobolectricDeps` writes their resolved paths to `app/build/robolectric-deps.properties` and every unit test task gets that file as the `robolectric-deps.properties` system property, so tests use no network at all. `NoInternetProxySelector` allows only localhost again and `NoInternetTest` refuses `repo1.maven.org` too. Maven Central limits downloads of these large jars per address (HTTP 429 for 24 hours); GitHub runners share addresses, so CI asks Google's Maven Central mirror first and falls back to Maven Central for missing files. `scripts/ci_maven_mirror.sh` writes the init script to `${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/`, both workflows call it in a step of their own before the first `./gradlew`, and the mirror address stays out of repository `*.gradle`/`*.gradle.kts` files because F-Droid's scanner rejects unknown Maven hosts there. Local builds resolve exactly `org.robolectric:android-all-instrumented` from `~/.m2` first through a content-filtered `mavenLocal()`; a first-time local build downloads about 700 MB once and Gradle keeps them. The wrapper has `retries=3`; both workflows keep a "Download dependencies" step (`:app:writeRobolectricDeps :app:compileDebugUnitTestKotlin`, at most three attempts with 60 s and 120 s pauses) while the test steps stay single-run. A red release run from a network failure gets "Re-run failed jobs" on the same tag; a real defect gets a new version and tag, never a moved tag. `releaseRuntimeClasspath` is unchanged.
+
+## 2026-12-30 - Readable rain now and thermometer icon
+
+Tested on a phone: `now` alone gave no value, and the detail-row feels-like
+icon was not recognised as a temperature.
+
+**Rain without a known end.** `PrecipitationText.kt` now shows the probability
+with `now` / `jetzt` when the end of the current rain is unknown:
+`90% now` / `90% jetzt`, short form `90%` (the percentage alone), screen reader
+`now, probability 90 percent` / `jetzt, zu 90 Prozent wahrscheinlich`, and with
+the short form shown the spoken chance only. When the probability is unknown,
+`now` / `jetzt` stay unchanged. `Now` with a known end (`until 22:00`), `Later`,
+`Dry`, `Unknown` and provider contract v1 do not change. The planner already
+handles the long and short form like `Later`: the long form when the row has
+room, otherwise the short form; `PrecipitationWording.shortForms()` and
+`WidgetDetail.referenceTexts` keep the percentage and `now` in the reference
+forms, and the stable-position and cut-off checks cover the new long form.
+`PrecipitationTextTest` and `WidgetDetailRowTest` cover known and unknown
+probability, English and German, 12 h and 24 h, wide and narrow rows, and the
+spoken long and short forms.
+
+**Feels-like icon.** The white mono, dark mono and example packs get the new
+8x8 thermometer pixel map (white stem and highlight, orange outline/bulb) in
+`metric/feels.png`; the colour pack's thermometer comes from the approved
+colour art below (red, not orange). `scripts/test_icon_packs.py` runs in
+`scripts/check.sh` and compares every file of all four packs byte for byte
+with the generator output. No Kotlin icon code and no icon-pack format version
+changed. Roborazzi references that show the detail row, the widget previews,
+example references and README pictures were re-recorded once together with the
+colour art change; only icon and detail-row pixels changed. Maestro
+screenshots are recaptured separately.
+
+## 2026-12-30 - New colour icon pack art
+
+The built-in colour pack (`app/src/main/assets/iconpack`) in 0.9.0 uses new
+approved weather and metric art. The 26 weather icons are based on "Pixel
+Weather, Particles & Overlays" by Riclmbr (itch.io), released under CC0 1.0;
+the drizzle, unknown, moon, rain, hail and lightning icons and all 13 metric
+icons were drawn for bitweather. The original archive and its files are not in
+the repository. `pack.json` keeps the name `bitweather default` and license
+`GPL-3.0-or-later` and now names the author `upbox-org, based on art by
+Riclmbr`.
+
+The approved PNGs were converted by script (not typed) into pixel maps with
+their own `ART_PALETTE` in `scripts/gen_placeholder_icons.py`, used only for
+the colour pack. The generator output is byte-identical and pixel-identical to
+the approved folder. The original built-in dark outline was removed because
+the widget draws its own outline or shadow in the selected style; a second
+outline would thicken icons or fight the Off/Shadow/Outline setting. The white
+mono, dark mono and example packs keep their old placeholder shapes (only their
+`metric/feels.png` gets the thermometer from the first task) because they are
+simple one-colour placeholder packs and the approved multi-colour art was not
+redrawn for them. The colour pack's thermometer is the approved red art.
+The pack id, asset folder, settings order and strings do not change; no fourth
+pack or setting was added. The app icon and `scripts/gen_app_icon.py` do not
+read the icon maps and did not change by one pixel.
+
+`scripts/test_icon_packs.py` compares all four committed packs byte for byte
+with the generator output and runs in `scripts/check.sh`. The palette checks
+(`scripts/widget_palette.py`, `scripts/check_widget_colors.py`) read the
+opaque colours of the active pack PNGs, so the new 22-colour palette works
+without lower limits; the readability gate keeps its limits and passes. The
+in-app licence list adds the English entry `Weather icons based on art by
+Riclmbr (CC0 1.0)` and the German `Wettersymbole basierend auf Artwork von
+Riclmbr (CC0 1.0)`; `licenses/README.md` and `THIRD-PARTY-NOTICES.txt` name the
+origin and licence, and `scripts/check_licence_copies.py` stays green.
+`docs/ICONS.md`, `docs/PACKS.md`, `docs/DEVELOPMENT.md`, `docs/screenshots`
+and the colour contact sheet now distinguish the final colour art from the
+placeholder packs. All Roborazzi references showing the colour pack, the
+README pictures and the widget previews were rebuilt once after every change;
+outside icons and the detail row nothing differs, and Maestro screenshots are
+recaptured separately.

@@ -28,7 +28,7 @@ packs are accepted; if anything is wrong, the old pack stays active.
   [`ICONPACK_HOWTO.md`](ICONPACK_HOWTO.md)
 - Valid example folder:
   [`examples/iconpack-example/`](examples/iconpack-example/)
-- Internal design and placeholder notes: [`ICONS.md`](ICONS.md)
+- Internal design and icon art notes: [`ICONS.md`](ICONS.md)
 
 ## What is not supported yet
 
