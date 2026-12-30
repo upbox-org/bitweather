@@ -47,12 +47,19 @@ directly and does not depend on the provider.
 - **Layout planner:** text is measured with the active font's real advances and
   vertical ink metrics; sizes stay whole multiples of `nativePx` and step down
   rather than clip. The planner also redistributes height when rows are turned
-  off. With all rows off, one line shows `bitweather`.
+  off. With all rows off, one line shows `bitweather`. Standard keeps its old
+  plan; Compact steps one whole step below Standard in clock, date and forecast
+  where readable, and Large grows every row it can with the free height without
+  cutting, overlapping or dropping values. Small icons follow the text step;
+  when Large cannot grow in a widget size, the settings screen shows a short
+  note under Text size.
 - **Rows and formats:** switches for the clock row, date/place row, detail row
   and forecast row; 3, 4 or 5 forecast days; date formats (weekday and
   day-month, day-month only, numeric); time format (system default, 12-hour,
   24-hour); pressure unit (hPa, inHg, mmHg); wind unit (km/h, Beaufort);
-  temperature unit (°C/°F); text size (Compact, Standard, Large); detail slots
+  temperature unit (°C/°F); text size (Compact, Standard, Large; Compact makes
+  clock, date and forecast smaller, Large uses free height for larger steps and
+  icons follow their text); detail slots
   (Feels like, Humidity, Wind, Precipitation, Pressure, UV index, None).
   Defaults: all rows on, 5 forecast days, weekday date, system time, hPa, km/h,
   Standard, slots Feels like, Humidity, Wind, Precipitation, Pressure.

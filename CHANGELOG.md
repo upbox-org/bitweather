@@ -40,6 +40,7 @@ Download the APK attached to this release and open it, or add `https://github.co
 - A tap on a forecast day opens the right day, also when Breezy Weather has to start first and after an app update.
 - Micro 5 and Jersey 15 have the same text height as Press Start 2P.
 - The wind arrow points where the wind blows, like in Breezy Weather.
+- Text size changes the widget text itself: Compact is smaller, Large uses free space, and small icons follow their text.
 
 **Weather**
 

@@ -351,6 +351,38 @@ Jersey 15 are bundled. Users cannot load their own fonts.
    `id` and `monospace` under `snapshot.font`, and notifies clients after a
    font change.
 
+## Text size setting in the layout (0.9.0)
+
+The historical table above shows the 0.8.2 step-downs before letter-height
+matching. Since 2026-12-30 the text size setting is no longer only a set of
+preferred multiples:
+
+- **Standard** keeps the existing layout path unchanged in every case. No
+  Standard reference picture changes.
+- **Compact** is anchored on Standard and picks the largest whole step below
+  it for clock, date row and forecast that stays within the old Compact
+  letter-height floor; the detail row keeps its 5.1 dp minimum. It is
+  therefore visibly smaller in those rows whenever a lower readable step
+  exists.
+- **Large** starts at Standard and uses the free vertical height to grow each
+  row by whole steps up to the old Large letter-height upper. It decides row
+  by row (clock, date, forecast, detail) without cutting, overlapping or
+  dropping a value; the detail row only grows when its reference texts fit.
+  On the smallest widgets where no larger step fits, Large stays at Standard
+  and the settings screen shows one short line under Text size explaining it.
+- Small icons follow their row's text step relative to Standard (smaller with
+  Compact, larger with Large, unchanged when the text step is unchanged). The
+  detail icon outline stays at the Standard reference cell for stability.
+
+For Jersey 15 on the 4x2 launcher size (796x492 at 2.75 density), all three
+settings wrote the same 4/3/2/2 steps before; now Compact is 3/2/2/1,
+Standard is 4/3/2/2 and Large is 8/3/2/2. For Press Start 2P on canonical
+4x2 (864x420) Compact/Standard/Large are 5/3/2/2, 6/4/3/3 and 8/4/3/3 (all
+five detail values stay visible in Large); on 5x3 (1080x630) they are
+5/3/2/2, 6/4/3/3 and 8/5/3/4. Whole pixel multiples of `nativePx` remain
+mandatory. See "Text size changes the text" in
+[`DECISIONS.md`](DECISIONS.md) for the full table and checks.
+
 ## Why the old font was replaced
 
 Pixelify Sans (0.2.0) had outline coordinates that were not multiples of a

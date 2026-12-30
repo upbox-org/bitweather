@@ -651,7 +651,10 @@ Preferred text multiples of `nativePx` (8 px) are:
 | Large | 8x (64 px) | 5x (40 px) | 4x (32 px) | 4x (32 px) | 3x (24 px) |
 
 Every role steps down by whole `nativePx` multiples until it fits the
-available width and height; ellipsis is only a last-resort fallback. Standard
+available width and height; ellipsis is only a last-resort fallback. These
+preferred values remain the Press Start 2P reference and the upper limits for
+Large; since 2026-12-30 Compact, Standard and Large choose their effective
+steps as described in "Text size changes the text" below. Standard
 bumps the detail row from the old 2x (16 px) launcher value to 3x (24 px) with
 24 px metric icons (scale 3 of 8x8); Compact prefers 16 px icons. How the
 detail row gives way in narrow widgets, its minimum text size and the wording
@@ -1701,3 +1704,78 @@ If the refresh fails, the previous cache is kept and the widget keeps showing
 its old value (for example `now` without a percentage) until a later attempt
 succeeds. `BootReceiverTest` covers the immediate and periodic work, the
 manifest registration, the boot path and an unknown action.
+
+## 2026-12-30 - Text size changes the text
+
+**Problem.** The Text size setting (Compact, Standard, Large) only supplied
+preferred multiples (`WidgetLayoutPlanner.preferences`, lines 292-296).
+`steps` and `WidgetTextSteps.height` then stepped every row down by whole
+`nativePx` multiples through `fitText` until it fitted the provisional row;
+for a coarse font such as Jersey 15 the full font line height capped several
+settings at the same maximum. On Jersey 15 at 4x2 (864x420) Compact and
+Standard both drew clock 4x, date 2x, detail 1x, forecast 1x (the taller
+launcher 5x2 also drew the same for all three settings). Only the detail
+icons changed: `preferredIconScale` at line 908 switched from 2 (Compact) to 3
+(Standard and Large) independently of the text. The same collision left
+Large equal to Standard on 5x3 Jersey 15 and on the smallest widgets, while
+Press Start 2P Large 4x2 dropped its fifth detail value to make room.
+
+**Rules.** Standard keeps the old code path unchanged, so every Standard
+reference picture stays identical. Compact is anchored on the Standard plan:
+clock, date row and forecast take the largest whole step below Standard that
+keeps the old Compact letter-height floor (and the detail row keeps the
+5.1 dp minimum). Large starts at Standard and searches whole steps up to the
+old Large letter-height upper, row by row, using the widget's free height;
+it may grow the detail row only when all its reference texts fit at that step,
+and never drops or truncates a value to gain room. Candidate checks use the
+same geometry with Outline, so Off, Shadow and Outline pick the same steps.
+When no row can grow, Large stays at Standard and the settings page shows one
+short line under Text size (English and German), also for a placed widget
+whose reported size cannot grow. Both Compact and Large derive icon scales
+from the text step relative to Standard (smaller with Compact, larger with
+Large, unchanged when the text step is unchanged); the detail icon outline
+keeps the Standard reference cell so a wider outline cannot shrink text on
+narrow widgets. `WidgetLayoutPlanner` and `WidgetDetailRowPlanner` carry the
+fixed targets; `WidgetLayoutPlan.detailGeometryMultiple` records the stable
+detail geometry for the anchor and weather stability.
+
+**Actual whole multiples (clock/date/detail/forecast), before -> after on
+4x2 (864x420) and 5x3 (1080x630), density 2.75:**
+
+| Font | Setting | 4x2 before | 4x2 after | 5x3 before | 5x3 after |
+|---|---|---|---|---|---|
+| Press Start 2P | Compact | 5/3/2/2 | 5/3/2/2 | 5/3/2/2 | 5/3/2/2 |
+| Press Start 2P | Standard | 6/4/3/3 | 6/4/3/3 | 6/4/3/3 | 6/4/3/3 |
+| Press Start 2P | Large | 8/4/4/3 | 8/4/3/3 | 8/5/4/4 | 8/5/3/4 |
+| Micro 5 | Compact | 7/4/3/3 | 7/4/3/3 | 7/4/3/3 | 7/4/3/3 |
+| Micro 5 | Standard | 8/6/4/4 | 8/6/4/4 | 8/6/4/4 | 8/6/4/4 |
+| Micro 5 | Large | 11/7/6/4 | 11/7/4/6 | 11/7/6/6 | 11/7/6/6 |
+| Jersey 15 | Compact | 4/2/1/1 | 3/1/1/1 | 5/3/2/2 | 5/3/2/1 |
+| Jersey 15 | Standard | 4/2/1/1 | 4/2/1/1 | 6/4/3/2 | 6/4/3/2 |
+| Jersey 15 | Large | 4/2/2/2 | 8/3/1/2 | 6/4/3/2 | 8/4/3/3 |
+
+The detail row now keeps all five values in the 4x2 Press Start 2P Large
+case (the old path hid the optional fifth value). A larger step is only
+rejected when it cannot fit without cutting, overlapping, dropping a value or
+leaving less than one pixel per outer/inner gap. The smallest resize sizes
+(180x90 dp) and 2x2-like narrow cells can keep Large equal to Standard; the
+settings note names that case instead of silently doing nothing.
+
+**Checks.** `WidgetTextSizeTest` runs all three fonts and settings on the
+tall launcher-size widget (1003x492 at 2.75 density): Compact is strictly
+smaller in clock, date and forecast, Large strictly larger in all three, at
+least two rows differ in all three settings, icons never move against their
+text and every detail cap keeps 5.1 dp. The same matrix was checked for the
+three candidate densities 2.625, 2.75 and 3.0 while measuring this change. It also covers the
+smallest 180x90 dp widget, the Press Start 2P Large exception at 495x248 px,
+and the settings preview flag. `WidgetDetailRowTest` (10,368 combinations),
+`WidgetFontSizingTest`, `WidgetRowsTest`, `WidgetStyleRenderTest`,
+`WidgetLetterHeightTest` and `WidgetIconOutlineTest` cover clipping,
+stability, equal gaps, the 5.1 dp minimum and the one-cell icon outline. The
+new test failed on 6075acb (`jersey15 compact clock 5 < 5` on the tall
+widget), and the old code reproduced identical text in all three Jersey 15
+columns on the report sheet. Re-recorded references: only
+`widget_press-start-2p_4x2_en_compact.png` and
+`widget_press-start-2p_4x2_en_large.png` (and the readability manifest); no
+Standard picture changed. All 52 widget goldens pass the edge readability
+gate at 100% of ink border sides.
