@@ -210,6 +210,7 @@
     <string name="config_widget_text_size_compact">Kompakt</string>
     <string name="config_widget_text_size_standard">Standard</string>
     <string name="config_widget_text_size_large">Groß</string>
+    <string name="config_widget_text_size_large_same">In dieser Widget-Größe kann Groß nicht größer als Standard sein.</string>
     <string name="config_widget_text_color_label">Textfarbe</string>
     <string name="config_widget_text_color_preset">Textfarb-Vorlage</string>
     <string name="config_widget_text_color_white">Weiß</string>

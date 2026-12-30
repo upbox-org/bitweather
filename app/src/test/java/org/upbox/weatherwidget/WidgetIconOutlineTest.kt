@@ -105,14 +105,14 @@ class WidgetIconOutlineTest {
     }
 
     @Test
-    fun `thin icon at scale 2 and decoration 4 has a filled outline with no gap`() {
+    fun `thin icon at scale 3 and decoration 4 has a filled outline with no gap`() {
         val store = IconPackStore(context)
         assertTrue(store.install(linePack()) is IconPackInstallResult.Success)
         try {
             val result = render(WidgetTextSize.LARGE)
             val icon = result.plan.forecastColumns.first().icon!!
             assertEquals(OutlineMode.OUTLINE, icon.decorationMode)
-            assertEquals(2, icon.scale)
+            assertEquals(3, icon.scale)
             assertEquals(4, icon.decoration)
             val width = result.bitmap.width
             val pixels = pixelsOf(result.bitmap)
@@ -124,7 +124,7 @@ class WidgetIconOutlineTest {
                     }
                 }
             }
-            assertEquals("scaled one-pixel line has 2 x 24 pixels", 48, ink.size)
+            assertEquals("scaled one-pixel line has 3 x 36 pixels", 108, ink.size)
             val bounds = icon.bounds
             for (y in bounds.top until bounds.bottom) {
                 for (x in bounds.left until bounds.right) {

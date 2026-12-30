@@ -12,6 +12,7 @@ import kotlin.math.roundToInt
 internal class WidgetDetailRowPlan(
     val slots: List<WidgetDetailSlotPlacement>,
     val block: RectI,
+    val geometryMultiple: Int,
 )
 
 /**
@@ -37,6 +38,8 @@ internal class WidgetDetailRowPlanner(
     private val innerGap: Int,
     private val outlineMode: OutlineMode,
     private val metrics: WidgetTextMetrics,
+    private val fixedMultiple: Int? = null,
+    private val fixedIconScale: Int? = null,
 ) {
     private class Value(val index: Int, val slot: WidgetDetailSlotInput)
 
@@ -56,16 +59,51 @@ internal class WidgetDetailRowPlanner(
     private val minMultiple = (1..MAX_MULTIPLE).firstOrNull { cap(it) >= minCap } ?: steps.largest
     private val minIconScale = (minCap + ICON_SIZE - 1) / ICON_SIZE
 
+    /** Geometry and width facts for one fixed text step and icon scale. */
+    internal data class TargetMeasure(
+        val height: Int,
+        val fitsWidth: Boolean,
+        val fitsAllReferences: Boolean,
+    )
+
+    private fun values(slots: List<WidgetDetailSlotInput>): List<Value> = slots
+        .take(WidgetDisplaySettings.SLOT_COUNT)
+        .mapIndexed(::Value)
+        .filter { it.slot.metric != DetailMetric.NONE && it.slot.text.isNotEmpty() }
+
     fun plan(slots: List<WidgetDetailSlotInput>): WidgetDetailRowPlan? {
-        val values = slots.take(WidgetDisplaySettings.SLOT_COUNT)
-            .mapIndexed(::Value)
-            .filter { it.slot.metric != DetailMetric.NONE && it.slot.text.isNotEmpty() }
+        val values = values(slots)
         if (values.isEmpty()) return null
-        val geometry = chooseGeometry(values)
+        val geometry = if (fixedMultiple != null && fixedIconScale != null) {
+            geometry(values, fixedMultiple.coerceAtLeast(1), fixedIconScale.coerceAtLeast(1))
+        } else {
+            chooseGeometry(values)
+        }
         val fit = chooseValues(values, geometry)
         val top = row.top + (row.height - geometry.height) / 2
         val block = RectI(row.left, top, row.right, top + geometry.height)
-        return WidgetDetailRowPlan(place(fit, geometry, top + geometry.above), block)
+        return WidgetDetailRowPlan(
+            slots = place(fit, geometry, top + geometry.above),
+            block = block,
+            geometryMultiple = geometry.multiple,
+        )
+    }
+
+    /** Measures one fixed step and icon scale without touching the current texts' fit. */
+    internal fun measureTarget(slots: List<WidgetDetailSlotInput>, multiple: Int, iconScale: Int): TargetMeasure? {
+        val values = values(slots)
+        if (values.isEmpty()) return null
+        val candidate = geometry(values, multiple, iconScale.coerceAtLeast(1))
+        val fitsWidth = leastFavourableWidth(values, candidate) <= row.width
+        val widestReference = values.sumOf { value ->
+            val widest = value.slot.reference.maxOfOrNull { textWidth(it, multiple) } ?: 0
+            textOffset(value.slot, candidate) + widest
+        } + itemGap(multiple) * (values.size - 1)
+        return TargetMeasure(
+            height = candidate.height,
+            fitsWidth = fitsWidth,
+            fitsAllReferences = widestReference <= row.width,
+        )
     }
 
     /** Height of the digits without outline. */

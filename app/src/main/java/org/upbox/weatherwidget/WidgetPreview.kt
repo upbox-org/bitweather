@@ -26,6 +26,7 @@ import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 import org.upbox.weatherwidget.data.WidgetColor
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
+import org.upbox.weatherwidget.data.WidgetTextSize
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Locale
@@ -36,6 +37,8 @@ data class WidgetPreviewResult(
     val contentDescription: String,
     val usedExample: Boolean,
     val durationMs: Long,
+    /** True when Large draws the same text steps as Standard in this widget size. */
+    val largeMatchesStandard: Boolean = false,
 )
 
 /** Draws the real widget renderer over a simple day or night sky gradient. */
@@ -86,6 +89,65 @@ object WidgetPreviewRenderer {
     private const val LIGHT_TOP = 0xFFCBE4FA.toInt()
     private const val LIGHT_BOTTOM = 0xFFF5F4E8.toInt()
 
+    private fun sameTextSteps(a: WidgetLayoutPlan, b: WidgetLayoutPlan): Boolean {
+        fun detail(p: WidgetLayoutPlan) = p.detailSlots.firstNotNullOfOrNull { it.text?.multiple } ?: 0
+        val forecastA = a.forecastColumns.firstOrNull()?.label?.multiple ?: 0
+        val forecastB = b.forecastColumns.firstOrNull()?.label?.multiple ?: 0
+        return a.clock.multiple == b.clock.multiple &&
+            a.date.multiple == b.date.multiple &&
+            a.placeTemp.multiple == b.placeTemp.multiple &&
+            detail(a) == detail(b) &&
+            forecastA == forecastB
+    }
+
+    /** Whether Large draws the same text steps as Standard for one widget size. */
+    internal fun largeMatchesStandard(
+        context: Context,
+        snapshot: WeatherSnapshot?,
+        display: WidgetDisplaySettings,
+        font: FontEntry,
+        temperatureUnit: TemperatureUnit,
+        widthPx: Int,
+        heightPx: Int,
+        density: Float,
+        locale: Locale,
+        is24Hour: Boolean,
+        nowMillis: Long,
+    ): Boolean {
+        if (display.textSize != WidgetTextSize.LARGE) return false
+        val usedExample = snapshot == null
+        val renderSnapshot = snapshot ?: exampleSnapshot
+        val effectiveNow = if (usedExample) EXAMPLE_NOW_MILLIS else nowMillis
+        val zoneId = if (usedExample) EXAMPLE_ZONE else ZoneId.systemDefault()
+        val state = WidgetRenderState(
+            snapshot = renderSnapshot,
+            nowMillis = effectiveNow,
+            temperatureUnit = temperatureUnit,
+            display = display,
+            font = font,
+            strings = WidgetStringsFactory.fromContext(context),
+            locale = locale,
+            zoneId = zoneId,
+            is24Hour = is24Hour,
+            stale = snapshot != null && Staleness.isStale(renderSnapshot, effectiveNow),
+        )
+        val standardPlan = WidgetBitmapRenderer.plan(
+            context = context,
+            state = state.copy(display = display.copy(textSize = WidgetTextSize.STANDARD)),
+            widthPx = widthPx,
+            heightPx = heightPx,
+            density = density,
+        )
+        val largePlan = WidgetBitmapRenderer.plan(
+            context = context,
+            state = state,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            density = density,
+        )
+        return sameTextSteps(largePlan, standardPlan)
+    }
+
     fun heightForWidth(widthPx: Int): Int {
         if (widthPx <= 0) return 1
         return ((widthPx.toLong() * HEIGHT_UNITS) / WIDTH_UNITS).toInt().coerceAtLeast(1)
@@ -131,6 +193,18 @@ object WidgetPreviewRenderer {
             heightPx = heightPx,
             density = density,
         )
+        val largeMatchesStandard = if (display.textSize == WidgetTextSize.LARGE) {
+            val standardPlan = WidgetBitmapRenderer.plan(
+                context = context,
+                state = state.copy(display = display.copy(textSize = WidgetTextSize.STANDARD)),
+                widthPx = widthPx,
+                heightPx = heightPx,
+                density = density,
+            )
+            sameTextSteps(result.plan, standardPlan)
+        } else {
+            false
+        }
         val composed = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(composed)
         val darkText = hasDarkText(display)
@@ -159,6 +233,7 @@ object WidgetPreviewRenderer {
             contentDescription = result.contentDescription,
             usedExample = usedExample,
             durationMs = durationMs,
+            largeMatchesStandard = largeMatchesStandard,
         )
     }
 }

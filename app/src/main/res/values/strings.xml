@@ -212,6 +212,7 @@
     <string name="config_widget_text_size_compact">Compact</string>
     <string name="config_widget_text_size_standard">Standard</string>
     <string name="config_widget_text_size_large">Large</string>
+    <string name="config_widget_text_size_large_same">In this widget size, Large cannot be larger than Standard.</string>
     <string name="config_widget_text_color_label">Text colour</string>
     <string name="config_widget_text_color_preset">Text colour preset</string>
     <string name="config_widget_text_color_white">White</string>

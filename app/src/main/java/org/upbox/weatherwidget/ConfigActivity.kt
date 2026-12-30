@@ -4,10 +4,12 @@ package org.upbox.weatherwidget
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.appwidget.AppWidgetManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.database.ContentObserver
+import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -156,6 +158,7 @@ class ConfigActivity : Activity() {
     private lateinit var widgetWindUnitGroup: RadioGroup
     private lateinit var widgetPressureUnitGroup: RadioGroup
     private lateinit var widgetTextSizeGroup: RadioGroup
+    private lateinit var widgetTextSizeNote: TextView
     private lateinit var widgetForecastDaysSpinner: Spinner
     private lateinit var widgetDateFormatSpinner: Spinner
     private lateinit var widgetTimeFormatSpinner: Spinner
@@ -226,6 +229,7 @@ class ConfigActivity : Activity() {
         widgetWindUnitGroup = findViewById(R.id.widget_wind_unit_group)
         widgetPressureUnitGroup = findViewById(R.id.widget_pressure_unit_group)
         widgetTextSizeGroup = findViewById(R.id.widget_text_size_group)
+        widgetTextSizeNote = findViewById(R.id.widget_text_size_note)
         widgetForecastDaysSpinner = findViewById(R.id.widget_forecast_days_spinner)
         widgetDateFormatSpinner = findViewById(R.id.widget_date_format_spinner)
         widgetTimeFormatSpinner = findViewById(R.id.widget_time_format_spinner)
@@ -420,6 +424,7 @@ class ConfigActivity : Activity() {
             }
             if (settings.widgetTextSize != size) {
                 settings.widgetTextSize = size
+                if (size != WidgetTextSize.LARGE) widgetTextSizeNote.visibility = View.GONE
                 onSettingChanged()
             }
         }
@@ -481,6 +486,82 @@ class ConfigActivity : Activity() {
             },
             snapshotProvider = { repository.cachedSnapshot() },
         )
+        previewController.onRendered = { result ->
+            val showNote = settings.widgetTextSize == WidgetTextSize.LARGE &&
+                (result.largeMatchesStandard || boundWidgetLargeMatchesStandard())
+            widgetTextSizeNote.visibility = if (showNote) View.VISIBLE else View.GONE
+        }
+    }
+
+    /** True when a placed widget uses a size where Large has the same text steps as Standard. */
+    private fun boundWidgetLargeMatchesStandard(): Boolean {
+        val manager = AppWidgetManager.getInstance(this)
+        val ids = manager.getAppWidgetIds(ComponentName(this, BitweatherWidgetProvider::class.java))
+        if (ids.isEmpty()) return false
+        val display = settings.widgetDisplaySettings()
+        if (display.textSize != WidgetTextSize.LARGE) return false
+        val density = resources.displayMetrics.density
+        val font = FontCatalog.load(this).resolve(settings.fontId)
+        val snapshot = repository.cachedSnapshot()
+        val locale = resources.configuration.locales[0] ?: Locale.getDefault()
+        val is24Hour = android.text.format.DateFormat.is24HourFormat(this)
+        val nowMillis = previewController.nowMillisProvider()
+        val displaySize = WidgetUnknownSize.displaySize(this)
+        val displayWidthDp = displaySize.widthPx / density
+        val displayHeightDp = displaySize.heightPx / density
+        for (id in ids) {
+            val options = manager.getAppWidgetOptions(id)
+            val widgetOptions = WidgetOptions(
+                minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0),
+                maxWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0),
+                minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0),
+                maxHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0),
+            )
+            val listed = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                options.getParcelableArrayList<android.os.Parcelable>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                    .orEmpty()
+                    .filterIsInstance<android.util.SizeF>()
+                    .map { WidgetSizeDp(it.width, it.height) }
+            } else {
+                emptyList()
+            }
+            val sizes = WidgetVariants.reported(widgetOptions, listed).ifEmpty {
+                if (WidgetSizing.isUnknown(widgetOptions)) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        WidgetUnknownSize.candidates(displayWidthDp, displayHeightDp)
+                    } else {
+                        listOf(WidgetSizing.default(widgetOptions))
+                    }
+                } else {
+                    listOf(
+                        WidgetSizeDp(
+                            WidgetSizing.widthDp(widgetOptions, landscape = false).toFloat(),
+                            WidgetSizing.heightDp(widgetOptions, landscape = false).toFloat(),
+                        ),
+                    )
+                }
+            }
+            for (size in sizes) {
+                val pixels = WidgetSizing.pixelSize(size, density)
+                if (WidgetPreviewRenderer.largeMatchesStandard(
+                        context = this,
+                        snapshot = snapshot,
+                        display = display,
+                        font = font,
+                        temperatureUnit = settings.temperatureUnit,
+                        widthPx = pixels.widthPx,
+                        heightPx = pixels.heightPx,
+                        density = density,
+                        locale = locale,
+                        is24Hour = is24Hour,
+                        nowMillis = nowMillis,
+                    )
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private fun markHeadings() {

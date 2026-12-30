@@ -404,6 +404,16 @@
             </RadioGroup>
 
             <TextView
+                android:id="@+id/widget_text_size_note"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/config_widget_text_size_large_same"
+                android:textColor="@color/app_muted"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/widget_text_color_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

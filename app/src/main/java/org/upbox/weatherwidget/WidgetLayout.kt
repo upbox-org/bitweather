@@ -7,6 +7,7 @@ import org.upbox.weatherwidget.data.OutlineMode
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
 import org.upbox.weatherwidget.data.WidgetTextSize
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Integer rectangle in bitmap pixels. */
@@ -148,8 +149,32 @@ internal class WidgetTextSteps(
     val isMatched: Boolean = false,
     /** One step of this font is higher than one of Press Start 2P. */
     private val isCoarse: Boolean = false,
+    /** Explicit step chosen for Compact or Large; null keeps the original preference rule. */
+    private val fixedLargest: Int? = null,
 ) {
-    val largest: Int get() = max(preferred, matched)
+    val largest: Int get() = fixedLargest ?: max(preferred, matched)
+
+    /** Fixes this row on [target] instead of stepping from the preference. */
+    fun capped(target: Int): WidgetTextSteps = WidgetTextSteps(
+        preferred = preferred,
+        reference = reference,
+        matched = matched,
+        smallest = smallest,
+        isMatched = isMatched,
+        isCoarse = isCoarse,
+        fixedLargest = target,
+    )
+
+    /** Keeps icon outlines at a chosen reference cell, never wider than the text step. */
+    fun withIconReference(cell: Int): WidgetTextSteps = WidgetTextSteps(
+        preferred = preferred,
+        reference = cell,
+        matched = matched,
+        smallest = smallest,
+        isMatched = isMatched,
+        isCoarse = isCoarse,
+        fixedLargest = fixedLargest,
+    )
 
     /** Up to [matched] only the letters need room, a larger step also needs the font's own line height. */
     fun <T> height(multiple: Int, letters: T, line: T): T = if (multiple > matched) line else letters
@@ -238,6 +263,8 @@ data class WidgetLayoutPlan(
     val dateRowVisible: Boolean = true,
     val forecastRowVisible: Boolean = true,
     val brand: WidgetTextPlacement? = null,
+    /** Step the detail row geometry was planned with; stable across weather. */
+    val detailGeometryMultiple: Int = 0,
 ) {
     val allTextPlacements: List<WidgetTextPlacement>
         get() = buildList {
@@ -542,7 +569,469 @@ object WidgetLayoutPlanner {
         )
     }
 
+    private data class PlanControl(
+        val targets: Map<RowSlot, Int>,
+        val detailIconScale: Int? = null,
+        val forecastIconScale: Int? = null,
+        val detailIconReference: Int? = null,
+    )
+
+    private const val FIT_ROW_HEIGHT = 1_000_000
+
     fun plan(input: WidgetLayoutInput): WidgetLayoutPlan {
+        if (input.textSize == WidgetTextSize.STANDARD) return planLayout(input, control = null)
+        val enabledRows = buildList {
+            if (input.clockRowEnabled) add(RowSlot.CLOCK)
+            if (input.dateRowEnabled) add(RowSlot.DATE)
+            if (input.detailEnabled) add(RowSlot.DETAIL)
+            if (input.forecastRowEnabled) add(RowSlot.FORECAST)
+        }
+        val hasDetailValues = input.detailSlots.any {
+            it.metric != DetailMetric.NONE && it.text.isNotEmpty()
+        }
+        if (enabledRows.isEmpty() || (input.detailEnabled && !hasDetailValues)) {
+            return planLayout(input, control = null)
+        }
+        val standard = planLayout(
+            input.copy(textSize = WidgetTextSize.STANDARD, outlineMode = OutlineMode.OUTLINE),
+            control = null,
+        )
+        return adjustedPlan(input, standard, enabledRows)
+    }
+
+    private data class RowCandidate(
+        val target: Int,
+        val tightHeight: Int,
+        val feasible: Boolean,
+    )
+
+    private data class RowSize(
+        val tightHeight: Int,
+        val feasible: Boolean,
+    )
+
+    private fun adjustedPlan(
+        input: WidgetLayoutInput,
+        standard: WidgetLayoutPlan,
+        enabledRows: List<RowSlot>,
+    ): WidgetLayoutPlan {
+        val width = input.widthPx.coerceAtLeast(1)
+        val height = input.heightPx.coerceAtLeast(1)
+        val density = if (input.density > 0f) input.density else 1f
+        val nativePx = input.nativePx.coerceAtLeast(1)
+        val measureOutline = OutlineMode.OUTLINE
+        val metrics = input.metrics
+        val prefsCurrent = preferences(input.textSize)
+        val prefsStandard = preferences(WidgetTextSize.STANDARD)
+        val prefsCompact = preferences(WidgetTextSize.COMPACT)
+        val prefsLarge = preferences(WidgetTextSize.LARGE)
+
+        val capCells = metrics.ink("0", nativePx).let { it.ascent + it.descent }
+        val minCap = (WidgetDetailRowPlanner.MIN_CAP_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
+        val smallest = if (capCells > 0) (minCap + capCells - 1) / capCells else 1
+        val minIconScale = ((minCap + 7) / 8).coerceIn(1, MAX_DETAIL_ICON_SCALE)
+
+        val basePad = max(4, (4f * density).roundToInt())
+        val padX = basePad.coerceAtMost(max(0, (width - 1) / 2))
+        val padY = basePad.coerceAtMost(max(0, (height - 1) / 2))
+        val rowGap = max(2, (2f * density).roundToInt())
+        val cellGap = max(2, (2f * density).roundToInt())
+        val innerGap = max(2, (1f * density).roundToInt())
+        val contentLeft = padX
+        val contentRight = width - padX
+        val contentWidth = (contentRight - contentLeft).coerceAtLeast(1)
+        val contentTop = padY
+        val contentBottom = height - padY
+        val contentHeight = (contentBottom - contentTop).coerceAtLeast(1)
+        val clockRow = input.clockRowEnabled
+        val dateRow = input.dateRowEnabled
+        val detailEnabled = input.detailEnabled
+        val forecastRow = input.forecastRowEnabled
+        val usableHeight = (contentHeight - rowGap * (enabledRows.size - 1))
+            .coerceAtLeast(enabledRows.size)
+        val provisionalRowHeights = allocateRowHeights(
+            rows = enabledRows,
+            usableHeight = usableHeight,
+            nativePx = nativePx,
+            detailEnabled = detailEnabled,
+        )
+
+        /** The steps the row gets with plenty of height, as if the row had all the room. */
+        fun settingSteps(preferred: Int): WidgetTextSteps {
+            if (capCells <= 0 || capCells == WidgetTextSteps.REFERENCE_CAP_CELLS) {
+                return WidgetTextSteps(
+                    preferred = preferred,
+                    reference = Int.MAX_VALUE,
+                    matched = preferred,
+                    smallest = smallest,
+                )
+            }
+            val target = WidgetTextSteps.REFERENCE_CAP_CELLS * preferred
+            val nearest = (target.toFloat() / capCells).roundToInt()
+            return WidgetTextSteps(
+                preferred = preferred,
+                reference = preferred,
+                matched = max(nearest, smallest),
+                smallest = smallest,
+                isMatched = true,
+                isCoarse = capCells > WidgetTextSteps.REFERENCE_CAP_CELLS,
+            )
+        }
+
+        fun stepsFor(preferred: Int, target: Int): WidgetTextSteps =
+            settingSteps(preferred).capped(target)
+
+        // ---- measurements shared by Compact and Large ----
+
+        fun measureClock(target: Int, preferred: Int): RowSize {
+            val clockSteps = stepsFor(preferred, target)
+            val row1Cell = clockSteps.iconCell(clockSteps.largest)
+            val deco = decoration(measureOutline, row1Cell)
+            val iconBudget = provisionalRowHeights[RowSlot.CLOCK] ?: contentHeight
+            var currentIconScale = minOf(
+                MAX_CURRENT_ICON_SCALE,
+                contentWidth / 5 / CURRENT_ICON_SIZE,
+            ).let { if (it < 1) 1 else it }
+            while (
+                currentIconScale > 1 &&
+                CURRENT_ICON_SIZE * currentIconScale + deco.top + deco.bottom > iconBudget
+            ) {
+                currentIconScale--
+            }
+            val iconOuterWidth = CURRENT_ICON_SIZE * currentIconScale + deco.left + deco.right
+            val iconOuterHeight = CURRENT_ICON_SIZE * currentIconScale + deco.top + deco.bottom
+            val iconOuterLeft = (contentRight - iconOuterWidth).coerceAtLeast(contentLeft)
+            val leftOfIcon = iconOuterLeft - cellGap
+            val row1AvailableWidth = (leftOfIcon - contentLeft).coerceAtLeast(1)
+            val staleRaw = input.staleText.orEmpty()
+            var staleWidth = 0
+            var staleHeight = 0
+            if (staleRaw.isNotEmpty()) {
+                val staleSteps = settingSteps(prefsCurrent.stale)
+                val fittedStale = fitText(
+                    rawText = staleRaw,
+                    steps = staleSteps,
+                    maxWidth = max(1, row1AvailableWidth * 35 / 100),
+                    maxHeight = FIT_ROW_HEIGHT,
+                    nativePx = nativePx,
+                    outlineMode = measureOutline,
+                    metrics = metrics,
+                )
+                if (fittedStale != null) {
+                    staleWidth = fittedStale.width
+                    staleHeight = fittedStale.height
+                }
+            }
+            val clockMaxWidth = if (staleWidth > 0) {
+                (row1AvailableWidth - staleWidth - cellGap).coerceAtLeast(1)
+            } else {
+                row1AvailableWidth
+            }
+            val clockBox = if (input.clockText.isEmpty()) {
+                null
+            } else {
+                measureBox(input.clockText, nativePx * target, target, measureOutline, metrics)
+            }
+            val feasible = clockBox == null || clockBox.width <= clockMaxWidth
+            return RowSize(
+                tightHeight = maxOf(clockBox?.height ?: 0, staleHeight, iconOuterHeight),
+                feasible = feasible,
+            )
+        }
+
+        fun measureDate(target: Int, preferred: Int): RowSize {
+            val steps = stepsFor(preferred, target)
+            val px = nativePx * target
+            val dateBox = measureBox(input.dateText, px, target, measureOutline, metrics)
+            val placeBox = measureBox(input.placeTempText, px, target, measureOutline, metrics)
+            val gap = contentWidth - dateBox.width - placeBox.width
+            val deco = decoration(measureOutline, cellPx(target))
+            val visibleGap = gap + deco.right + deco.left + metrics.blankEnd(input.dateText, px)
+            val apart = visibleGap >= ROW2_GAP_CHARS * metrics.measure("0", px).right
+            val height = steps.height(
+                target,
+                letters = max(dateBox.height, placeBox.height),
+                line = max(dateBox.lineHeight, placeBox.lineHeight),
+            )
+            val fits = gap >= cellGap && height <= FIT_ROW_HEIGHT && apart
+            return RowSize(
+                tightHeight = max(dateBox.height, placeBox.height),
+                feasible = fits,
+            )
+        }
+
+        fun detailIconFor(target: Int, baseMultiple: Int, baseIcon: Int): Int {
+            if (baseMultiple <= 0 || baseIcon <= 0) return minIconScale
+            val raw = if (target == baseMultiple) {
+                baseIcon
+            } else {
+                (baseIcon.toDouble() * target / baseMultiple).roundToInt().coerceAtLeast(1)
+            }
+            return raw.coerceIn(minIconScale, MAX_DETAIL_ICON_SCALE)
+        }
+
+        fun measureDetail(
+            target: Int,
+            iconScale: Int,
+            preferred: Int,
+        ): WidgetDetailRowPlanner.TargetMeasure? {
+            val planner = WidgetDetailRowPlanner(
+                row = RectI(contentLeft, 0, contentRight, 1),
+                density = density,
+                nativePx = nativePx,
+                steps = stepsFor(preferred, target),
+                preferredIconScale = iconScale,
+                innerGap = innerGap,
+                outlineMode = measureOutline,
+                metrics = metrics,
+                fixedMultiple = target,
+                fixedIconScale = iconScale,
+            )
+            return planner.measureTarget(input.detailSlots, target, iconScale)
+        }
+
+        fun forecastIconFor(
+            target: Int,
+            baseMultiple: Int,
+            baseIcon: Int,
+        ): Int {
+            if (baseIcon <= 0 || baseMultiple <= 0) return 0
+            if (target == baseMultiple) return baseIcon
+            val raw = if (target > baseMultiple) {
+                kotlin.math.ceil(baseIcon.toDouble() * target / baseMultiple).toInt()
+            } else {
+                (baseIcon.toFloat() * target / baseMultiple).roundToInt()
+            }
+            return raw.coerceIn(1, MAX_FORECAST_ICON_SCALE)
+        }
+
+        fun measureForecast(
+            target: Int,
+            preferred: Int,
+            iconScale: Int,
+        ): RowSize {
+            val columnCount = input.forecastColumns.size.coerceIn(1, WidgetForecast.COLUMNS)
+            val columns = List(columnCount) { index ->
+                input.forecastColumns.getOrNull(index)
+                    ?: WidgetForecastColumnInput("--", "--", null)
+            }
+            val anyIcon = columns.any { it.iconKey != null }
+            val steps = stepsFor(preferred, target)
+            val cell = steps.iconCell(target)
+            val deco = decoration(measureOutline, cell)
+            val iconSize = if (anyIcon && iconScale > 0) FORECAST_ICON_SIZE * iconScale else 0
+            val iconOuterHeight = if (iconSize > 0) iconSize + deco.top + deco.bottom else 0
+            val lineGap = max(innerGap, cellPx(target))
+            val px = nativePx * target
+            var maxHeight = 0
+            for (index in 0 until columnCount) {
+                val left = contentLeft + contentWidth * index / columnCount
+                val right = contentLeft + contentWidth * (index + 1) / columnCount
+                val avail = right - left - cellGap
+                if (avail <= 0) return RowSize(0, false)
+                val labelBox = measureBox(columns[index].label, px, target, measureOutline, metrics)
+                val tempBox = measureBox(columns[index].temperature, px, target, measureOutline, metrics)
+                if (labelBox.width > avail || tempBox.width > avail) return RowSize(0, false)
+                val total = if (iconSize > 0) {
+                    labelBox.height + innerGap + iconOuterHeight + innerGap + tempBox.height
+                } else {
+                    labelBox.height + lineGap + tempBox.height
+                }
+                maxHeight = max(maxHeight, total)
+            }
+            return RowSize(tightHeight = maxHeight, feasible = true)
+        }
+
+        val baseClock = standard.clock.multiple
+        val baseDate = standard.date.multiple
+        val baseDetailGeometry = standard.detailGeometryMultiple.takeIf { it > 0 }
+            ?: standard.detailSlots.firstNotNullOfOrNull { it.text?.multiple }
+            ?: prefsStandard.detail
+        val baseDetailIcon = standard.detailSlots.firstNotNullOfOrNull { it.icon?.scale }
+            ?: minIconScale
+        val baseDetailIconReference = standard.detailSlots.firstNotNullOfOrNull { it.icon?.decoration }
+        val baseForecast = standard.forecastColumns.firstOrNull()?.label?.multiple
+            ?: prefsStandard.forecast
+        val baseForecastIcon = standard.forecastColumns.firstNotNullOfOrNull { it.icon?.scale } ?: 0
+
+        if (input.textSize == WidgetTextSize.COMPACT) {
+            val targets = LinkedHashMap<RowSlot, Int>()
+            fun compactFloor(preferred: Int, steps: WidgetTextSteps): Int = when {
+                capCells == WidgetTextSteps.REFERENCE_CAP_CELLS -> preferred
+                capCells == 5 -> max(smallest, steps.matched)
+                else -> smallest
+            }
+            if (clockRow) {
+                val steps = settingSteps(prefsCompact.clock)
+                targets[RowSlot.CLOCK] = max(
+                    compactFloor(prefsCompact.clock, steps),
+                    min(baseClock - 1, steps.largest),
+                ).coerceAtMost(baseClock)
+            }
+            if (dateRow) {
+                val steps = settingSteps(prefsCompact.row2)
+                targets[RowSlot.DATE] = max(
+                    compactFloor(prefsCompact.row2, steps),
+                    min(baseDate - 1, steps.largest),
+                ).coerceAtMost(baseDate)
+            }
+            if (detailEnabled) {
+                val upper = settingSteps(prefsCompact.detail).largest
+                val target = max(smallest, min(baseDetailGeometry, upper))
+                targets[RowSlot.DETAIL] = target
+            }
+            if (forecastRow) {
+                val steps = settingSteps(prefsCompact.forecast)
+                targets[RowSlot.FORECAST] = max(
+                    compactFloor(prefsCompact.forecast, steps),
+                    min(baseForecast - 1, steps.largest),
+                ).coerceAtMost(baseForecast)
+            }
+            val detailTarget = targets[RowSlot.DETAIL]
+            val forecastTarget = targets[RowSlot.FORECAST]
+            val control = PlanControl(
+                targets = targets,
+                detailIconScale = if (detailTarget != null) {
+                    detailIconFor(detailTarget, baseDetailGeometry, baseDetailIcon)
+                } else {
+                    null
+                },
+                forecastIconScale = if (forecastTarget != null) {
+                    forecastIconFor(forecastTarget, baseForecast, baseForecastIcon)
+                } else {
+                    null
+                },
+                detailIconReference = baseDetailIconReference,
+            )
+            return planLayout(input, control)
+        }
+
+        // Large: start at Standard, grow each row by whole steps while the tight blocks fit.
+        val startClock = if (clockRow) baseClock else 0
+        val startDate = if (dateRow) baseDate else 0
+        val startDetail = if (detailEnabled) baseDetailGeometry else 0
+        val startForecast = if (forecastRow) baseForecast else 0
+        val upperClock = if (clockRow) {
+            max(startClock, settingSteps(prefsLarge.clock).largest)
+        } else {
+            startClock
+        }
+        val upperDate = if (dateRow) {
+            max(startDate, settingSteps(prefsLarge.row2).largest)
+        } else {
+            startDate
+        }
+        val upperDetail = if (detailEnabled) {
+            max(startDetail, settingSteps(prefsLarge.detail).largest)
+        } else {
+            startDetail
+        }
+        val upperForecast = if (forecastRow) {
+            max(startForecast, settingSteps(prefsLarge.forecast).largest)
+        } else {
+            startForecast
+        }
+
+        val clockCandidates = (startClock..upperClock).associateWith { target ->
+            val size = measureClock(target, prefsLarge.clock)
+            RowCandidate(target, size.tightHeight, size.feasible)
+        }
+        val dateCandidates = (startDate..upperDate).associateWith { target ->
+            val size = measureDate(target, prefsLarge.row2)
+            RowCandidate(target, size.tightHeight, size.feasible)
+        }
+        val detailCandidates = (startDetail..upperDetail).associateWith { target ->
+            val icon = detailIconFor(target, baseDetailGeometry, baseDetailIcon)
+            val measure = measureDetail(target, icon, prefsLarge.detail)
+            val feasible = measure != null &&
+                measure.fitsWidth &&
+                (target == startDetail || measure.fitsAllReferences)
+            RowCandidate(target, measure?.height ?: 0, feasible)
+        }
+        val forecastCandidates = (startForecast..upperForecast).associateWith { target ->
+            val icon = forecastIconFor(target, baseForecast, baseForecastIcon)
+            val size = measureForecast(target, prefsLarge.forecast, icon)
+            RowCandidate(target, size.tightHeight, size.feasible)
+        }
+
+        val candidateMaps = mapOf(
+            RowSlot.CLOCK to clockCandidates,
+            RowSlot.DATE to dateCandidates,
+            RowSlot.DETAIL to detailCandidates,
+            RowSlot.FORECAST to forecastCandidates,
+        )
+        val starts = mapOf(
+            RowSlot.CLOCK to startClock,
+            RowSlot.DATE to startDate,
+            RowSlot.DETAIL to startDetail,
+            RowSlot.FORECAST to startForecast,
+        )
+        val blockCount = enabledRows.size
+        val gapCount = blockCount + 1
+
+        var bestTargets: LinkedHashMap<RowSlot, Int>? = null
+        var bestScore: List<Int>? = null
+        val current = LinkedHashMap<RowSlot, Int>()
+
+        fun compareScore(a: List<Int>, b: List<Int>): Boolean {
+            for (index in a.indices) {
+                if (a[index] != b[index]) return a[index] > b[index]
+            }
+            return false
+        }
+
+        fun search(index: Int, tightSum: Int, feasible: Boolean) {
+            if (!feasible) return
+            if (index == enabledRows.size) {
+                if (height - tightSum < gapCount) return
+                val grownRows = enabledRows.count { (current.getValue(it) ?: 0) > (starts.getValue(it) ?: 0) }
+                val totalSteps = enabledRows.sumOf { (current.getValue(it) ?: 0) - (starts.getValue(it) ?: 0) }
+                val score = listOf(
+                    grownRows,
+                    totalSteps,
+                    current[RowSlot.CLOCK] ?: 0,
+                    current[RowSlot.DATE] ?: 0,
+                    current[RowSlot.FORECAST] ?: 0,
+                    current[RowSlot.DETAIL] ?: 0,
+                )
+                if (bestScore == null || compareScore(score, bestScore!!)) {
+                    bestScore = score
+                    bestTargets = LinkedHashMap(current)
+                }
+                return
+            }
+            val slot = enabledRows[index]
+            val map = candidateMaps.getValue(slot)
+            for ((target, candidate) in map) {
+                if (!candidate.feasible) continue
+                if (tightSum + candidate.tightHeight > height) continue
+                current[slot] = target
+                search(index + 1, tightSum + candidate.tightHeight, true)
+            }
+        }
+        search(0, 0, true)
+
+        val chosen = bestTargets ?: LinkedHashMap(starts.filterKeys { it in enabledRows })
+        val detailTarget = chosen[RowSlot.DETAIL]
+        val forecastTarget = chosen[RowSlot.FORECAST]
+        val control = PlanControl(
+            targets = chosen,
+            detailIconScale = if (detailTarget != null) {
+                detailIconFor(detailTarget, baseDetailGeometry, baseDetailIcon)
+            } else {
+                null
+            },
+            forecastIconScale = if (forecastTarget != null) {
+                forecastIconFor(forecastTarget, baseForecast, baseForecastIcon)
+            } else {
+                null
+            },
+            detailIconReference = baseDetailIconReference,
+        )
+        return planLayout(input, control)
+    }
+
+    private fun planLayout(input: WidgetLayoutInput, control: PlanControl?): WidgetLayoutPlan {
         val width = input.widthPx.coerceAtLeast(1)
         val height = input.heightPx.coerceAtLeast(1)
         val density = if (input.density > 0f) input.density else 1f
@@ -678,6 +1167,7 @@ object WidgetLayoutPlanner {
                     dateRowVisible = false,
                     forecastRowVisible = false,
                     brand = brand,
+                    detailGeometryMultiple = 0,
                 )
             }
             val contentRect = RectI(contentLeft, contentTop, contentRight, contentBottom)
@@ -703,6 +1193,7 @@ object WidgetLayoutPlanner {
                 dateRowVisible = false,
                 forecastRowVisible = false,
                 brand = brand,
+                detailGeometryMultiple = 0,
             )
         }
 
@@ -714,18 +1205,24 @@ object WidgetLayoutPlanner {
         }
         val usableHeight = (contentHeight - rowGap * (enabledRows.size - 1))
             .coerceAtLeast(enabledRows.size)
-        val rowHeights = allocateRowHeights(
+        val provisionalRowHeights = allocateRowHeights(
             rows = enabledRows,
             usableHeight = usableHeight,
             nativePx = nativePx,
             detailEnabled = detailRowEnabled,
         )
+        val rowHeights = if (control == null) {
+            provisionalRowHeights
+        } else {
+            enabledRows.associateWith { FIT_ROW_HEIGHT }
+        }
         val rowRects = HashMap<RowSlot, RectI>()
         var nextTop = contentTop
         for (slot in enabledRows) {
             val height = rowHeights.getValue(slot)
-            rowRects[slot] = RectI(contentLeft, nextTop, contentRight, nextTop + height)
-            nextTop += height + rowGap
+            val top = if (control == null) nextTop else contentTop
+            rowRects[slot] = RectI(contentLeft, top, contentRight, top + height)
+            if (control == null) nextTop += height + rowGap
         }
         val row1Top = rowRects[RowSlot.CLOCK]?.top ?: 0
         val row1H = rowRects[RowSlot.CLOCK]?.height ?: 0
@@ -743,17 +1240,24 @@ object WidgetLayoutPlanner {
         var stalePlacement: WidgetTextPlacement? = null
         var clockPlacement: WidgetTextPlacement = emptyPlacement(nativePx)
         if (clockRow) {
+            val clockTarget = control?.targets?.get(RowSlot.CLOCK)
             val clockSteps = steps(preferences.clock) { referenceLine(it) <= row1H }
+                .let { if (clockTarget != null) it.capped(clockTarget) else it }
             val staleSteps = steps(preferences.stale) { referenceLine(it) <= row1H }
             val row1Cell = clockSteps.iconCell(clockSteps.largest)
             val row1Deco = decoration(outlineMode, row1Cell)
+            val iconRowHeight = if (control == null) {
+                row1H
+            } else {
+                provisionalRowHeights[RowSlot.CLOCK] ?: row1H
+            }
             var currentIconScale = minOf(
                 MAX_CURRENT_ICON_SCALE,
                 (contentWidth / 5 / CURRENT_ICON_SIZE),
             ).let { if (it < 1) 1 else it }
             while (
                 currentIconScale > 1 &&
-                CURRENT_ICON_SIZE * currentIconScale + row1Deco.top + row1Deco.bottom > row1H
+                CURRENT_ICON_SIZE * currentIconScale + row1Deco.top + row1Deco.bottom > iconRowHeight
             ) {
                 currentIconScale--
             }
@@ -808,6 +1312,7 @@ object WidgetLayoutPlanner {
                 nativePx = nativePx,
                 outlineMode = outlineMode,
                 metrics = metrics,
+                minMultiple = clockTarget ?: 1,
             ) ?: emptyFitted(nativePx)
             clockPlacement = placeFitted(fittedClock, contentLeft, row1Top, row1H)
             val actualCell = clockSteps.iconCell(clockPlacement.multiple)
@@ -835,7 +1340,9 @@ object WidgetLayoutPlanner {
         var datePlacement: WidgetTextPlacement? = null
         var placePlacement: WidgetTextPlacement? = null
         if (dateRow) {
+            val dateTarget = control?.targets?.get(RowSlot.DATE)
             val row2Steps = steps(preferences.row2) { referenceLine(it) <= row2H }
+                .let { if (dateTarget != null) it.capped(dateTarget) else it }
 
             /** Whether date and place fit next to each other, [apart] or with the smallest gap. */
             fun fitsSideBySide(multiple: Int, apart: Boolean): Boolean {
@@ -900,18 +1407,28 @@ object WidgetLayoutPlanner {
         val placeTemp = placePlacement ?: emptyPlacement(nativePx)
 
         val detailPlan = detailRow?.let { row ->
+            val detailTarget = control?.targets?.get(RowSlot.DETAIL)
+            val detailSteps = steps(preferences.detail) { referenceLine(it) <= row.height }
+                .let { if (detailTarget != null) it.capped(detailTarget) else it }
+                .let { if (control?.detailIconReference != null) it.withIconReference(control.detailIconReference) else it }
             WidgetDetailRowPlanner(
                 row = row,
                 density = density,
                 nativePx = nativePx,
-                steps = steps(preferences.detail) { referenceLine(it) <= row.height },
-                preferredIconScale = when (input.textSize) {
-                    WidgetTextSize.COMPACT -> 2
-                    WidgetTextSize.STANDARD, WidgetTextSize.LARGE -> MAX_DETAIL_ICON_SCALE
+                steps = detailSteps,
+                preferredIconScale = if (control != null) {
+                    control.detailIconScale ?: MAX_DETAIL_ICON_SCALE
+                } else {
+                    when (input.textSize) {
+                        WidgetTextSize.COMPACT -> 2
+                        WidgetTextSize.STANDARD, WidgetTextSize.LARGE -> MAX_DETAIL_ICON_SCALE
+                    }
                 },
                 innerGap = innerGap,
                 outlineMode = outlineMode,
                 metrics = metrics,
+                fixedMultiple = detailTarget,
+                fixedIconScale = if (control != null) control.detailIconScale else null,
             ).plan(input.detailSlots)
         }
         val detailSlots = detailPlan?.slots.orEmpty()
@@ -934,10 +1451,11 @@ object WidgetLayoutPlanner {
                 RectI(left, forecastTop, right, forecastTop + forecastH)
             }
             val anyIcon = columns.any { it.iconKey != null }
+            val forecastTarget = control?.targets?.get(RowSlot.FORECAST)
             val forecastSteps = steps(preferences.forecast) { multiple ->
                 val icon = decoration(outlineMode, cellPx(multiple)).let { it.top + FORECAST_ICON_SIZE + it.bottom }
                 referenceLine(multiple) * 2 + innerGap * 2 + icon <= forecastH
-            }
+            }.let { if (forecastTarget != null) it.capped(forecastTarget) else it }
 
             fun forecastFits(multiple: Int, includeIcon: Boolean): Boolean {
                 val px = nativePx * multiple
@@ -992,7 +1510,12 @@ object WidgetLayoutPlanner {
             var forecastMultiple = 1
             var forecastIncludeIcon = false
             var forecastFound = false
-            if (anyIcon) {
+            if (forecastTarget != null && control != null) {
+                forecastMultiple = forecastTarget
+                forecastIncludeIcon = anyIcon && (control.forecastIconScale ?: 0) > 0
+                forecastFound = true
+            }
+            if (!forecastFound && anyIcon) {
                 val largest = (forecastSteps.largest downTo 1).firstOrNull { forecastFits(it, includeIcon = true) }
                 if (largest != null) {
                     // Text that was enlarged to match gives way before the icon shrinks to its smallest size.
@@ -1025,8 +1548,15 @@ object WidgetLayoutPlanner {
             val forecastDeco = decoration(outlineMode, forecastCell)
             val forecastDecoWidth = forecastDeco.left + forecastDeco.right
             val forecastDecoHeight = forecastDeco.top + forecastDeco.bottom
-            val forecastIconScale =
-                if (anyIcon && forecastIncludeIcon) iconScaleFor(forecastMultiple).coerceAtLeast(0) else 0
+            val forecastIconScale = if (anyIcon && forecastIncludeIcon) {
+                if (forecastTarget != null && control != null) {
+                    (control.forecastIconScale ?: 0).coerceAtLeast(0)
+                } else {
+                    iconScaleFor(forecastMultiple).coerceAtLeast(0)
+                }
+            } else {
+                0
+            }
             val forecastIconSize = FORECAST_ICON_SIZE * forecastIconScale
             for (index in 0 until columnCount) {
                 val bounds = columnBounds[index]
@@ -1256,6 +1786,7 @@ object WidgetLayoutPlanner {
             clockRowVisible = clockRow,
             dateRowVisible = dateRow,
             forecastRowVisible = forecastRowEnabled,
+            detailGeometryMultiple = detailPlan?.geometryMultiple ?: 0,
         )
     }
 }
