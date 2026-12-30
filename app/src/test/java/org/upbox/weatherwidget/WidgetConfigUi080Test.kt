@@ -130,7 +130,7 @@ class WidgetConfigUi080Test {
 
         val dateFormat = activity.findViewById<Spinner>(R.id.widget_date_format_spinner)
         assertEquals(
-            listOf("Mon, Dec 21", "Dec 21", "12/21"),
+            listOf("Mon, Dec 21", "Dec 21", "12/21", "Mon., 21.12.2026", "Monday, 21.12.2026", "Custom"),
             spinnerLabels(dateFormat),
         )
         assertEquals(0, dateFormat.selectedItemPosition)
@@ -241,7 +241,14 @@ class WidgetConfigUi080Test {
             spinnerLabels(activity.findViewById(R.id.widget_forecast_days_spinner)),
         )
         assertEquals(
-            listOf("Mo., 21. Dez.", "21. Dez.", "21.12."),
+            listOf(
+                "Mo., 21. Dez.",
+                "21. Dez.",
+                "21.12.",
+                "Mo., 21.12.2026",
+                "Montag, 21.12.2026",
+                "Eigenes Format",
+            ),
             spinnerLabels(activity.findViewById(R.id.widget_date_format_spinner)),
         )
         assertEquals(

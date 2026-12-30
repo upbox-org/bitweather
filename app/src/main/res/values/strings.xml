@@ -243,6 +243,17 @@
     <string name="config_widget_forecast_days_4">4 days</string>
     <string name="config_widget_forecast_days_5">5 days</string>
     <string name="config_widget_date_format_label">Date format</string>
+    <string name="config_widget_date_format_custom">Custom</string>
+    <string name="config_widget_date_format_custom_hint">ddd., dd.mm.yyyy</string>
+    <string name="config_widget_date_format_custom_example_placeholder">Example</string>
+    <string name="config_widget_date_format_custom_example">Example: %1$s</string>
+    <string name="config_widget_date_format_custom_values">Values: d, dd, ddd, dddd, m, mm, mmm, mmmm, yy, yyyy, EEE, EEEE</string>
+    <string name="config_widget_date_format_error_empty">Enter a date format.</string>
+    <string name="config_widget_date_format_error_no_token">Use at least one value from the list, for example dd.mm.yyyy.</string>
+    <string name="config_widget_date_format_error_too_long">At most 30 characters.</string>
+    <string name="config_widget_date_format_error_unknown_token">Unknown value: %1$s</string>
+    <string name="config_widget_date_format_error_unsupported_character">The pixel fonts cannot draw: %1$s</string>
+    <string name="config_widget_date_format_error_unclosed_quote">Close the text in single quotes.</string>
 
     <string name="config_widget_time_format_label">Time format</string>
     <string name="config_widget_time_format_system">Like the system (%1$s)</string>

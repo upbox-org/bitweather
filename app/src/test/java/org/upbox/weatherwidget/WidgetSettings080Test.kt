@@ -21,6 +21,7 @@ import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WidgetColor
 import org.upbox.weatherwidget.data.WidgetDateFormat
+import org.upbox.weatherwidget.data.WidgetDatePattern
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
 import org.upbox.weatherwidget.data.WidgetTextSize
 import org.upbox.weatherwidget.data.WidgetTimeFormat
@@ -64,6 +65,7 @@ class WidgetSettings080Test {
         settings.widgetForecastRowEnabled = false
         settings.widgetForecastDays = 3
         settings.widgetDateFormat = WidgetDateFormat.NUMERIC
+        settings.widgetDateCustomPattern = "dd.mm.yyyy"
         settings.widgetTimeFormat = WidgetTimeFormat.HOUR_12
         settings.widgetPressureUnit = PressureUnit.MMHG
         settings.widgetClockTapTarget = "com.example.clock/.ClockActivity"
@@ -152,10 +154,54 @@ class WidgetSettings080Test {
         assertTrue(display.forecastRowEnabled)
         assertEquals(5, display.forecastDays)
         assertEquals(WidgetDateFormat.WEEKDAY_DAY_MONTH, display.dateFormat)
+        assertEquals(WidgetDatePattern.DEFAULT_PATTERN, display.dateCustomPattern)
         assertEquals(WidgetTimeFormat.SYSTEM, display.timeFormat)
         assertEquals(PressureUnit.HPA, display.pressureUnit)
         assertNull(display.clockTapTarget)
         assertNull(display.dateTapTarget)
+    }
+
+    @Test
+    fun `custom date pattern is stored validated falls back and is reset`() {
+        val settings = SharedPrefsWeatherSettings(context)
+        assertEquals(WidgetDatePattern.DEFAULT_PATTERN, settings.widgetDateCustomPattern)
+
+        settings.widgetDateFormat = WidgetDateFormat.CUSTOM
+        settings.widgetDateCustomPattern = "dddd, dd. mmmm yyyy"
+        assertEquals("dddd, dd. mmmm yyyy", settings.widgetDateCustomPattern)
+        assertEquals("dddd, dd. mmmm yyyy", SharedPrefsWeatherSettings(context).widgetDateCustomPattern)
+        val customDisplay = settings.widgetDisplaySettings()
+        assertEquals(WidgetDateFormat.CUSTOM, customDisplay.dateFormat)
+        assertEquals("dddd, dd. mmmm yyyy", customDisplay.dateCustomPattern)
+
+        // Invalid input is not saved; the last valid pattern stays.
+        settings.widgetDateCustomPattern = "dd.mm.yyyy h"
+        assertEquals("dddd, dd. mmmm yyyy", settings.widgetDateCustomPattern)
+
+        // An unknown or broken stored value falls back to the defaults.
+        prefs().edit()
+            .putString("widget_date_format", "bogus")
+            .putString("widget_date_custom_pattern", "dd.mm.yyyy qqq")
+            .commit()
+        assertEquals(WidgetDateFormat.WEEKDAY_DAY_MONTH, settings.widgetDateFormat)
+        assertEquals(WidgetDatePattern.DEFAULT_PATTERN, settings.widgetDateCustomPattern)
+        val fallback = settings.widgetDisplaySettings()
+        assertEquals(WidgetDateFormat.WEEKDAY_DAY_MONTH, fallback.dateFormat)
+        assertEquals(WidgetDatePattern.DEFAULT_PATTERN, fallback.dateCustomPattern)
+
+        // A stored custom format with a broken pattern keeps the default custom pattern.
+        prefs().edit()
+            .putString("widget_date_format", "custom")
+            .putString("widget_date_custom_pattern", "")
+            .commit()
+        val brokenCustom = settings.widgetDisplaySettings()
+        assertEquals(WidgetDateFormat.CUSTOM, brokenCustom.dateFormat)
+        assertEquals(WidgetDatePattern.DEFAULT_PATTERN, brokenCustom.dateCustomPattern)
+
+        settings.resetWidgetDisplaySettings()
+        assertEquals(WidgetDateFormat.WEEKDAY_DAY_MONTH, settings.widgetDateFormat)
+        assertEquals(WidgetDatePattern.DEFAULT_PATTERN, settings.widgetDateCustomPattern)
+        assertTrue(prefs().all.keys.none { it == "widget_date_custom_pattern" })
     }
 
 

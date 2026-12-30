@@ -190,6 +190,8 @@ data class WidgetLayoutInput(
     val detailEnabled: Boolean,
     val clockText: String,
     val dateText: String,
+    /** Progressively shorter date texts tried before row 2 goes below its minimum text size. */
+    val dateFallbackTexts: List<String> = emptyList(),
     val placeTempText: String,
     val staleText: String?,
     val detailSlots: List<WidgetDetailSlotInput>,
@@ -836,11 +838,12 @@ object WidgetLayoutPlanner {
         var placePlacement: WidgetTextPlacement? = null
         if (dateRow) {
             val row2Steps = steps(preferences.row2) { referenceLine(it) <= row2H }
+            val dateCandidates = (listOf(input.dateText) + input.dateFallbackTexts).distinct()
 
             /** Whether date and place fit next to each other, [apart] or with the smallest gap. */
-            fun fitsSideBySide(multiple: Int, apart: Boolean): Boolean {
+            fun fitsSideBySide(dateText: String, multiple: Int, apart: Boolean): Boolean {
                 val px = nativePx * multiple
-                val dateBox = measureBox(input.dateText, px, multiple, outlineMode, metrics)
+                val dateBox = measureBox(dateText, px, multiple, outlineMode, metrics)
                 val placeBox = measureBox(input.placeTempText, px, multiple, outlineMode, metrics)
                 val height = row2Steps.height(
                     multiple,
@@ -850,33 +853,56 @@ object WidgetLayoutPlanner {
                 val gap = contentWidth - dateBox.width - placeBox.width
                 if (gap < cellGap || height > row2H) return false
                 val deco = decoration(outlineMode, cellPx(multiple))
-                val visibleGap = gap + deco.right + deco.left + metrics.blankEnd(input.dateText, px)
+                val visibleGap = gap + deco.right + deco.left + metrics.blankEnd(dateText, px)
                 return !apart || visibleGap >= ROW2_GAP_CHARS * metrics.measure("0", px).right
             }
-            // Closer together they read like one sentence, but much smaller text would be worse.
-            val row2Multiple = (row2Steps.largest downTo 1).firstOrNull { fitsSideBySide(it, apart = false) }
-                ?.let { step ->
-                    (step downTo row2Steps.givingWay(step)).firstOrNull { fitsSideBySide(it, apart = true) } ?: step
+            fun sideBySide(candidate: String, lowest: Int): Int? =
+                (row2Steps.largest downTo lowest)
+                    .firstOrNull { fitsSideBySide(candidate, it, apart = false) }
+                    ?.let { step ->
+                        (step downTo row2Steps.givingWay(step))
+                            .firstOrNull { fitsSideBySide(candidate, it, apart = true) } ?: step
+                    }
+            // Shrink the text down to the existing minimum, but shorten the date step
+            // by step before going below it.
+            val minimumMultiple = row2Steps.smallest.coerceIn(1, row2Steps.largest.coerceAtLeast(1))
+            var chosenDate: String? = null
+            var row2Multiple: Int? = null
+            for (candidate in dateCandidates) {
+                val step = sideBySide(candidate, minimumMultiple) ?: continue
+                chosenDate = candidate
+                row2Multiple = step
+                break
+            }
+            if (row2Multiple == null && input.dateFallbackTexts.isEmpty()) {
+                // Existing formats keep the old fallback below the minimum.
+                for (candidate in dateCandidates) {
+                    val step = sideBySide(candidate, 1) ?: continue
+                    chosenDate = candidate
+                    row2Multiple = step
+                    break
                 }
-            if (row2Multiple != null) {
+            }
+            if (row2Multiple != null && chosenDate != null) {
                 val px = nativePx * row2Multiple
                 fun whole(text: String) =
                     fitted(text, px, row2Multiple, measureBox(text, px, row2Multiple, outlineMode, metrics), false)
                 val fittedPlace = whole(input.placeTempText)
-                datePlacement = placeFitted(whole(input.dateText), contentLeft, row2Top, row2H)
+                datePlacement = placeFitted(whole(chosenDate), contentLeft, row2Top, row2H)
                 placePlacement = placeFitted(fittedPlace, contentRight - fittedPlace.width, row2Top, row2H)
             }
             if (datePlacement == null || placePlacement == null) {
                 val leftShare = ((contentWidth - cellGap) * 55 / 100).coerceAtLeast(1)
                 val rightShare = (contentWidth - cellGap - leftShare).coerceAtLeast(1)
                 val fittedDate = fitText(
-                    input.dateText,
+                    dateCandidates.last(),
                     steps = WidgetTextSteps(1, reference = 1, matched = 1),
                     maxWidth = leftShare,
                     maxHeight = row2H,
                     nativePx = nativePx,
                     outlineMode = outlineMode,
                     metrics = metrics,
+                    minMultiple = if (input.dateFallbackTexts.isNotEmpty()) minimumMultiple else 1,
                 ) ?: emptyFitted(nativePx)
                 val fittedPlace = fitText(
                     input.placeTempText,

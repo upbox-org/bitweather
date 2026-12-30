@@ -56,6 +56,7 @@ class WidgetDisplay080Test {
         assertTrue(defaults.detailEnabled)
         assertEquals(5, defaults.forecastDays)
         assertEquals(WidgetDateFormat.WEEKDAY_DAY_MONTH, defaults.dateFormat)
+        assertEquals(WidgetDatePattern.DEFAULT_PATTERN, defaults.dateCustomPattern)
         assertEquals(WidgetTimeFormat.SYSTEM, defaults.timeFormat)
         assertEquals(PressureUnit.HPA, defaults.pressureUnit)
         assertNull(defaults.clockTapTarget)
@@ -103,7 +104,43 @@ class WidgetDisplay080Test {
         )
         assertEquals(5, invalid.forecastDays)
         assertEquals(WidgetDateFormat.WEEKDAY_DAY_MONTH, invalid.dateFormat)
+        assertEquals(WidgetDatePattern.DEFAULT_PATTERN, invalid.dateCustomPattern)
         assertEquals(WidgetTimeFormat.SYSTEM, invalid.timeFormat)
+
+        val custom = WidgetDisplaySettings.fromStored(
+            detailEnabled = true,
+            slotKeys = listOf(null, null, null, null, null),
+            windUnitKey = null,
+            textSizeKey = null,
+            dateFormatKey = "custom",
+            dateCustomPattern = "dddd, dd. mmmm yyyy",
+            locale = Locale.GERMAN,
+        )
+        assertEquals(WidgetDateFormat.CUSTOM, custom.dateFormat)
+        assertEquals("dddd, dd. mmmm yyyy", custom.dateCustomPattern)
+
+        val brokenCustom = WidgetDisplaySettings.fromStored(
+            detailEnabled = true,
+            slotKeys = listOf(null, null, null, null, null),
+            windUnitKey = null,
+            textSizeKey = null,
+            dateFormatKey = "custom",
+            dateCustomPattern = "TT.MM.JJJJ h",
+            locale = Locale.GERMAN,
+        )
+        assertEquals(WidgetDateFormat.CUSTOM, brokenCustom.dateFormat)
+        assertEquals(WidgetDatePattern.DEFAULT_PATTERN, brokenCustom.dateCustomPattern)
+
+        val germanTokens = WidgetDisplaySettings.fromStored(
+            detailEnabled = true,
+            slotKeys = listOf(null, null, null, null, null),
+            windUnitKey = null,
+            textSizeKey = null,
+            dateFormatKey = "custom",
+            dateCustomPattern = "TT.MM.JJJJ",
+            locale = Locale.GERMAN,
+        )
+        assertEquals("TT.MM.JJJJ", germanTokens.dateCustomPattern)
         assertEquals(PressureUnit.HPA, invalid.pressureUnit)
     }
 

@@ -112,6 +112,102 @@ class WidgetFormatsTest {
         }
     }
 
+
+    @Test
+    fun `new weekday numeric date formats use exact dots and locale independent order`() {
+        val wednesday = Instant.parse("2026-12-30T10:05:00Z").toEpochMilli()
+        val best: (Locale, String) -> String = { locale, skeleton ->
+            DateFormat.getBestDateTimePattern(locale, skeleton)
+        }
+        assertEquals(
+            "Wed., 30.12.2026",
+            WidgetLabels.formatWidgetDate(
+                wednesday, Locale.US, WidgetDateFormat.SHORT_WEEKDAY_NUMERIC, "", berlin, best,
+            ),
+        )
+        assertEquals(
+            "Mi., 30.12.2026",
+            WidgetLabels.formatWidgetDate(
+                wednesday, Locale.GERMAN, WidgetDateFormat.SHORT_WEEKDAY_NUMERIC, "", berlin, best,
+            ),
+        )
+        assertEquals(
+            "Wed., 30.12.2026",
+            WidgetLabels.formatWidgetDate(
+                wednesday, Locale.UK, WidgetDateFormat.SHORT_WEEKDAY_NUMERIC, "", berlin, best,
+            ),
+        )
+        assertEquals(
+            "mer., 30.12.2026",
+            WidgetLabels.formatWidgetDate(
+                wednesday, Locale.FRANCE, WidgetDateFormat.SHORT_WEEKDAY_NUMERIC, "", berlin, best,
+            ),
+        )
+        assertEquals(
+            "Wednesday, 30.12.2026",
+            WidgetLabels.formatWidgetDate(
+                wednesday, Locale.US, WidgetDateFormat.FULL_WEEKDAY_NUMERIC, "", berlin, best,
+            ),
+        )
+        assertEquals(
+            "Mittwoch, 30.12.2026",
+            WidgetLabels.formatWidgetDate(
+                wednesday, Locale.GERMAN, WidgetDateFormat.FULL_WEEKDAY_NUMERIC, "", berlin, best,
+            ),
+        )
+    }
+
+    @Test
+    fun `renderer formats new choices and custom patterns and falls back on a broken custom value`() {
+        val wednesday = Instant.parse("2026-12-30T10:05:00Z").toEpochMilli()
+        val base = WidgetDisplaySettings.defaults()
+        fun render(locale: Locale, display: WidgetDisplaySettings) = WidgetBitmapRenderer.render(
+            context,
+            state(locale, display).copy(nowMillis = wednesday),
+            1080,
+            420,
+            2.75f,
+        )
+        assertEquals(
+            "Wed., 30.12.2026",
+            render(Locale.US, base.copy(dateFormat = WidgetDateFormat.SHORT_WEEKDAY_NUMERIC)).dateText,
+        )
+        assertEquals(
+            "Mittwoch, 30.12.2026",
+            render(Locale.GERMAN, base.copy(dateFormat = WidgetDateFormat.FULL_WEEKDAY_NUMERIC)).dateText,
+        )
+        assertEquals(
+            "30.12.2026",
+            render(
+                Locale.GERMAN,
+                base.copy(
+                    dateFormat = WidgetDateFormat.CUSTOM,
+                    dateCustomPattern = "TT.MM.JJJJ",
+                ),
+            ).dateText,
+        )
+        assertEquals(
+            "Mittwoch, 30. Dezember 2026",
+            render(
+                Locale.GERMAN,
+                base.copy(
+                    dateFormat = WidgetDateFormat.CUSTOM,
+                    dateCustomPattern = "dddd, dd. mmmm yyyy",
+                ),
+            ).dateText,
+        )
+        assertEquals(
+            "Mi., 30.12.2026",
+            render(
+                Locale.GERMAN,
+                base.copy(
+                    dateFormat = WidgetDateFormat.CUSTOM,
+                    dateCustomPattern = "dd.mm.yyyy h",
+                ),
+            ).dateText,
+        )
+    }
+
     @Test
     fun `time format choices format 12 and 24 hours in English and German`() {
         val afternoon = mapOf(

@@ -241,6 +241,17 @@
     <string name="config_widget_forecast_days_4">4 Tage</string>
     <string name="config_widget_forecast_days_5">5 Tage</string>
     <string name="config_widget_date_format_label">Datumsformat</string>
+    <string name="config_widget_date_format_custom">Eigenes Format</string>
+    <string name="config_widget_date_format_custom_hint">TT.MM.JJJJ</string>
+    <string name="config_widget_date_format_custom_example_placeholder">Beispiel</string>
+    <string name="config_widget_date_format_custom_example">Beispiel: %1$s</string>
+    <string name="config_widget_date_format_custom_values">Werte: d, dd, ddd, dddd, m, mm, mmm, mmmm, yy, yyyy, EEE, EEEE; auch T, TT, TTT, TTTT, J, JJ, JJJJ</string>
+    <string name="config_widget_date_format_error_empty">Bitte ein Datumsformat eingeben.</string>
+    <string name="config_widget_date_format_error_no_token">Mindestens einen Wert aus der Liste verwenden, zum Beispiel TT.MM.JJJJ.</string>
+    <string name="config_widget_date_format_error_too_long">Höchstens 30 Zeichen.</string>
+    <string name="config_widget_date_format_error_unknown_token">Unbekannter Wert: %1$s</string>
+    <string name="config_widget_date_format_error_unsupported_character">Die Pixelfonts können nicht darstellen: %1$s</string>
+    <string name="config_widget_date_format_error_unclosed_quote">Text in einfachen Anführungszeichen schließen.</string>
 
     <string name="config_widget_time_format_label">Zeitformat</string>
     <string name="config_widget_time_format_system">Wie im System (%1$s)</string>

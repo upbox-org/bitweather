@@ -7,6 +7,8 @@ import org.upbox.weatherwidget.data.DetailMetric
 import org.upbox.weatherwidget.data.PressureUnit
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherSnapshot
+import org.upbox.weatherwidget.data.WidgetDateFormat
+import org.upbox.weatherwidget.data.WidgetDatePattern
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
 import org.upbox.weatherwidget.data.WindUnit
 import java.text.SimpleDateFormat
@@ -290,6 +292,119 @@ object WidgetLabels {
         val formatter = SimpleDateFormat(bestPattern, locale)
         formatter.timeZone = TimeZone.getTimeZone(zoneId)
         return formatter.format(Date(nowMillis))
+    }
+
+    /** Formats the date according to the selected display format. */
+    fun formatWidgetDate(
+        nowMillis: Long,
+        locale: Locale,
+        format: WidgetDateFormat,
+        customPattern: String,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        bestPattern: (Locale, String) -> String,
+    ): String = when (format) {
+        WidgetDateFormat.WEEKDAY_DAY_MONTH,
+        WidgetDateFormat.DAY_MONTH,
+        WidgetDateFormat.NUMERIC,
+        -> formatDate(nowMillis, locale, bestPattern(locale, format.skeleton), zoneId)
+        WidgetDateFormat.SHORT_WEEKDAY_NUMERIC ->
+            formatShortWeekdayNumeric(nowMillis, locale, zoneId)
+        WidgetDateFormat.FULL_WEEKDAY_NUMERIC ->
+            formatFullWeekdayNumeric(nowMillis, locale, zoneId)
+        WidgetDateFormat.CUSTOM -> formatCustomDate(nowMillis, locale, customPattern, zoneId)
+    }
+
+    private fun localDate(nowMillis: Long, zoneId: ZoneId): LocalDate =
+        java.time.Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+
+    private fun twoDigits(value: Int): String = value.toString().padStart(2, '0')
+
+    private fun numericDate(date: LocalDate, twoDigitYear: Boolean): String {
+        val year = if (twoDigitYear) twoDigits(Math.floorMod(date.year, 100)) else date.year.toString().padStart(4, '0')
+        return "${twoDigits(date.dayOfMonth)}.${twoDigits(date.monthValue)}.$year"
+    }
+
+    private fun shortWeekdayName(date: LocalDate, locale: Locale): String =
+        DateTimeFormatter.ofPattern("EEE", locale).format(date).trimEnd('.')
+
+    /** "Wed., 30.12.2026" / "Mi., 30.12.2026", exactly one dot after the weekday. */
+    fun formatShortWeekdayNumeric(
+        nowMillis: Long,
+        locale: Locale,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        twoDigitYear: Boolean = false,
+    ): String {
+        val date = localDate(nowMillis, zoneId)
+        return "${shortWeekdayName(date, locale)}., ${numericDate(date, twoDigitYear)}"
+    }
+
+    /** "Wednesday, 30.12.2026" / "Mittwoch, 30.12.2026". */
+    fun formatFullWeekdayNumeric(
+        nowMillis: Long,
+        locale: Locale,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val date = localDate(nowMillis, zoneId)
+        val weekday = DateTimeFormatter.ofPattern("EEEE", locale).format(date)
+        return "$weekday, ${numericDate(date, twoDigitYear = false)}"
+    }
+
+    /** Formats a validated custom pattern; a broken stored value falls back to the default. */
+    fun formatCustomDate(
+        nowMillis: Long,
+        locale: Locale,
+        pattern: String,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val date = localDate(nowMillis, zoneId)
+        val parsed = WidgetDatePattern.parseOrNull(pattern, locale)
+            ?: WidgetDatePattern.parseOrNull(WidgetDatePattern.DEFAULT_PATTERN, locale)!!
+        return parsed.format(date, locale)
+    }
+
+    /**
+     * Progressively shorter date texts for row 2, in documented order:
+     * full weekday to short, year to two digits, then without weekday.
+     */
+    fun dateFallbackTexts(
+        nowMillis: Long,
+        locale: Locale,
+        format: WidgetDateFormat,
+        customPattern: String,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): List<String> {
+        val date = localDate(nowMillis, zoneId)
+        val primary: String
+        val candidates: List<String>
+        when (format) {
+            WidgetDateFormat.FULL_WEEKDAY_NUMERIC -> {
+                primary = formatFullWeekdayNumeric(nowMillis, locale, zoneId)
+                candidates = listOf(
+                    formatShortWeekdayNumeric(nowMillis, locale, zoneId, twoDigitYear = false),
+                    formatShortWeekdayNumeric(nowMillis, locale, zoneId, twoDigitYear = true),
+                    numericDate(date, twoDigitYear = true),
+                )
+            }
+            WidgetDateFormat.SHORT_WEEKDAY_NUMERIC -> {
+                primary = formatShortWeekdayNumeric(nowMillis, locale, zoneId)
+                candidates = listOf(
+                    formatShortWeekdayNumeric(nowMillis, locale, zoneId, twoDigitYear = true),
+                    numericDate(date, twoDigitYear = true),
+                )
+            }
+            WidgetDateFormat.CUSTOM -> {
+                val parsed = WidgetDatePattern.parseOrNull(customPattern, locale)
+                    ?: WidgetDatePattern.parseOrNull(WidgetDatePattern.DEFAULT_PATTERN, locale)!!
+                primary = parsed.format(date, locale)
+                val shortWeekday = parsed.withoutLongWeekday()
+                val shortYear = shortWeekday.withoutFourDigitYear()
+                val noWeekday = shortYear.withoutWeekday()
+                candidates = listOf(shortWeekday, shortYear, noWeekday)
+                    .map { it.format(date, locale) }
+            }
+            else -> return emptyList()
+        }
+        return candidates.filter { it != primary }.distinct()
     }
 
     /** Today's localized label or the localized short weekday; malformed dates use "--". */
