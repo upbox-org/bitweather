@@ -272,8 +272,13 @@ class WidgetPreviewController(
         val previewSettings = settingsProvider()
         val density = context.resources.displayMetrics.density
         val nowMillis = nowMillisProvider()
-        caption.visibility = android.view.View.VISIBLE
-        caption.text = context.getString(R.string.preview_loading)
+        // Show the loading line only for the first picture. A return to the
+        // screen redraws in place; toggling the caption would change the
+        // preview host height and move the settings scroll position.
+        if (lastUsedExample == null) {
+            caption.visibility = android.view.View.VISIBLE
+            caption.text = context.getString(R.string.preview_loading)
+        }
         executor.execute {
             val result = WidgetPreviewRenderer.render(
                 context = context,
