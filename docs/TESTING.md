@@ -335,7 +335,10 @@ Record and verify as part of `scripts/screenshots.sh`:
 
 `scripts/check.sh` runs `screenshots.sh verify` and
 `scripts/test_visual_checks.py`, so it checks the Maestro goldens when
-emulator output exists and reports them skipped on a clean clone. Re-record
+emulator output exists and reports them skipped on a clean clone. The gate exports `TZ=UTC` before
+running anything, matching GitHub's release workflow; a test that needs another
+zone sets it itself. The Gradle test task keys its cache on `TZ`, so a stored
+result from another zone is not reused. Re-record
 rule (same as Roborazzi): change screenshot goldens only for an intended
 visual change, run `./scripts/screenshots.sh record`, and list every changed
 image in the report. Never re-record goldens just to make an unintended

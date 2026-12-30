@@ -70,6 +70,7 @@ exit 0
     fake_python.chmod(0o755)
     (repo / "gradlew").write_text(
         """#!/usr/bin/env bash
+printf '%s\\n' "${TZ:-}" >> "${GATE_TEST_GRADLE_TZ_LOG:?}"
 if [ "${GATE_TEST_FAIL_GRADLEW:-0}" = 1 ]; then exit 1; fi
 if [ -n "${GATE_TEST_DIRTY_END:-}" ]; then
     printf 'dirty\\n' >"$GATE_TEST_DIRTY_END"
@@ -103,6 +104,7 @@ def make_env(
         BITWEATHER_PYTHON=str(fake_python),
         BITWEATHER_FONT_PYTHON=str(fake_python),
         GATE_TEST_PYTHON_LOG=str(python_log),
+        GATE_TEST_GRADLE_TZ_LOG=str(fake_python.parent / "gradle-tz.log"),
     )
     if extra_env:
         env.update(extra_env)
@@ -134,6 +136,18 @@ EXPECTED_PYTHON_CALLS = [
     "scripts/readability_negative_test.py",
     "scripts/check_widget_ids.py app/build/outputs/apk/debug/app-debug.apk",
 ]
+
+
+def assert_gradle_utc(name: str, fake_python: Path, *, require_recording: bool) -> None:
+    log = fake_python.parent / "gradle-tz.log"
+    zones = []
+    if log.is_file():
+        zones = [line for line in log.read_text(encoding="utf-8").splitlines()]
+    if require_recording and not zones:
+        raise AssertionError(f"{name}: stub Gradle did not record TZ")
+    wrong = [zone for zone in zones if zone != "UTC"]
+    if wrong:
+        raise AssertionError(f"{name}: stub Gradle saw TZ {wrong}, expected UTC")
 
 
 def run_case(name: str, *, dirty_start: bool, extra_env: dict[str, str] | None) -> None:
@@ -187,6 +201,7 @@ def run_case(name: str, *, dirty_start: bool, extra_env: dict[str, str] | None) 
                 raise AssertionError(f"{name}: wrong note: {note[0]}")
             if name == "other-head" and "HEAD changed during the run" not in note[0]:
                 raise AssertionError(f"{name}: wrong note: {note[0]}")
+        assert_gradle_utc(name, fake_python, require_recording=True)
         print(f"PASS: check.sh {name}")
 
 
@@ -213,6 +228,7 @@ def run_failure_case(label: str, extra_env: dict[str, str]) -> None:
             raise AssertionError(f"{label}: must not print PASS:\n{output}")
         if (repo / "build" / "check-gate-commit.txt").exists():
             raise AssertionError(f"{label}: must not write a release stamp:\n{output}")
+        assert_gradle_utc(label, fake_python, require_recording=False)
         print(f"PASS: check.sh fails without stamp when {label} fails")
 
 
