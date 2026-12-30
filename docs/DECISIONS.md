@@ -1730,8 +1730,9 @@ it may grow the detail row only when all its reference texts fit at that step,
 and never drops or truncates a value to gain room. Candidate checks use the
 same geometry with Outline, so Off, Shadow and Outline pick the same steps.
 When no row can grow, Large stays at Standard and the settings page shows one
-short line under Text size (English and German), also for a placed widget
-whose reported size cannot grow. Both Compact and Large derive icon scales
+short line under Text size (English and German). When widgets are placed, only
+their reported sizes count and the line appears only when none of them can
+grow; without placed widgets the preview size decides. Both Compact and Large derive icon scales
 from the text step relative to Standard (smaller with Compact, larger with
 Large, unchanged when the text step is unchanged); the detail icon outline
 keeps the Standard reference cell so a wider outline cannot shrink text on
@@ -1792,6 +1793,15 @@ kept: the row-2 loop caps at the chosen target for Compact/Large, uses the
 row-2 minimum, and `measureDate` evaluates the same fallback candidates for
 Large growth. Standard keeps both date shortening and its old path.
 
+**Fit safeguard.** If the adjusted Compact/Large path leaves a visible row,
+text, icon or tap zone outside the bitmap (for example when the tight blocks
+exceed the widget height and free height is negative), the planner falls back
+to the old fitting path for that widget. The fallback uses the existing row
+allocation and keeps every drawn element and tap zone inside the bitmap; the
+matrix covers 1x1 to 5x5 cells, 180x90 dp, 300x45 dp, wide and flat sizes,
+three fonts, three text sizes and stale on/off. Standard normal-size output is
+unchanged.
+
 **Checks.** `WidgetTextSizeTest` covers the tall launcher-size widget and
 the 495x248 exception; `WidgetTextSizeBalanceTest` measures the visible gaps
 of all three fonts on the phone, 4x2, 5x2, 5x3 and 4x1 widgets (Large gaps
@@ -1803,7 +1813,10 @@ x three fonts x phone/4x2 for no cuts, overlaps or missing temperature.
 `WidgetRowsTest`, `WidgetStyleRenderTest`, `WidgetLetterHeightTest`,
 `WidgetIconOutlineTest`, `WidgetDateFormatLayoutTest` and the other date-format
 tests of the merged branch cover clipping, stability, equal gaps, the 5.1 dp
-minimum, the one-cell icon outline and all six date formats. The new balance
+minimum, the one-cell icon outline and all six date formats.
+`WidgetTextSizeNoteTest` covers the placed-widget and preview note cases and
+`WidgetLayoutRobustnessTest` covers temperature reservation and bitmap bounds
+in the smallest and extreme sizes. The new balance
 and Compact tests failed on `3f3a810` (`micro5 phone detail gaps above 45
 below 50, row height 45`; `Jersey 15 phone Compact steps expected
 4/2/2/2 but was 4/2/2/1`). Re-recorded references: only Compact and Large
@@ -1830,17 +1843,21 @@ for the sample date, and one line with the usable values. `WidgetDatePattern`
 parses patterns itself and formats with fixed JDK patterns; user text is never
 passed as a pattern string to `SimpleDateFormat` or `DateTimeFormatter`.
 Tokens are case-insensitive: `d`, `dd`, `ddd`, `dddd`, `m`, `mm`, `mmm`,
-`mmmm`, `yy`, `yyyy`, and `EEE`/`EEEE` for short/full weekday. In German,
-`T`, `TT`, `TTT`, `TTTT` are day/day-number/short/full weekday aliases and
-`J`, `JJ`, `JJJJ` are year (full/two-digit/full) aliases, following German
-Excel date codes. Everything that is not a token is literal, and single
+`mmmm`, `yy`, `yyyy`, and `EEE`/`EEEE` for short/full weekday. `T`, `TT`, `TTT`, `TTTT`
+are day/day-number/short/full weekday aliases and `J`, `JJ`, `JJJJ` are year
+(full/two-digit/full) aliases, following German Excel date codes; they are
+accepted in every language, so a saved German pattern stays valid after an
+app language change. Everything that is not a token is literal, and single
 quotes hold literal text (`''` produces one apostrophe). German short
 weekdays keep their own dot unless the next literal starts with a dot, so
 `ddd., dd.mm.yyyy` still produces `Mi., 30.12.2026`. Empty input, input
 without a token, more than 30 characters, unknown tokens, an unclosed quote
 and characters not present in all three bundled pixel fonts are rejected with
-a short localized message at the field; the widget keeps the last valid
-pattern. Valid patterns save while typing (no Apply button), survive
+a short localized message at the field; line breaks and tabs in the field
+immediately become a space, and other invisible characters are named by their
+code point (`U+200B`). The widget keeps the last valid pattern while the
+field shows the invalid text and message; text, cursor and error survive
+rotation. Valid patterns save while typing (no Apply button), survive
 rotation/restart/app update, and `resetWidgetDisplaySettings` removes both the
 date format and the custom pattern key. A missing, unknown or broken stored
 value falls back to the default format or default pattern; the pattern getter
@@ -1856,10 +1873,13 @@ weekday, four-digit year to two digits, then without weekday (for example
 `Wednesday, 30.12.2026` -> `Wed., 30.12.2026` -> `Wed., 30.12.26` ->
 `30.12.26`). Custom patterns shorten long weekdays, four-digit years and
 weekday tokens the same way. If even the shortest date and the place do not
-fit, the existing split fallback keeps the date at its minimum and the place
-name keeps its present fit rule; no word is cut in the middle, nothing
-overlaps, and the temperature stays visible. Existing formats keep their
-previous layout path and reference pixels. `WidgetLabels` supplies the
+fit, the split fallback keeps the date at its minimum and reserves the
+temperature as its own part: only the place name is shortened (`..`) until it
+fits next to the complete temperature, which is never cut, even for `-15°`
+and `-105°` in the smallest widget. Nothing overlaps and the temperature
+stays visible. Existing formats keep their previous layout path and all
+committed reference pictures unchanged; the split fallback only shortens the
+place name, never the temperature. `WidgetLabels` supplies the
 candidate texts; `WidgetLayout.kt` only adds the optional fallback list and
 the row-2 choice loop so the text-size work stays separate. The widget's
 screen-reader description still uses the full selected date text, not the
@@ -1873,4 +1893,7 @@ fixed formats and renderer custom/fallback output; `WidgetDisplay080Test` and
 saving while typing, restart and reset in English and German;
 `WidgetDateFormatLayoutTest` renders long dates with long places for all
 fonts and smaller widgets, checks the shortening order and checks that the
-screen reader keeps the full date. No reference picture changed.
+screen reader keeps the full date. `WidgetDateFormatRobustnessTest` covers
+language-independent German tokens, pasted whitespace and named invisible
+characters, and invalid text/cursor/error across rotation. No reference
+picture changed.

@@ -211,9 +211,46 @@ class WidgetDatePattern private constructor(
             return WidgetDatePattern(merged)
         }
 
+        /** Line breaks and tabs in the field are spaces; checking is language-independent. */
+        private fun normalizeWhitespaceInput(input: String): String {
+            if (input.none { it == '\r' || it == '\n' || it == '\t' }) return input
+            val out = StringBuilder(input.length)
+            var index = 0
+            while (index < input.length) {
+                val char = input[index]
+                when (char) {
+                    '\r' -> {
+                        out.append(' ')
+                        if (index + 1 < input.length && input[index + 1] == '\n') index++
+                    }
+                    '\n', '\t' -> out.append(' ')
+                    else -> out.append(char)
+                }
+                index++
+            }
+            return out.toString()
+        }
+
+        private fun isInvisibleCodePoint(codePoint: Int): Boolean {
+            if (codePoint == ' '.code) return false
+            if (codePoint == 0x00A0 || codePoint == 0x034F) return true
+            if (codePoint in 0xFE00..0xFE0F || codePoint in 0xE0100..0xE01EF) return true
+            val type = Character.getType(codePoint)
+            return Character.isISOControl(codePoint) ||
+                Character.isWhitespace(codePoint) ||
+                Character.isSpaceChar(codePoint) ||
+                type == Character.CONTROL.toInt() ||
+                type == Character.FORMAT.toInt() ||
+                type == Character.SURROGATE.toInt() ||
+                type == Character.PRIVATE_USE.toInt() ||
+                type == Character.UNASSIGNED.toInt()
+        }
+
+        @Suppress("UNUSED_PARAMETER")
         fun parse(input: String, locale: Locale): ParseResult {
-            if (input.isEmpty()) return ParseResult.Invalid(Error.EMPTY)
-            if (input.codePointCount(0, input.length) > MAX_LENGTH) {
+            val normalizedInput = normalizeWhitespaceInput(input)
+            if (normalizedInput.isEmpty()) return ParseResult.Invalid(Error.EMPTY)
+            if (normalizedInput.codePointCount(0, normalizedInput.length) > MAX_LENGTH) {
                 return ParseResult.Invalid(Error.TOO_LONG)
             }
             val parts = ArrayList<WidgetDatePatternPart>()
@@ -224,11 +261,14 @@ class WidgetDatePattern private constructor(
                 var charIndex = 0
                 while (charIndex < text.length) {
                     val codePoint = text.codePointAt(charIndex)
-                    if (!isDrawable(codePoint)) {
-                        return ParseResult.Invalid(
-                            Error.UNSUPPORTED_CHARACTER,
-                            String(Character.toChars(codePoint)),
-                        )
+                    val invisible = isInvisibleCodePoint(codePoint)
+                    if (invisible || !isDrawable(codePoint)) {
+                        val detail = if (invisible) {
+                            String.format(Locale.ROOT, "U+%04X", codePoint)
+                        } else {
+                            String(Character.toChars(codePoint))
+                        }
+                        return ParseResult.Invalid(Error.UNSUPPORTED_CHARACTER, detail)
                     }
                     charIndex += Character.charCount(codePoint)
                 }
@@ -244,18 +284,18 @@ class WidgetDatePattern private constructor(
             }
 
             var index = 0
-            while (index < input.length) {
-                val char = input[index]
+            while (index < normalizedInput.length) {
+                val char = normalizedInput[index]
                 when {
                     char == '\'' -> {
                         flushLiteral()
                         index++
                         var closed = false
                         val quoted = StringBuilder()
-                        while (index < input.length) {
-                            val next = input[index]
+                        while (index < normalizedInput.length) {
+                            val next = normalizedInput[index]
                             if (next == '\'') {
-                                if (index + 1 < input.length && input[index + 1] == '\'') {
+                                if (index + 1 < normalizedInput.length && normalizedInput[index + 1] == '\'') {
                                     quoted.append('\'')
                                     index += 2
                                     continue
@@ -281,24 +321,24 @@ class WidgetDatePattern private constructor(
                         val start = index
                         val lower = char.lowercaseChar()
                         index++
-                        while (index < input.length &&
-                            input[index].isLetter() &&
-                            input[index].lowercaseChar() == lower
+                        while (index < normalizedInput.length &&
+                            normalizedInput[index].isLetter() &&
+                            normalizedInput[index].lowercaseChar() == lower
                         ) {
                             index++
                         }
-                        val raw = input.substring(start, index)
-                        val token = tokenFor(raw.lowercase(Locale.ROOT), locale)
+                        val raw = normalizedInput.substring(start, index)
+                        val token = tokenFor(raw.lowercase(Locale.ROOT))
                             ?: return ParseResult.Invalid(Error.UNKNOWN_TOKEN, raw)
                         parts.add(WidgetDatePatternPart.Token(token))
                         tokens++
                     }
                     else -> {
                         if (Character.isHighSurrogate(char) &&
-                            index + 1 < input.length &&
-                            Character.isLowSurrogate(input[index + 1])
+                            index + 1 < normalizedInput.length &&
+                            Character.isLowSurrogate(normalizedInput[index + 1])
                         ) {
-                            appendLiteral(input.substring(index, index + 2))?.let { return it }
+                            appendLiteral(normalizedInput.substring(index, index + 2))?.let { return it }
                             index += 2
                         } else {
                             appendLiteral(char.toString())?.let { return it }
@@ -312,11 +352,11 @@ class WidgetDatePattern private constructor(
             return ParseResult.Valid(create(parts))
         }
 
-        /** Parses [input] or returns null when it is not a valid pattern for [locale]. */
+        /** Parses [input] or returns null when it is not a valid pattern; checking is language-independent. */
         fun parseOrNull(input: String?, locale: Locale): WidgetDatePattern? =
             input?.let { (parse(it, locale) as? ParseResult.Valid)?.pattern }
 
-        private fun tokenFor(token: String, locale: Locale): WidgetDateToken? = when (token) {
+        private fun tokenFor(token: String): WidgetDateToken? = when (token) {
             "d" -> WidgetDateToken.DAY
             "dd" -> WidgetDateToken.DAY_2
             "ddd", "eee" -> WidgetDateToken.WEEKDAY_SHORT
@@ -327,12 +367,12 @@ class WidgetDatePattern private constructor(
             "mmmm" -> WidgetDateToken.MONTH_LONG
             "yy" -> WidgetDateToken.YEAR_2
             "yyyy" -> WidgetDateToken.YEAR_4
-            "t" -> if (locale.language == "de") WidgetDateToken.DAY else null
-            "tt" -> if (locale.language == "de") WidgetDateToken.DAY_2 else null
-            "ttt" -> if (locale.language == "de") WidgetDateToken.WEEKDAY_SHORT else null
-            "tttt" -> if (locale.language == "de") WidgetDateToken.WEEKDAY_LONG else null
-            "j", "jjjj" -> if (locale.language == "de") WidgetDateToken.YEAR_4 else null
-            "jj" -> if (locale.language == "de") WidgetDateToken.YEAR_2 else null
+            "t" -> WidgetDateToken.DAY
+            "tt" -> WidgetDateToken.DAY_2
+            "ttt" -> WidgetDateToken.WEEKDAY_SHORT
+            "tttt" -> WidgetDateToken.WEEKDAY_LONG
+            "j", "jjjj" -> WidgetDateToken.YEAR_4
+            "jj" -> WidgetDateToken.YEAR_2
             else -> null
         }
 

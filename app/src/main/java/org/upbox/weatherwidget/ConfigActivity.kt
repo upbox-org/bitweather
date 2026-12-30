@@ -453,6 +453,9 @@ class ConfigActivity : Activity() {
         ) {
             focusPlaceSearch()
         }
+        if (savedInstanceState != null) {
+            restoreCustomDateFieldState(savedInstanceState)
+        }
     }
 
     private fun setupPreview() {
@@ -500,17 +503,24 @@ class ConfigActivity : Activity() {
             snapshotProvider = { repository.cachedSnapshot() },
         )
         previewController.onRendered = { result ->
-            val showNote = settings.widgetTextSize == WidgetTextSize.LARGE &&
-                (result.largeMatchesStandard || boundWidgetLargeMatchesStandard())
+            val placedAllMatch = placedWidgetsAllMatchStandard()
+            val showNote = settings.widgetTextSize == WidgetTextSize.LARGE && when (placedAllMatch) {
+                null -> result.largeMatchesStandard
+                else -> placedAllMatch
+            }
             widgetTextSizeNote.visibility = if (showNote) View.VISIBLE else View.GONE
         }
     }
 
-    /** True when a placed widget uses a size where Large has the same text steps as Standard. */
-    private fun boundWidgetLargeMatchesStandard(): Boolean {
+    /**
+     * Null when no widget is placed. Otherwise true only when every placed
+     * widget, in all its reported sizes, draws the same steps in Large as in
+     * Standard. Any widget that can grow hides the note.
+     */
+    private fun placedWidgetsAllMatchStandard(): Boolean? {
         val manager = AppWidgetManager.getInstance(this)
         val ids = manager.getAppWidgetIds(ComponentName(this, BitweatherWidgetProvider::class.java))
-        if (ids.isEmpty()) return false
+        if (ids.isEmpty()) return null
         val display = settings.widgetDisplaySettings()
         if (display.textSize != WidgetTextSize.LARGE) return false
         val density = resources.displayMetrics.density
@@ -522,6 +532,7 @@ class ConfigActivity : Activity() {
         val displaySize = WidgetUnknownSize.displaySize(this)
         val displayWidthDp = displaySize.widthPx / density
         val displayHeightDp = displaySize.heightPx / density
+        var sawSize = false
         for (id in ids) {
             val options = manager.getAppWidgetOptions(id)
             val widgetOptions = WidgetOptions(
@@ -555,8 +566,9 @@ class ConfigActivity : Activity() {
                 }
             }
             for (size in sizes) {
+                sawSize = true
                 val pixels = WidgetSizing.pixelSize(size, density)
-                if (WidgetPreviewRenderer.largeMatchesStandard(
+                if (!WidgetPreviewRenderer.largeMatchesStandard(
                         context = this,
                         snapshot = snapshot,
                         display = display,
@@ -570,11 +582,11 @@ class ConfigActivity : Activity() {
                         nowMillis = nowMillis,
                     )
                 ) {
-                    return true
+                    return false
                 }
             }
         }
-        return false
+        return sawSize
     }
 
     private fun markHeadings() {
@@ -734,6 +746,49 @@ class ConfigActivity : Activity() {
         super.onResume()
         render()
         previewController.render()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::widgetDateFormatCustomInput.isInitialized &&
+            settings.widgetDateFormat == WidgetDateFormat.CUSTOM
+        ) {
+            outState.putString(STATE_DATE_TEXT, widgetDateFormatCustomInput.text?.toString())
+            outState.putInt(STATE_DATE_SELECTION_START, widgetDateFormatCustomInput.selectionStart)
+            outState.putInt(STATE_DATE_SELECTION_END, widgetDateFormatCustomInput.selectionEnd)
+            outState.putBoolean(
+                STATE_DATE_ERROR_VISIBLE,
+                widgetDateFormatCustomError.visibility == View.VISIBLE,
+            )
+            outState.putString(STATE_DATE_ERROR_TEXT, widgetDateFormatCustomError.text?.toString())
+        }
+    }
+
+    private fun restoreCustomDateFieldState(savedInstanceState: Bundle) {
+        if (settings.widgetDateFormat != WidgetDateFormat.CUSTOM) return
+        val savedText = savedInstanceState.getString(STATE_DATE_TEXT) ?: return
+        updatingDateFormatUi = true
+        widgetDateFormatCustomInput.setText(savedText)
+        updatingDateFormatUi = false
+        onCustomDatePatternChanged(savedText)
+        if (savedInstanceState.getBoolean(STATE_DATE_ERROR_VISIBLE, false)) {
+            widgetDateFormatCustomError.text =
+                savedInstanceState.getString(STATE_DATE_ERROR_TEXT).orEmpty()
+            widgetDateFormatCustomError.visibility = View.VISIBLE
+        } else {
+            widgetDateFormatCustomError.visibility = View.GONE
+        }
+        val length = widgetDateFormatCustomInput.text?.length ?: 0
+        val start = savedInstanceState.getInt(STATE_DATE_SELECTION_START, length)
+            .coerceIn(0, length)
+        val end = savedInstanceState.getInt(STATE_DATE_SELECTION_END, length)
+            .coerceIn(0, length)
+        widgetDateFormatCustomInput.setSelection(minOf(start, end), maxOf(start, end))
+    }
+
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        super.onRestoreInstanceState(savedInstanceState)
+        restoreCustomDateFieldState(savedInstanceState)
     }
 
     override fun onDestroy() {
@@ -1340,10 +1395,9 @@ class ConfigActivity : Activity() {
                 id: Long,
             ) {
                 val format = dateFormats.getOrNull(position) ?: return
-                if (settings.widgetDateFormat != format) {
-                    settings.widgetDateFormat = format
-                    onSettingChanged()
-                }
+                if (settings.widgetDateFormat == format) return
+                settings.widgetDateFormat = format
+                onSettingChanged()
                 renderDateCustomUi(updateInput = format == WidgetDateFormat.CUSTOM)
             }
 
@@ -1445,6 +1499,25 @@ class ConfigActivity : Activity() {
         ZoneId.systemDefault(),
     ).toInstant().toEpochMilli()
 
+    private fun normalizeDateFieldInput(text: String): String {
+        if (text.none { it == '\r' || it == '\n' || it == '\t' }) return text
+        val out = StringBuilder(text.length)
+        var index = 0
+        while (index < text.length) {
+            val char = text[index]
+            when (char) {
+                '\r' -> {
+                    out.append(' ')
+                    if (index + 1 < text.length && text[index + 1] == '\n') index++
+                }
+                '\n', '\t' -> out.append(' ')
+                else -> out.append(char)
+            }
+            index++
+        }
+        return out.toString()
+    }
+
     private fun setupDateFormatCustomInput() {
         widgetDateFormatCustomInput.addTextChangedListener(
             object : TextWatcher {
@@ -1463,8 +1536,30 @@ class ConfigActivity : Activity() {
                 ) = Unit
 
                 override fun afterTextChanged(s: Editable?) {
-                    if (updatingDateFormatUi) return
-                    onCustomDatePatternChanged(s?.toString().orEmpty())
+                    if (updatingDateFormatUi || s == null) return
+                    val raw = s.toString()
+                    val normalized = normalizeDateFieldInput(raw)
+                    if (normalized != raw) {
+                        val rawLength = raw.length
+                        val start = widgetDateFormatCustomInput.selectionStart
+                            .coerceIn(0, rawLength)
+                        val end = widgetDateFormatCustomInput.selectionEnd
+                            .coerceIn(0, rawLength)
+                        val newStart = normalizeDateFieldInput(raw.substring(0, start)).length
+                            .coerceAtMost(normalized.length)
+                        val newEnd = normalizeDateFieldInput(raw.substring(0, end)).length
+                            .coerceAtMost(normalized.length)
+                        updatingDateFormatUi = true
+                        s.replace(0, s.length, normalized)
+                        widgetDateFormatCustomInput.setSelection(
+                            minOf(newStart, newEnd),
+                            maxOf(newStart, newEnd),
+                        )
+                        updatingDateFormatUi = false
+                        onCustomDatePatternChanged(normalized)
+                    } else {
+                        onCustomDatePatternChanged(raw)
+                    }
                 }
             },
         )
@@ -1970,5 +2065,10 @@ class ConfigActivity : Activity() {
         private const val PLACE_RETRY_DELAY_MILLIS = 60_000L
         private const val REQUEST_ICON_PACK_TREE = 4202
         private const val MAX_ICON_PACK_PROBLEMS = 10
+        private const val STATE_DATE_TEXT = "config_date_custom_text"
+        private const val STATE_DATE_SELECTION_START = "config_date_custom_selection_start"
+        private const val STATE_DATE_SELECTION_END = "config_date_custom_selection_end"
+        private const val STATE_DATE_ERROR_VISIBLE = "config_date_custom_error_visible"
+        private const val STATE_DATE_ERROR_TEXT = "config_date_custom_error_text"
     }
 }

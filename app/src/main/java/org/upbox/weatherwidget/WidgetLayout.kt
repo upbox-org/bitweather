@@ -580,6 +580,49 @@ object WidgetLayoutPlanner {
 
     private const val FIT_ROW_HEIGHT = 1_000_000
 
+    private data class PlaceTempParts(val place: String, val temperature: String?)
+
+    private fun splitPlaceTemp(text: String): PlaceTempParts {
+        val split = text.lastIndexOf(' ')
+        if (split > 0) {
+            val tail = text.substring(split + 1)
+            if (tail.isNotEmpty() && tail.endsWith("°")) {
+                return PlaceTempParts(text.substring(0, split), tail)
+            }
+        }
+        return PlaceTempParts(text, null)
+    }
+
+    private fun planFitsInsideBitmap(plan: WidgetLayoutPlan): Boolean {
+        val whole = RectI(0, 0, plan.widthPx, plan.heightPx)
+        val rows = listOfNotNull(plan.row1, plan.row2, plan.detailRow, plan.forecastRow)
+            .filter { it.width > 0 && it.height > 0 }
+        if (rows.any { !whole.contains(it) }) return false
+        for (index in 0 until rows.size - 1) {
+            if (rows[index].overlaps(rows[index + 1])) return false
+        }
+        if (plan.allTextPlacements.any { !whole.contains(it.bounds) }) return false
+        if (plan.allIconPlacements.any { !whole.contains(it.bounds) }) return false
+        if (plan.forecastColumns.any { !whole.contains(it.bounds) }) return false
+        if (plan.stale != null && !whole.contains(plan.stale!!.bounds)) return false
+        if (plan.brand != null && !whole.contains(plan.brand!!.bounds)) return false
+        if (plan.detailRow != null) {
+            val row = plan.detailRow!!
+            for (slot in plan.detailSlots) {
+                slot.text?.let { if (!whole.contains(it.bounds)) return false }
+                slot.icon?.let { if (!whole.contains(it.bounds)) return false }
+            }
+            if (plan.detailSlots.any { it.text != null && !row.contains(it.text!!.bounds) }) return false
+        }
+        return true
+    }
+
+    private fun planWithFallback(input: WidgetLayoutInput, control: PlanControl): WidgetLayoutPlan {
+        val planned = planLayout(input, control)
+        if (planFitsInsideBitmap(planned)) return planned
+        return planLayout(input, control = null)
+    }
+
     fun plan(input: WidgetLayoutInput): WidgetLayoutPlan {
         if (input.textSize == WidgetTextSize.STANDARD) return planLayout(input, control = null)
         val enabledRows = buildList {
@@ -970,7 +1013,7 @@ object WidgetLayoutPlanner {
                 },
                 detailIconReference = baseDetailIconReference,
             )
-            return planLayout(input, control)
+            return planWithFallback(input, control)
         }
 
         // Large: start at Standard, grow each row by whole steps while the tight blocks fit.
@@ -1175,7 +1218,7 @@ object WidgetLayoutPlanner {
             },
             detailIconReference = baseDetailIconReference,
         )
-        return planLayout(input, control)
+        return planWithFallback(input, control)
     }
 
     private fun planLayout(input: WidgetLayoutInput, control: PlanControl?): WidgetLayoutPlan {
@@ -1544,8 +1587,16 @@ object WidgetLayoutPlanner {
                 placePlacement = placeFitted(fittedPlace, contentRight - fittedPlace.width, row2Top, row2H)
             }
             if (datePlacement == null || placePlacement == null) {
-                val leftShare = ((contentWidth - cellGap) * 55 / 100).coerceAtLeast(1)
-                val rightShare = (contentWidth - cellGap - leftShare).coerceAtLeast(1)
+                val parts = splitPlaceTemp(input.placeTempText)
+                val fallbackSteps = WidgetTextSteps(1, reference = 1, matched = 1)
+                val tempBoxNative = parts.temperature?.let {
+                    measureBox(it, nativePx, 1, outlineMode, metrics)
+                }
+                val baseLeftShare = ((contentWidth - cellGap) * 55 / 100).coerceAtLeast(1)
+                val baseRightShare = (contentWidth - cellGap - baseLeftShare).coerceAtLeast(1)
+                val rightShare = maxOf(baseRightShare, tempBoxNative?.width ?: 0)
+                    .coerceAtMost((contentWidth - cellGap).coerceAtLeast(1))
+                val leftShare = (contentWidth - cellGap - rightShare).coerceAtLeast(1)
                 val fittedDate = fitText(
                     dateCandidates.last(),
                     steps = WidgetTextSteps(1, reference = 1, matched = 1),
@@ -1556,15 +1607,38 @@ object WidgetLayoutPlanner {
                     metrics = metrics,
                     minMultiple = if (input.dateFallbackTexts.isNotEmpty()) minimumMultiple else 1,
                 ) ?: emptyFitted(nativePx)
-                val fittedPlace = fitText(
+                val oldFittedPlace = fitText(
                     input.placeTempText,
-                    steps = WidgetTextSteps(1, reference = 1, matched = 1),
+                    steps = fallbackSteps,
                     maxWidth = rightShare,
                     maxHeight = row2H,
                     nativePx = nativePx,
                     outlineMode = outlineMode,
                     metrics = metrics,
-                ) ?: emptyFitted(nativePx)
+                )
+                val temp = parts.temperature
+                val fittedPlace = if (temp == null || oldFittedPlace == null ||
+                    (!oldFittedPlace.truncated && oldFittedPlace.text == input.placeTempText)
+                ) {
+                    oldFittedPlace ?: emptyFitted(nativePx)
+                } else {
+                    var chosen: FittedText? = null
+                    for (maxChars in parts.place.length downTo 1) {
+                        val shown = ellipsize(parts.place, maxChars)
+                        if (shown.isEmpty()) continue
+                        val combined = "$shown $temp"
+                        val box = measureBox(combined, nativePx, 1, outlineMode, metrics)
+                        if (box.width <= rightShare && box.height <= row2H) {
+                            chosen = fitted(combined, nativePx, 1, box, truncated = shown != parts.place)
+                            break
+                        }
+                    }
+                    if (chosen == null) {
+                        val box = tempBoxNative ?: measureBox(temp, nativePx, 1, outlineMode, metrics)
+                        chosen = fitted(temp, nativePx, 1, box, truncated = true)
+                    }
+                    chosen
+                }
                 datePlacement = placeFitted(fittedDate, contentLeft, row2Top, row2H)
                 placePlacement = placeFitted(
                     fittedPlace,
