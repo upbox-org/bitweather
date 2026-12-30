@@ -175,6 +175,7 @@ class ConfigActivity : Activity() {
     private var updatingColorUi = false
     private var lastSearchError: String? = null
     private var searchRunning = false
+    private var pendingPlaceSearchFocus = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -597,11 +598,27 @@ class ConfigActivity : Activity() {
     }
 
     private fun focusPlaceSearch() {
-        configScroll.post {
-            searchInput.requestFocus()
-            configScroll.scrollTo(0, searchInput.top)
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+        if (hasWindowFocus()) {
+            performPlaceSearchFocus()
+        } else {
+            pendingPlaceSearchFocus = true
+        }
+    }
+
+    private fun performPlaceSearchFocus() {
+        searchInput.requestFocus()
+        configScroll.scrollTo(0, searchInput.top)
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && pendingPlaceSearchFocus) {
+            pendingPlaceSearchFocus = false
+            configScroll.post {
+                if (!isFinishing && !isDestroyed) performPlaceSearchFocus()
+            }
         }
     }
 
