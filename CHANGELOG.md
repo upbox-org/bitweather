@@ -43,6 +43,7 @@ Download the APK attached to this release and open it, or add `https://github.co
 
 **Weather**
 
+- After an update of the app the weather is loaded at once.
 - Rain times are no longer one hour late and follow the clock of the widget.
 - Forecast days keep their date across a time change.
 - In automatic mode Open-Meteo takes over when Breezy Weather has no usable weather for a place, and the app says why.

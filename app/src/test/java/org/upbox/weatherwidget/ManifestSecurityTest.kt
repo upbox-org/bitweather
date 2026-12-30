@@ -57,8 +57,8 @@ class ManifestSecurityTest {
     private fun expectedPermissions(sdkInt: Int): Map<String, String> = linkedMapOf<String, String>().apply {
         // Open-Meteo weather and city search use HTTPS only.
         put("android.permission.INTERNET", "HTTPS requests to Open-Meteo weather and geocoding")
-        // BootReceiver schedules the periodic refresh and refreshes once after boot.
-        put("android.permission.RECEIVE_BOOT_COMPLETED", "refresh after reboot")
+        // BootReceiver schedules the periodic refresh and refreshes once after boot or an app update.
+        put("android.permission.RECEIVE_BOOT_COMPLETED", "refresh after reboot and app update")
         // Clock tap opens the system alarm clock through AlarmClock.ACTION_SHOW_ALARMS.
         put("com.android.alarm.permission.SET_ALARM", "clock tap opens the alarm clock")
         if (sdkInt <= Build.VERSION_CODES.S_V2) {
@@ -98,7 +98,7 @@ class ManifestSecurityTest {
         ),
         "receiver:org.upbox.weatherwidget.data.BootReceiver" to Exported(
             null,
-            "receives protected BOOT_COMPLETED and schedules a refresh",
+            "receives protected BOOT_COMPLETED and MY_PACKAGE_REPLACED and schedules a refresh",
         ),
         "receiver:org.upbox.weatherwidget.data.BreezyUpdateReceiver" to Exported(
             null,

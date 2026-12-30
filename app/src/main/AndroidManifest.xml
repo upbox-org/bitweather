@@ -4,7 +4,7 @@
 
     <!-- Open-Meteo weather and city-search requests use HTTPS only. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- BootReceiver reschedules the periodic refresh and refreshes after reboot. -->
+    <!-- BootReceiver reschedules the periodic refresh and refreshes after reboot or an app update. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Clock tap opens the system alarm clock via AlarmClock.ACTION_SHOW_ALARMS. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
@@ -128,6 +128,9 @@
             tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

@@ -198,8 +198,9 @@ Last error text is stored in SharedPreferences for the debug screen. Only
 Open-Meteo-only mode sets WorkManager's `NetworkType.CONNECTED` constraint;
 Auto and Breezy-only can refresh locally without network. Periodic work is
 30 minutes, flexible, unique work updated in place. Refresh also triggers on
-boot, when a widget is added/updated, when settings change, and on Breezy's
-`ACTION_UPDATE_NOTIFIER` broadcast (optional data-sharing integration).
+boot, on an app update, when a widget is added/updated, when settings change,
+and on Breezy's `ACTION_UPDATE_NOTIFIER` broadcast (optional data-sharing
+integration).
 
 **Debug screen.** `ConfigActivity` (plain platform Views) is opened from the
 launcher activity button. It shows source mode, Breezy package/permission
@@ -1290,7 +1291,7 @@ APK Signature Scheme v2 with the throwaway certificate, versionName `0.8.2` /
 versionCode `11`, not debuggable, no fixture receiver/classes, `zipalign -c -P 16`
 successful, no build paths or user names in entries, and no debug markers.
 Remaining permissions and reasons: INTERNET (HTTPS Open-Meteo weather and
-geocoding), RECEIVE_BOOT_COMPLETED (BootReceiver refresh after boot),
+geocoding), RECEIVE_BOOT_COMPLETED (BootReceiver refresh after boot and app update),
 SET_ALARM (clock tap `ACTION_SHOW_ALARMS`, protected by DeskClock with this
 permission), Breezy standard/debug `READ_PROVIDER` (optional read-only Breezy
 integration), WAKE_LOCK and ACCESS_NETWORK_STATE (merged by WorkManager for
@@ -1683,3 +1684,20 @@ pairs as allowed equal groups: Jersey 15 remains selected on the default-pack
 picture, and Outline is already active on the custom #123ABC picture.
 `scripts/widget_palette.py` no longer carries the 16 old default colours now
 that no committed reference needs them.
+
+## 2026-12-30 - Refresh once after an app update
+
+After installing a new version over an old one, the cache written by the old
+version could stay on the widget for up to 30 minutes because the periodic
+work keeps its existing update rhythm and the widget provider does not start
+a refresh on update. `BootReceiver` now also handles
+`android.intent.action.MY_PACKAGE_REPLACED` in its own intent filter and runs
+the same `schedulePeriodic` and `enqueueImmediate` calls as after a reboot. It
+does not need a bitweather widget to be placed; a phone without a widget gets
+the same work as after boot. `MY_PACKAGE_REPLACED` is a protected broadcast
+sent by the system only, so other apps cannot send it to trigger refreshes;
+no new permission is needed. The widget provider's `onUpdate` stays unchanged.
+If the refresh fails, the previous cache is kept and the widget keeps showing
+its old value (for example `now` without a percentage) until a later attempt
+succeeds. `BootReceiverTest` covers the immediate and periodic work, the
+manifest registration, the boot path and an unknown action.
