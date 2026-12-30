@@ -36,6 +36,7 @@ object DebugActivityHolder {
                 override fun onActivityResumed(activity: Activity) {
                     if (activity is ConfigActivity) {
                         resumed = WeakReference(activity)
+                        DebugScrollProbe.onResumed(activity)
                     }
                 }
 
