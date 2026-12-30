@@ -8,6 +8,9 @@
 
 set -euo pipefail
 
+# Like the release workflow on GitHub; a test that needs another zone sets it itself.
+export TZ=UTC
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 

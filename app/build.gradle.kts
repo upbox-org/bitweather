@@ -252,6 +252,8 @@ tasks.withType<Test>().configureEach {
         readabilityNegativeDir
             ?: rootProject.layout.projectDirectory.dir("out/readability-negative").asFile.absolutePath,
     )
+    // TZ changes the tests' local dates and times, so it must key the cache.
+    inputs.property("TZ", providers.environmentVariable("TZ").orElse(""))
     inputs.property("bitweatherScreenshotMode", screenshotMode ?: "none")
     inputs.property("bitweatherScreenshotGoldens", screenshotGoldens ?: "")
     if (screenshotMode != null) {

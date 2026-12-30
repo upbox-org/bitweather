@@ -31,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,6 +63,7 @@ import org.upbox.weatherwidget.data.WeatherRepository
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 import java.io.File
+import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -71,6 +73,7 @@ class ConfigActivityTest {
 
     private val context = RuntimeEnvironment.getApplication()
     private val placeWorkName = RefreshScheduler.PLACE_WORK_NAME
+    private lateinit var previousTimeZone: TimeZone
 
     private fun activeWork(name: String): List<androidx.work.WorkInfo> =
         WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get()
@@ -81,6 +84,8 @@ class ConfigActivityTest {
 
     @Before
     fun setUp() {
+        previousTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
         if (!WorkManager.isInitialized()) {
             WorkManager.initialize(context, Configuration.Builder().build())
         }
@@ -98,6 +103,11 @@ class ConfigActivityTest {
             manualLat = 52.52
             manualLon = 13.41
         }
+    }
+
+    @After
+    fun tearDown() {
+        TimeZone.setDefault(previousTimeZone)
     }
 
     @Test
