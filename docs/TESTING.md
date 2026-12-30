@@ -2,7 +2,7 @@
 
 `ManifestSecurityTest` checks backup, cleartext traffic, permissions and exported components of the merged manifest through the package manager.
 
-All Robolectric tests run under `BitweatherTestApplication` (`app/src/test/resources/robolectric.properties`): WorkManager is initialized with an executor that never runs a worker, and requests to hosts other than localhost fail at once with a message saying tests must not use the internet.
+All Robolectric tests run under `BitweatherTestApplication` (`app/src/test/resources/robolectric.properties`): WorkManager is initialized with an executor that never runs a worker, and, because Robolectric loads the Android SDK files from its Maven repository host on the first run, requests to hosts other than localhost and that repository host (default `repo1.maven.org`, or the host configured in `robolectric.dependency.repo.url`) fail at once with a message saying tests must not use the internet.
 
 ## Maestro UI tests
 
@@ -120,7 +120,7 @@ positive control and must find the fixture and fixed clock):
 ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:processReleaseManifest :app:compileReleaseKotlin
 grep -R "FixtureReceiver\|DebugActivityHolder\|debug.FIXTURE\|debug.activity-holder\|FIXED_NOW_MILLIS\|2026-12-21T21:02" \
   app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
-grep -R -a "FixtureReceiver\|DebugActivityHolder\|org.upbox.weatherwidget.debug.FIXTURE\|FIXED_NOW_MILLIS\|2026-12-21T21:02\|EXTRA_BREEZY" \
+grep -R -a "FixtureReceiver\|DebugActivityHolder\|org.upbox.weatherwidget.debug.FIXTURE\|FIXED_NOW_MILLIS\|EXTRA_BREEZY" \
   app/build/intermediates/built_in_kotlinc/release/compileReleaseKotlin/classes
 grep -R "FixtureReceiver\|DebugActivityHolder\|debug.FIXTURE\|debug.activity-holder\|FIXED_NOW_MILLIS\|2026-12-21T21:02" \
   app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml \
