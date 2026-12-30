@@ -69,6 +69,13 @@ object LicenceText {
                 ),
             ),
             entry(
+                key = "weather-icons",
+                titleRes = R.string.licences_item_weather_icons,
+                documents = listOf(
+                    document("licenses/THIRD-PARTY-NOTICES.txt", R.string.licences_doc_third_party),
+                ),
+            ),
+            entry(
                 key = "libraries",
                 titleRes = R.string.licences_item_libraries,
                 documents = listOf(

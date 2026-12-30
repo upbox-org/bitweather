@@ -44,6 +44,12 @@ Jersey15-OFL.txt) and mirrored in the repository's licenses/ directory.
 
 Icons and images
 ----------------
-The built-in icon packs (assets/iconpack, iconpack-mono, iconpack-dark) are
-original bitweather artwork licensed under GPL-3.0-or-later, as stated in each
-pack.json. The launcher icon is part of the same GPL-3.0-or-later work.
+The built-in colour pack (assets/iconpack) is based on "Pixel Weather, Particles
+& Overlays" by Riclmbr (itch.io), released under CC0 1.0. Its weather icons were
+adapted for bitweather; the drizzle, unknown, moon, rain, hail, lightning and
+metric icons were drawn for bitweather, without the original built-in dark
+outline because the widget draws its own outline. The pack.json is licensed
+GPL-3.0-or-later. The white mono, dark mono and example packs (assets/iconpack-mono,
+assets/iconpack-dark, docs/examples/iconpack-example) are original placeholder
+artwork by upbox-org under GPL-3.0-or-later. The launcher icon is part of the
+same GPL-3.0-or-later work.

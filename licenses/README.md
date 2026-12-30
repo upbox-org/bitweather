@@ -92,13 +92,21 @@ only and are not part of the distributed APK.
 Development-only scripts under `scripts/` use OSI-licensed tools installed
 user-locally under `~/tools/fonttools-venv` (fontTools 4.69.1, MIT;
 freetype-py 2.5.1, BSD-3-Clause, wrapping FreeType; Pillow 13.0.0, HPND;
-Pillow for the existing placeholder icon generator). They are not packaged in
+Pillow for the icon pack generator). They are not packaged in
 the APK.
 
 ## Icons and images
 
-The built-in icon packs (`app/src/main/assets/iconpack`,
-`iconpack-mono`, `iconpack-dark`) are original artwork by `upbox-org` under
+The built-in colour pack (`app/src/main/assets/iconpack`) is based on
+"Pixel Weather, Particles & Overlays" by Riclmbr (itch.io), released under
+CC0 1.0. Its weather icons were adapted for bitweather without the original
+built-in dark outline because the widget draws its own outline; the drizzle,
+unknown, moon, rain, hail, lightning and metric icons were drawn for
+bitweather. Its `pack.json` is licensed GPL-3.0-or-later, covered by the
+project LICENSE.
+
+The built-in white mono and dark mono packs (`app/src/main/assets/iconpack-mono`,
+`iconpack-dark`) are original placeholder artwork by `upbox-org` under
 GPL-3.0-or-later (stated in each `pack.json`), covered by the project LICENSE.
 The app icon (`scripts/gen_app_icon.py` and the `ic_launcher` drawables it
 writes) is original artwork under GPL-3.0-or-later as well.

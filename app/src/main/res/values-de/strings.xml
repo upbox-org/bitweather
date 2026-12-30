@@ -133,6 +133,7 @@
     <string name="licences_item_press_start">Press Start 2P (SIL OFL 1.1)</string>
     <string name="licences_item_micro5">Micro 5 (SIL OFL 1.1)</string>
     <string name="licences_item_jersey15">Jersey 15 (SIL OFL 1.1)</string>
+    <string name="licences_item_weather_icons">Wettersymbole basierend auf Artwork von Riclmbr (CC0 1.0)</string>
     <string name="licences_item_libraries">Bibliotheken (Apache 2.0, MPL 2.0)</string>
     <string name="licences_state_collapsed">eingeklappt</string>
     <string name="licences_state_expanded">ausgeklappt</string>
