@@ -109,9 +109,11 @@ repository web page: **Settings** → **Secrets and variables** → **Actions** 
 Local release builds use the same four environment variables:
 `export` them before `./gradlew --no-daemon assembleRelease`. A missing or
 wrong value fails with a clear error and never falls back to debug signing.
-The workflow runs `./gradlew --no-daemon lint testDebugUnitTest` without the
-secrets first, then `./gradlew --no-daemon assembleRelease` with the four
-secrets.
+The workflow first runs a "Download dependencies" step that fetches
+Robolectric's Android SDK jars and compiles the unit tests (up to three
+attempts, with 60 s and 120 s pauses), then `./gradlew --no-daemon lint
+testDebugUnitTest` without the secrets, then `./gradlew --no-daemon
+assembleRelease` with the four secrets.
 
 ## 4. Change version and add the changelog section
 
@@ -190,6 +192,14 @@ update cannot send taps to the wrong widget view. It names the APK
 creates a draft GitHub release. If something fails, fix it and bump the version
 for a new tag; do not reuse a published tag/version or create a second draft
 for the same tag.
+
+## If a release run is red
+
+If the run failed because of a network failure (for example a dependency
+download), open the same workflow run and choose **Re-run failed jobs**. The
+tag stays on the same commit; do not move, delete or recreate it. If a real
+defect in the code or release process is found, fix it, raise the version, make
+a new commit and a new tag; never move a tag.
 
 ## 7. Check the draft
 

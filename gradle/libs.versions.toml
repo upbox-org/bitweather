@@ -6,6 +6,10 @@ okhttp = "4.12.0"
 kotlinxSerialization = "1.8.1"
 work = "2.11.2"
 robolectric = "4.16"
+robolectricAndroidApi32 = "12.1-robolectric-8229987-i7"
+robolectricAndroidApi33 = "13-robolectric-9030017-i7"
+robolectricAndroidApi35 = "15-robolectric-13954326-i7"
+robolectricAndroidApi36 = "16-robolectric-13921718-i7"
 roborazzi = "1.82.0"
 
 [libraries]
@@ -14,6 +18,13 @@ okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+# Robolectric's Android SDK jars are fetched by Gradle before the unit tests so
+# tests download nothing. A test that needs another SDK version must add its
+# org.robolectric:android-all-instrumented jar here (and in app/build.gradle.kts).
+robolectric-android-api32 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricAndroidApi32" }
+robolectric-android-api33 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricAndroidApi33" }
+robolectric-android-api35 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricAndroidApi35" }
+robolectric-android-api36 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricAndroidApi36" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 
 [plugins]

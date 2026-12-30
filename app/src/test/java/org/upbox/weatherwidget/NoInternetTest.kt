@@ -28,19 +28,11 @@ class NoInternetTest {
     }
 
     @Test
-    fun `only localhost and the Robolectric repository host are allowed`() {
+    fun `only localhost is allowed and Maven Central is refused too`() {
         val selector = ProxySelector.getDefault()
-        val repoHost = URI(
-            System.getProperty(
-                "robolectric.dependency.repo.url",
-                "https://repo1.maven.org/maven2",
-            ),
-        ).host
-        assertNotNull("Robolectric repository URL has no host", repoHost)
         for (uri in listOf(
             URI("http://localhost/"),
             URI("http://127.0.0.1/"),
-            URI("https://$repoHost/maven2/"),
         )) {
             assertEquals(
                 "expected $uri allowed",
@@ -48,7 +40,7 @@ class NoInternetTest {
                 selector.select(uri),
             )
         }
-        for (host in listOf("example.com", "api.open-meteo.com")) {
+        for (host in listOf("example.com", "api.open-meteo.com", "repo1.maven.org")) {
             val error = try {
                 selector.select(URI("https://$host/"))
                 null

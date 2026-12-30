@@ -196,7 +196,14 @@ Third-party runtime dependencies are OkHttp (Apache-2.0), kotlinx.serialization
 (Apache-2.0), AndroidX WorkManager (Apache-2.0) and Kotlin stdlib (Apache-2.0).
 Test-only dependencies are JUnit 4.13.2 (EPL-1.0), Robolectric 4.16
 (MIT/Apache-2.0) with its open-source test transitives and Roborazzi 1.82.0
-(Apache-2.0); they are not packaged into the APK.
+(Apache-2.0); they are not packaged into the APK. Robolectric's four Android
+SDK jars (`org.robolectric:android-all-instrumented` for APIs 32, 33, 35 and
+36) are test-only dependencies in `gradle/libs.versions.toml`, one
+non-transitive configuration per version; `:app:writeRobolectricDeps` writes
+their Gradle cache paths to `app/build/robolectric-deps.properties` before the
+unit tests, so the tests download nothing and `releaseRuntimeClasspath` stays
+unchanged. A test that needs another SDK version needs its jar added to the
+version catalog and `app/build.gradle.kts`.
 
 ## Requirements
 
@@ -287,13 +294,14 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
 
 | Component | Version |
 |---|---|
-| Gradle wrapper | 9.9.4 |
+| Gradle wrapper | 9.9.4 (`retries=3`) |
 | Android Gradle plugin | 9.5.3 (built-in Kotlin) |
 | Kotlin serialization plugin | 2.2.10 (matches built-in Kotlin) |
 | OkHttp | 4.12.0 |
 | kotlinx.serialization JSON | 1.8.1 |
 | AndroidX WorkManager | 2.11.2 |
 | Robolectric (test only) | 4.16 |
+| Robolectric Android SDK jars (test only) | API 32/33/35/36 `android-all-instrumented` `-i7` |
 | Roborazzi (test only) | 1.82.0 |
 | Android build tools | 37.0.0 (pinned) |
 | compileSdk / targetSdk | 37 |
@@ -312,6 +320,11 @@ Tool versions are pinned in `gradle/libs.versions.toml` and the Gradle wrapper:
   the APK `bitweather-<version>.apk` and attaches it to a **draft** GitHub
   release whose notes are the matching `CHANGELOG.md` section. Both workflows
   are linted locally with `actionlint`.
+- Both workflows run a "Download dependencies" step before their first Gradle
+  test step: `:app:writeRobolectricDeps :app:compileDebugUnitTestKotlin`, at
+  most three times with 60 s and 120 s pauses, so the four Robolectric SDK jars
+  are cached before the tests and one bad Maven Central answer does not fail a
+  run. The test steps themselves stay single-run. The wrapper has `retries=3`.
 
 ## Testing on a device
 

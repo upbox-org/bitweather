@@ -1568,3 +1568,7 @@ still runs every tool check and fails without a stamp when one fails.
 ## 2026-12-30 - Final name
 
 bitweather stays as the name, and the app icon, Micro 5 and the wind arrow stay as they are. The application ID, provider names, URIs and the icon pack format do not change.
+
+## 2026-12-30 - Unit tests download nothing
+
+Robolectric's Android SDK jars for APIs 32, 33, 35 and 36 are now test-only dependencies in `gradle/libs.versions.toml`, resolved by one non-transitive configuration per version; `:app:writeRobolectricDeps` writes their Gradle cache paths to `app/build/robolectric-deps.properties` and every unit test task gets that file as the `robolectric-deps.properties` system property, so tests use no network at all. `NoInternetProxySelector` allows only localhost again and `NoInternetTest` refuses `repo1.maven.org` too. The wrapper has `retries=3`; both workflows run a "Download dependencies" step before the tests (`:app:writeRobolectricDeps :app:compileDebugUnitTestKotlin`, at most three attempts with 60 s and 120 s pauses) while the test steps stay single-run. A red release run from a network failure gets "Re-run failed jobs" on the same tag; a real defect gets a new version and tag, never a moved tag. `releaseRuntimeClasspath` is unchanged.

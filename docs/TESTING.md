@@ -2,7 +2,7 @@
 
 `ManifestSecurityTest` checks backup, cleartext traffic, permissions and exported components of the merged manifest through the package manager.
 
-All Robolectric tests run under `BitweatherTestApplication` (`app/src/test/resources/robolectric.properties`): WorkManager is initialized with an executor that never runs a worker, and, because Robolectric loads the Android SDK files from its Maven repository host on the first run, requests to hosts other than localhost and that repository host (default `repo1.maven.org`, or the host configured in `robolectric.dependency.repo.url`) fail at once with a message saying tests must not use the internet.
+All Robolectric tests run under `BitweatherTestApplication` (`app/src/test/resources/robolectric.properties`): WorkManager is initialized with an executor that never runs a worker, and requests to hosts other than localhost fail at once with a message saying tests must not use the internet. Robolectric's four Android SDK jars (API 32, 33, 35 and 36) are fetched by Gradle before the tests via `:app:writeRobolectricDeps`, which writes their Gradle cache paths to `app/build/robolectric-deps.properties`; every unit test task gets that file as the `robolectric-deps.properties` system property. A test that asks for an SDK without a jar fails with Robolectric's `no artifacts found for org.robolectric:android-all-instrumented:<version>`; add the matching jar to `gradle/libs.versions.toml` and `app/build.gradle.kts`.
 
 ## Maestro UI tests
 
@@ -127,6 +127,14 @@ grep -R "FixtureReceiver\|DebugActivityHolder\|debug.FIXTURE\|debug.activity-hol
   app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml \
   app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes
 ```
+
+Robolectric's four `org.robolectric:android-all-instrumented` jars are also
+test-only dependencies in `gradle/libs.versions.toml`, resolved by one
+non-transitive configuration per version; `:app:writeRobolectricDeps` writes
+their cache paths before the tests, so no unit test downloads anything. The
+workflows fetch them and compile the unit tests in a "Download dependencies"
+step with up to three attempts (60 s and 120 s pauses); test steps stay
+single-run.
 
 Dependency proof (release must be empty, debugUnitTestRuntimeClasspath is the
 positive control and must contain roborazzi/robolectric entries):

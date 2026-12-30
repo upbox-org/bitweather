@@ -69,6 +69,20 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
 
+      - name: Download dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :app:writeRobolectricDeps :app:compileDebugUnitTestKotlin; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 1 ]; then
+              sleep 60
+            elif [ "$attempt" -eq 2 ]; then
+              sleep 120
+            fi
+          done
+          exit 1
+
       - name: Lint and unit tests
         run: ./gradlew --no-daemon lint testDebugUnitTest
 

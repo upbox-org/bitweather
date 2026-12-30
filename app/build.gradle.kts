@@ -208,6 +208,55 @@ dependencies {
     testImplementation(libs.roborazzi)
 }
 
+// Robolectric's Android SDK jars are normal test-only dependencies, but four
+// versions of the same module need one isolated resolvable configuration each.
+// Gradle fetches them before the unit tests; the tests read their cache paths
+// from robolectric-deps.properties and never use the network.
+val robolectricSdkLibraries = listOf(
+    "robolectricAndroidSdk32" to libs.robolectric.android.api32,
+    "robolectricAndroidSdk33" to libs.robolectric.android.api33,
+    "robolectricAndroidSdk35" to libs.robolectric.android.api35,
+    "robolectricAndroidSdk36" to libs.robolectric.android.api36,
+)
+val robolectricSdkEntries = robolectricSdkLibraries.map { (name, library) ->
+    val dependency = library.get()
+    val configuration = configurations.create(name) {
+        isCanBeResolved = true
+        isCanBeConsumed = false
+        isTransitive = false
+        description = "Robolectric Android SDK jar $name for the unit tests"
+    }
+    dependencies.add(configuration.name, library)
+    "org.robolectric:android-all-instrumented:${dependency.version}" to configuration
+}
+val robolectricDepsFile = layout.buildDirectory.file("robolectric-deps.properties")
+val writeRobolectricDeps = tasks.register("writeRobolectricDeps") {
+    group = "build"
+    description = "Writes the paths of the Robolectric Android SDK jars for offline unit tests"
+    inputs.files(robolectricSdkEntries.map { it.second })
+    outputs.file(robolectricDepsFile)
+    doLast {
+        fun escapeProperty(value: String): String = buildString {
+            for (character in value) {
+                when (character) {
+                    '\\' -> append("\\\\")
+                    ':' -> append("\\:")
+                    '=' -> append("\\=")
+                    '#' -> append("\\#")
+                    '!' -> append("\\!")
+                    else -> append(character)
+                }
+            }
+        }
+        val lines = robolectricSdkEntries.map { (key, configuration) ->
+            "${escapeProperty(key)}=${escapeProperty(configuration.singleFile.absolutePath)}"
+        }
+        val target = robolectricDepsFile.get().asFile
+        target.parentFile.mkdirs()
+        target.writeText(lines.joinToString("\n", postfix = "\n"))
+    }
+}
+
 // Screenshot regression tests are driven by scripts/screenshots.sh. Gradle
 // properties select Roborazzi record/verify mode and point the tests at the
 // committed goldens and the mismatch output directory.
@@ -227,6 +276,12 @@ val roborazziProperties = roborazziPropertyNames.associateWith { key ->
     providers.gradleProperty(key).orNull
 }
 tasks.withType<Test>().configureEach {
+    dependsOn(writeRobolectricDeps)
+    systemProperty(
+        "robolectric-deps.properties",
+        robolectricDepsFile.get().asFile.absolutePath,
+    )
+    inputs.file(robolectricDepsFile)
     if (screenshotMode == "record") {
         systemProperty("roborazzi.test.record", "true")
     } else if (screenshotMode == "verify") {
