@@ -10,6 +10,7 @@ import java.net.ProxySelector
 import java.net.SocketAddress
 import java.net.URI
 import java.util.concurrent.Executor
+import org.robolectric.nativeruntime.DefaultNativeRuntimeLoader
 
 /**
  * Application used by every Robolectric test (see robolectric.properties).
@@ -24,6 +25,10 @@ import java.util.concurrent.Executor
 class BitweatherTestApplication : BitweatherApplication() {
     override fun onCreate() {
         ProxySelector.setDefault(NoInternetProxySelector())
+        // Load once on the test thread before WorkManager can open SQLite on a
+        // background thread; otherwise another sandbox can open the same fonts
+        // zip while this copy is still running.
+        DefaultNativeRuntimeLoader.injectAndLoad()
         if (!WorkManager.isInitialized()) {
             WorkManager.initialize(
                 this,
