@@ -1923,3 +1923,24 @@ screen reader keeps the full date. `WidgetDateFormatRobustnessTest` covers
 language-independent German tokens, pasted whitespace and named invisible
 characters, and invalid text/cursor/error across rotation. No reference
 picture changed.
+
+## 2026-12-31 - Widget taps open the weather source, Widget settings reconfigures
+
+A tap on the clock or date keeps its alarm, calendar or chosen app target. All
+weather zones (top, place, detail row and every forecast column, including
+placeholders) go through the one non-exported invisible tap activity, which
+decides at tap time and opens only while in front (Breezy lookup off the main
+thread, toast after 800 ms, 10 s limit). With an installed Breezy Weather build
+and weather from Breezy or a mode other than Open-Meteo-only, it opens Breezy's
+main page at the widget's place, today's page for details, or the tapped day
+for a forecast column (a placeholder counts like the place), using the
+exported MainActivity actions and extras. Otherwise it opens the Open-Meteo
+map link in the browser (place, precipitation for details, noon local time in
+UTC for another day), or shows the short Breezy-missing toast in Breezy-only
+mode without Breezy. No target shows a short toast and nothing else; bitweather
+itself is never a tap target, and TalkBack descriptions name the real source.
+The widget is `reconfigurable` (not `configuration_optional`) and keeps a small
+per-widget state file of first seen time and the silent first configure call;
+a later configure call or an update marks the widget placed and opens
+bitweather's Settings, while a new widget stays silent so Launcher3 still
+calls the configure activity and learns its cell size.

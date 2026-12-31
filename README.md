@@ -10,7 +10,7 @@ A free and open-source Android home-screen widget with clock and weather in pixe
 
 - Shows the clock, the date, the current weather, a row of details and a forecast for 3 to 5 days in one widget.
 - Takes the weather from Breezy Weather if you use it, otherwise from Open-Meteo. You need no account.
-- A tap on the clock opens your alarm, a tap on the date your calendar, and a tap on a forecast day opens that day in Breezy Weather if it is installed.
+- A tap on the clock opens your alarm, a tap on the date your calendar. A tap on the weather opens Breezy Weather at the right place or day. Without Breezy Weather it opens the weather map of Open-Meteo in your browser.
 - Speaks English and German and works with screen readers.
 
 ## Make it yours
@@ -62,7 +62,7 @@ Android 8.0 or newer is required. There is no Google Play listing.
 2. Tap **Choose place**, type your city, tap **Search** or press Enter and pick a result. Until then the app shows Berlin.
 3. Only for people with Breezy Weather: **Settings**, then **Allow access**. From then on the weather and the place come from Breezy, and a tap on a forecast day opens that day there.
 
-On the widget, a tap on the clock opens the alarm, the date the calendar, and the weather area or details opens **Settings**.
+On the widget, a tap on the clock opens the alarm and a tap on the date the calendar. A tap on the weather opens your weather source. To change the widget, touch and hold it and choose **Widget settings** (some launchers use another name), or open bitweather from the app list.
 
 ## Good to know
 
@@ -79,6 +79,7 @@ There is no account, no ads, no trackers and no Google services. The app asks fo
 |---|---|---|
 | Place coordinates | On refresh when Open-Meteo is used | `api.open-meteo.com` |
 | Typed city name and device language | When you tap **Search** or press Enter | `geocoding-api.open-meteo.com` |
+| Weather map section and chosen day | When you tap the weather without Breezy Weather | `maps.open-meteo.com` and the servers that page uses |
 
 As with every web request, the server also sees your IP address. With Breezy Weather as the only source, the app sends no weather requests; only the city search sends anything, and only when you tap **Search** or press Enter.
 

@@ -12,7 +12,8 @@ First public release. bitweather is a free home-screen widget for Android 8.0 or
 - One widget with clock, date, current weather, a detail row and a forecast for 3 to 5 days.
 - Three pixel fonts, any text colour, outline or shadow, and three icon packs. You can also install your own icon pack from a folder.
 - Rows, detail values, units, text size and the date and time format can be changed, with a live preview.
-- A tap on the clock, the date or a forecast day opens your clock app, your calendar or Breezy Weather where available.
+- A tap on the clock, the date or the weather opens your clock app, your calendar, Breezy Weather at the right place or day, or the Open-Meteo weather map in your browser without Breezy Weather.
+- Touch and hold the widget and choose **Widget settings** to open bitweather's settings, also after an app update.
 - English and German, with labels for screen readers.
 
 ### Install

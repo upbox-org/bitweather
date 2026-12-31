@@ -122,19 +122,35 @@ directly and does not depend on the provider.
   with the system folder picker (`ACTION_OPEN_DOCUMENT_TREE`). An invalid pack
   keeps the previous pack active. No storage permission is requested.
 - **Tap targets:** transparent overlays over the bitmap. The clock opens the
-  alarm clock (`AlarmClock.ACTION_SHOW_ALARMS`), the date opens the calendar at
-  the current time (`content://com.android.calendar/time/<now>`), the weather
-  icon, place/temperature and detail row open bitweather settings, and each
-  forecast column opens Breezy Weather's daily forecast for that ISO date
-  through the non-exported, UI-less `BreezyForecastTapActivity` (resolved at tap
-  time against Breezy's raw daily list on a background thread, because Breezy
-  may have to start first; at most 10 s, `-1` when unresolved, a short toast
-  after 800 ms).
-  Without Breezy Weather, a toast names the missing app and settings open.
-  Clock and date tap targets can be set to an installed launchable app listed
-  through a manifest `<queries>` `MAIN`/`LAUNCHER` entry (never
-  `QUERY_ALL_PACKAGES`); an uninstalled choice falls back to the system default.
-  Unresolvable system targets fall back to the settings screen.
+  alarm clock (`AlarmClock.ACTION_SHOW_ALARMS`) and the date opens the calendar
+  at the current time (`content://com.android.calendar/time/<now>`); both can
+  be set to an installed launchable app listed through a manifest `<queries>`
+  `MAIN`/`LAUNCHER` entry (never `QUERY_ALL_PACKAGES`), and an uninstalled
+  choice falls back to the system default. Every other zone (weather top,
+  place, detail row and all forecast columns, including placeholders) goes
+  through the non-exported, UI-less `BreezyForecastTapActivity`, which decides
+  at tap time on a background thread (at most 10 s, a short toast after
+  800 ms) and opens only while in front.
+  - With an installed Breezy Weather build and weather from Breezy or a source
+    mode other than Open-Meteo only, it opens Breezy: main page at the widget's
+    place for place/current/placeholder taps (normal start page if no place is
+    known), today's page for the detail row, and the tapped day for a forecast
+    column.
+  - Otherwise it opens the Open-Meteo map in the browser (`ACTION_VIEW` on
+    `https://maps.open-meteo.com/` with `#8/LAT/LON` rounded to two decimals;
+    `?variable=precipitation` for the detail row and
+    `?time=YYYY-MM-DDTHHMM` in UTC for a forecast day other than today, noon
+    local time of the widget's place). In Breezy-only mode without an installed
+    Breezy build, a short toast says Breezy Weather is not installed and nothing
+    opens.
+  - A missing clock, calendar or browser target shows a short toast and nothing
+    else; no tap falls back to bitweather's Settings. A tap on the widget never
+    opens bitweather; the app opens only from the app list or its widget
+    settings button (`widgetFeatures="reconfigurable"`, with the silent first
+    configure call distinguished from a later settings call in
+    `WidgetConfigState`, marked placed by the pin callback and on app update).
+  TalkBack descriptions name the real target (`Open Breezy Weather` /
+  `Open weather map`).
 - **Clock freshness and battery:** immediate updates on `TIME_SET`,
   `TIMEZONE_CHANGED`, `DATE_CHANGED`, `LOCALE_CHANGED`, `SCREEN_ON`, resize and
   every settings/pack/font/refresh change. For the full minute
