@@ -787,7 +787,7 @@ post_check() {
         widget_settings)
             for line in widget_settings_config widget_settings_home \
                 widget_settings_launcher_home widget_settings_launcher_config \
-                widget_settings_reinstall_config; do
+                widget_settings_reinstall_hold widget_settings_reinstall_config; do
                 if [[ ! -f "$MAESTRO_OUT/screens/$flow/$line.png" ]]; then
                     POST_DETAIL="missing screenshot $line.png"
                     return 1
@@ -817,6 +817,10 @@ post_check() {
             if [[ ! -f $log ]] || ! grep -Fq "PASS:" "$log" ||
                 ! grep -Fq "WidgetConfigActivity" "$log"; then
                 POST_DETAIL="launcher add silent proof missing or failed: $log"
+                return 1
+            fi
+            if [[ ! -f "$MAESTRO_OUT/logs/widget_settings_reinstall_hold.xml" ]]; then
+                POST_DETAIL="missing resize frame dump widget_settings_reinstall_hold.xml"
                 return 1
             fi
             ;;

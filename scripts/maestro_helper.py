@@ -14,6 +14,7 @@ Endpoints:
   GET /intent?name=LABEL&expect=SUBSTRING&wait=MS  evidence that a VIEW intent was sent
   GET /drag-widget-settings?name=LABEL   hold and drag widget onto Widget settings
   GET /reinstall-app                   adb install -r of the debug APK under test
+  GET /uiautomator-dump?name=LABEL     save a uiautomator XML dump in the logs folder
   GET /breezy-enabled?enabled=1|0      enable or disable the Breezy packages
   GET /breezy-daily                    log first dates of Breezy's raw daily list
   GET /breezy-permission?mode=grant|revoke
@@ -650,6 +651,34 @@ def drag_widget_settings(name: str) -> str:
     return message
 
 
+def uiautomator_dump(name: str) -> str:
+    safe = "".join(ch for ch in name if ch.isalnum() or ch in "._-") or "dump"
+    remote = f"/sdcard/{safe}.xml"
+    target = log_dir() / f"{safe}.xml"
+    last = ""
+    for attempt in range(3):
+        proc = _shell("uiautomator", "dump", "--compressed", remote, timeout=30)
+        output = _text(proc)
+        dumped = proc.returncode == 0 and "dumped to" in output.lower()
+        if dumped:
+            cat = _run([*_adb_prefix(), "exec-out", "cat", remote], timeout=30)
+            raw = cat.stdout
+            text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw or ""
+            if cat.returncode == 0 and "<hierarchy" in text:
+                target.write_text(text, encoding="utf-8")
+                try:
+                    _shell("rm", "-f", remote, timeout=10)
+                except Exception:  # noqa: BLE001
+                    pass
+                return f"uiautomator dump saved {target.name} ({len(text)} bytes)"
+            last = f"cat rc={cat.returncode}: {text.strip()[:200]}"
+        else:
+            last = output.strip() or f"dump rc={proc.returncode}"
+        if attempt < 2:
+            time.sleep(1.0)
+    raise RuntimeError(f"uiautomator dump {safe} failed: {last}")
+
+
 def _top_activity_lines() -> list[str]:
     proc = _shell("dumpsys", "activity", "activities", timeout=30)
     output = _text(proc).replace("\r\n", "\n")
@@ -1191,6 +1220,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if url.path == "/reinstall-app":
                 self.send_text(200, reinstall_app())
+                return
+            if url.path == "/uiautomator-dump":
+                name = (query.get("name") or ["dump"])[0]
+                self.send_text(200, uiautomator_dump(name))
                 return
             if url.path == "/breezy-enabled":
                 enabled = (query.get("enabled") or ["1"])[0] not in ("0", "false", "no")
