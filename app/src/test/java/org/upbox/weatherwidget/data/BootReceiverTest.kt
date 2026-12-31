@@ -28,7 +28,10 @@ class BootReceiverTest {
             WorkManager.initialize(context, Configuration.Builder().build())
         }
         WorkManager.getInstance(context).cancelAllWork().result.get()
-        SharedPrefsWeatherSettings(context).mode = SourceMode.BREEZY_ONLY
+        // The network constraint keeps the immediate request ENQUEUED. In
+        // BREEZY_ONLY it has no constraint, and the test application's executor
+        // only blocks the worker, not WorkManager marking it RUNNING first.
+        SharedPrefsWeatherSettings(context).mode = SourceMode.OPEN_METEO_ONLY
     }
 
     private fun receive(action: String) =
