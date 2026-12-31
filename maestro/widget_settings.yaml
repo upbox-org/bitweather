@@ -1,0 +1,77 @@
+appId: org.upbox.weatherwidget
+---
+# Adding a widget must stay silent; touch and hold opens bitweather's Settings
+# through the launcher's "Widget settings" button, and Back leads home again.
+- runFlow: _pin_widget.yaml
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_add"
+      EXPECT: "app.lawnchair.upbox.debug/"
+      WAIT: "10000"
+- longPressOn:
+    id: "org.upbox.weatherwidget:id/widget_root"
+- extendedWaitUntil:
+    visible: "Widget settings"
+    timeout: 10000
+- tapOn: "Widget settings"
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_open"
+      EXPECT: "org.upbox.weatherwidget/.ConfigActivity"
+      WAIT: "15000"
+- extendedWaitUntil:
+    visible: "BOUNDS_widget_settings_probe_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- runScript: settle_screen.js
+- takeScreenshot: widget_settings_config
+- pressKey: BACK
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_back_home"
+      EXPECT: "app.lawnchair.upbox.debug/"
+      WAIT: "10000"
+- extendedWaitUntil:
+    visible:
+      id: "org.upbox.weatherwidget:id/widget_root"
+    timeout: 10000
+- runScript: settle_screen.js
+- takeScreenshot: widget_settings_home
+# Same after updating the installed app with adb install -r.
+- runScript: reinstall_app.js
+- runFlow: _home_widget.yaml
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_reinstall_home"
+      EXPECT: "app.lawnchair.upbox.debug/"
+      WAIT: "10000"
+- longPressOn:
+    id: "org.upbox.weatherwidget:id/widget_root"
+- extendedWaitUntil:
+    visible: "Widget settings"
+    timeout: 10000
+- tapOn: "Widget settings"
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_reinstall_open"
+      EXPECT: "org.upbox.weatherwidget/.ConfigActivity"
+      WAIT: "15000"
+- runScript: settle_screen.js
+- takeScreenshot: widget_settings_reinstall_config
+- pressKey: BACK
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_reinstall_back"
+      EXPECT: "app.lawnchair.upbox.debug/"
+      WAIT: "10000"
+- extendedWaitUntil:
+    visible:
+      id: "org.upbox.weatherwidget:id/widget_root"
+    timeout: 10000
+- runScript: no_crash.js

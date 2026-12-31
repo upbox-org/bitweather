@@ -10,6 +10,9 @@ Endpoints:
   GET /settle-screen                   wait until two exact screenshots 300 ms apart match
   GET /scroll-config?swipes=N          reopen ConfigActivity at top and swipe N times
   GET /activity?name=LABEL&expect=SUBSTRING&wait=MS
+  GET /intent?name=LABEL&expect=SUBSTRING&wait=MS  evidence that a VIEW intent was sent
+  GET /reinstall-app                   adb install -r of the debug APK under test
+  GET /breezy-enabled?enabled=1|0      enable or disable the Breezy packages
   GET /breezy-daily                    log first dates of Breezy's raw daily list
   GET /breezy-permission?mode=grant|revoke
   GET /breezy-cold?delay=MS            stop Breezy and hold its next start for MS
@@ -465,6 +468,74 @@ def _top_activity_lines() -> list[str]:
     ]
 
 
+def reinstall_app() -> str:
+    apk = CONFIG.get("apk")
+    if not apk:
+        raise RuntimeError("helper has no --apk for adb install -r")
+    if not Path(str(apk)).is_file():
+        raise RuntimeError(f"APK missing: {apk}")
+    proc = _run([*_adb_prefix(), "install", "-r", str(apk)], timeout=180)
+    output = _text(proc).strip()
+    if proc.returncode != 0 or "Success" not in output:
+        raise RuntimeError(f"adb install -r failed (rc={proc.returncode}): {output}")
+    time.sleep(1.0)
+    return output.splitlines()[-1] if output else "Success"
+
+
+def breezy_enabled(enabled: bool) -> str:
+    outputs: list[str] = []
+    for package in (BREEZY_PACKAGE, f"{BREEZY_PACKAGE}.debug"):
+        path = _text(_shell("pm", "path", package, timeout=30))
+        if f"package:{package}" not in path:
+            continue
+        if enabled:
+            proc = _shell("pm", "enable", package, timeout=30)
+        else:
+            proc = _shell("pm", "disable-user", "--user", "0", package, timeout=30)
+        output = _text(proc).strip()
+        outputs.append(f"{package}: rc={proc.returncode} {output}")
+        if proc.returncode != 0:
+            raise RuntimeError(outputs[-1])
+    return "\n".join(outputs) or "no Breezy package installed"
+
+
+def intent_check(name: str, expect: str, wait_ms: int) -> str:
+    if not expect:
+        raise RuntimeError("missing expected intent text")
+    safe_name = "".join(ch for ch in name if ch.isalnum() or ch in "._-") or "intent"
+    path = log_dir() / f"{safe_name}.log"
+    start_file = log_dir() / "flow-start-time.txt"
+    deadline = time.monotonic() + max(0, wait_ms) / 1000.0
+    while True:
+        logcat_args = ["logcat", "-d", "-b", "main,system", "-v", "epoch"]
+        if start_file.is_file():
+            try:
+                logcat_args.extend(["-T", f"{float(start_file.read_text().strip()):.6f}"])
+            except ValueError:
+                pass
+        logcat = _text(_shell(*logcat_args, timeout=60))
+        dumpsys = _text(_shell("dumpsys", "activity", "activities", timeout=30))
+        combined = logcat + "\n" + dumpsys
+        matches = [
+            line for line in combined.splitlines()
+            if expect in line or "maps.open-meteo.com" in line
+        ]
+        if expect in combined:
+            path.write_text(
+                f"PASS: intent contains {expect}\n" + "\n".join(matches[:20]) + "\n",
+                encoding="utf-8",
+            )
+            return f"PASS: intent contains {expect}"
+        if time.monotonic() >= deadline:
+            tail = "\n".join(combined.splitlines()[-40:])
+            path.write_text(
+                f"FAIL: intent missing {expect}\n" + ("\n".join(matches[:20]) or tail) + "\n",
+                encoding="utf-8",
+            )
+            raise RuntimeError(f"intent did not contain {expect!r}; see {path.name}")
+        time.sleep(0.3)
+
+
 def breezy_permission(mode: str) -> str:
     if mode not in ("grant", "revoke"):
         raise RuntimeError(f"unknown permission mode: {mode}")
@@ -694,6 +765,19 @@ class Handler(BaseHTTPRequestHandler):
                 scroll_config(swipes)
                 self.send_text(200, f"ConfigActivity scrolled {swipes} fixed swipe(s)")
                 return
+            if url.path == "/intent":
+                name = (query.get("name") or ["intent"])[0]
+                expect = (query.get("expect") or [""])[0]
+                wait_ms = int((query.get("wait") or ["0"])[0] or "0")
+                self.send_text(200, intent_check(name, expect, wait_ms))
+                return
+            if url.path == "/reinstall-app":
+                self.send_text(200, reinstall_app())
+                return
+            if url.path == "/breezy-enabled":
+                enabled = (query.get("enabled") or ["1"])[0] not in ("0", "false", "no")
+                self.send_text(200, breezy_enabled(enabled))
+                return
             if url.path == "/breezy-daily":
                 data = breezy_daily()
                 self.send_text(200, json.dumps({"ok": True, **data}))
@@ -838,11 +922,13 @@ def main() -> int:
     parser.add_argument("--serial", required=True)
     parser.add_argument("--adb", required=True)
     parser.add_argument("--log-dir", required=True)
+    parser.add_argument("--apk", default="")
     args = parser.parse_args()
     CONFIG.update(
         serial=args.serial,
         adb=args.adb,
         log_dir=args.log_dir,
+        apk=args.apk,
     )
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     try:

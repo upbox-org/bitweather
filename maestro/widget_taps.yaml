@@ -37,14 +37,8 @@ appId: org.upbox.weatherwidget
     file: check_activity.js
     env:
       NAME: "widget_taps_place"
-      EXPECT: "org.upbox.weatherwidget/.ConfigActivity"
-- extendedWaitUntil:
-    visible: "BOUNDS_widget_taps_place_NOT_PRESENT"
-    timeout: 200
-    optional: true
-- runFlow: _app_page.yaml
-- runScript: settle_screen.js
-- takeScreenshot: widget_taps_place
+      EXPECT: "org.breezyweather/.ui.main.MainActivity"
+      WAIT: "30000"
 - pressKey: HOME
 - runFlow: _ensure_widget_page.yaml
 - tapOn:
@@ -112,6 +106,26 @@ appId: org.upbox.weatherwidget
     optional: true
 - runScript: settle_screen.js
 - takeScreenshot: widget_taps_forecast_revoked
-- runScript: no_crash.js
 - pressKey: HOME
 - runFlow: _ensure_widget_page.yaml
+# Breezy disabled: the place tap sends the Open-Meteo map link (offline emulator).
+- runScript:
+    file: breezy_enabled.js
+    env:
+      ENABLED: "0"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/tap_weather_place_d"
+    waitToSettleTimeoutMs: 1000
+- runScript:
+    file: check_intent.js
+    env:
+      NAME: "widget_taps_intent_widget_taps_place_open_meteo"
+      EXPECT: "https://maps.open-meteo.com/#8/52.52/13.41"
+      WAIT: "15000"
+- runScript:
+    file: breezy_enabled.js
+    env:
+      ENABLED: "1"
+- pressKey: HOME
+- runFlow: _ensure_widget_page.yaml
+- runScript: no_crash.js

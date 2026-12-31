@@ -76,7 +76,6 @@ GOLDEN_NAMES = [
     "rows_and_formats/rows_and_formats_time_24h.png",
     "rows_and_formats/rows_and_formats_pressure_inhg.png",
     "rows_and_formats/rows_and_formats_pressure_mmhg.png",
-    "widget_taps/widget_taps_place.png",
     "offline/offline_stale_home.png",
     "offline/offline_refresh_failed.png",
     "diagnostics/diagnostics_closed.png",

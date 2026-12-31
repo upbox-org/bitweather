@@ -97,7 +97,9 @@ def form_description_names(path: Path) -> list[str]:
 
 
 def main() -> int:
-    allowed = string_values()
+    # "Widget settings" is the launcher's own long-press button label, not an
+    # app string.
+    allowed = string_values() | {"Widget settings"}
     failures: list[str] = []
     checked = 0
 

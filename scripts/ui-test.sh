@@ -24,6 +24,7 @@ FLOWS=(
     rows_and_formats
     widget_pin
     widget_taps
+    widget_settings
     widget_tap_cold
     offline
     diagnostics
@@ -48,7 +49,7 @@ to out/maestro/ and prints PASS or FAIL per flow. It keeps going after a flow
 failure and stops the emulator on exit.
 
 Flows: settings_en_de, fonts_and_packs, style_settings, rows_and_formats,
-       widget_pin, widget_taps, widget_tap_cold, offline, diagnostics
+       widget_pin, widget_taps, widget_settings, widget_tap_cold, offline, diagnostics
        (any number of flow names may be passed, with or without .yaml;
        no argument runs all flows in the listed order)
 
@@ -439,6 +440,7 @@ start_helper() {
         --serial "$SERIAL" \
         --adb "$ADB" \
         --log-dir "$MAESTRO_OUT/logs" \
+        --apk "$APK" \
         >"$MAESTRO_OUT/logs/helper.log" 2>&1 &
     HELPER_PID=$!
     local i ready=0
@@ -482,6 +484,8 @@ prepare_flow() {
         return 1
     fi
     "$ADB" -s "$SERIAL" shell cmd locale set-app-locales "$PACKAGE" --locales en-US >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell pm enable org.breezyweather >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell pm enable org.breezyweather.debug >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" shell pm revoke "$PACKAGE" org.breezyweather.READ_PROVIDER >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" shell pm revoke "$PACKAGE" org.breezyweather.debug.READ_PROVIDER >/dev/null 2>&1 || true
     if [[ $flow == settings_en_de ]]; then
@@ -656,7 +660,7 @@ post_check() {
             for entry in \
                 "clock:com.android.deskclock/.DeskClock" \
                 "date:com.android.calendar/.AllInOneActivity" \
-                "place:org.upbox.weatherwidget/.ConfigActivity" \
+                "place:org.breezyweather/.ui.main.MainActivity" \
                 "forecast:org.breezyweather/.ui.details.DetailsActivity" \
                 "forecast_column2:org.breezyweather/.ui.details.DetailsActivity" \
                 "forecast_revoked:org.breezyweather/.ui.details.DetailsActivity"; do
@@ -693,11 +697,30 @@ post_check() {
                     return 1
                 fi
             done
+            log="$MAESTRO_OUT/logs/widget_taps_intent_widget_taps_place_open_meteo.log"
+            if [[ ! -f $log ]] || ! grep -Fq "PASS: intent contains" "$log"; then
+                POST_DETAIL="Open-Meteo place link intent evidence missing or failed: $log"
+                return 1
+            fi
             log="$MAESTRO_OUT/logs/widget_taps_nocrash.log"
             if [[ ! -f $log ]] || ! grep -Fq "PASS: no fatal crash or ANR" "$log"; then
                 POST_DETAIL="crash check missing or failed: $log"
                 return 1
             fi
+            ;;
+        widget_settings)
+            for line in widget_settings_config widget_settings_home widget_settings_reinstall_config; do
+                if [[ ! -f "$MAESTRO_OUT/screens/$flow/$line.png" ]]; then
+                    POST_DETAIL="missing screenshot $line.png"
+                    return 1
+                fi
+            done
+            for log in widget_settings_open widget_settings_back_home widget_settings_reinstall_open widget_settings_reinstall_back; do
+                if [[ ! -f "$MAESTRO_OUT/logs/${log}.dumpsys.txt" ]]; then
+                    POST_DETAIL="missing activity evidence for $log"
+                    return 1
+                fi
+            done
             ;;
         widget_tap_cold)
             log="$MAESTRO_OUT/logs/widget_tap_cold_proof.log"

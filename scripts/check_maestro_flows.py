@@ -20,6 +20,7 @@ ALLOWED_SYSTEM_TEXTS = {
     "English.*United States.*",
     "ADD TO HOME SCREEN|ZUM STARTBILDSCHIRM HINZUFÜGEN",
     "CREATE|ERSTELLEN|ALLOW",
+    "Widget settings",
     "$MAESTRO_SYSTEM",
 }
 
