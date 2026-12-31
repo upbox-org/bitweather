@@ -216,6 +216,7 @@ def main() -> int:
             "launcher_add_mark.js",
             "launcher_add_check.js",
             "reinstall_app.js",
+            "redraw_widgets.js",
         ),
     }
     required_ids = {

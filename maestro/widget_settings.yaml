@@ -150,16 +150,20 @@ appId: org.upbox.weatherwidget
     timeout: 10000
 # Same after updating the installed app with adb install -r.
 - runScript: reinstall_app.js
-# After adb install -r the launcher may sit on its default page, so redraw
-# and press HOME first, then swipe to the page with the widgets.
-- runScript: home_widget.js
-- runFlow: _ensure_widget_page.yaml
+# After adb install -r the launcher already shows the widget page. Redraw the
+# widgets without HOME or page swipes so the current page stays aligned.
+- runScript: redraw_widgets.js
 - runScript:
     file: check_activity.js
     env:
       NAME: "widget_settings_reinstall_home"
       EXPECT: "app.lawnchair.upbox.debug/"
       WAIT: "10000"
+- extendedWaitUntil:
+    visible:
+      id: "org.upbox.weatherwidget:id/widget_root"
+    timeout: 20000
+- runScript: settle_screen.js
 - longPressOn:
     id: "org.upbox.weatherwidget:id/widget_root"
 - extendedWaitUntil:

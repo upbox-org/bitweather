@@ -5,6 +5,7 @@ Endpoints:
   GET /health
   GET /resume-config
   GET /home-widget                     set AVD clock, redraw widgets/preview, press HOME only
+  GET /redraw-widgets                  set AVD clock and redraw widgets without leaving home
   GET /app-page[?align=NAME]           set clock and redraw preview; align settings scroll
   GET /scroll-to?id=NAME               align settings scroll only (no clock, no redraw)
   GET /settle-screen                   wait until two exact screenshots 300 ms apart match
@@ -1136,6 +1137,10 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/home-widget":
                 home_widget()
                 self.send_text(200, "home widget")
+                return
+            if url.path == "/redraw-widgets":
+                redraw_widgets()
+                self.send_text(200, "redrawn")
                 return
             if url.path == "/app-page":
                 align = (query.get("align") or [""])[0].strip() or None
