@@ -129,12 +129,19 @@ class HelperTests(unittest.TestCase):
 
     def test_fresh_launcher_stops_home_and_finds_widget(self) -> None:
         calls: list[list[str]] = []
+        loader_replies = iter([
+            b"old D LoaderTask: step 1 loading workspace complete\n",
+            b"old D LoaderTask: step 1 loading workspace complete\n"
+            b"new D LoaderTask: step 1 loading workspace complete\n",
+        ])
 
         def fake_shell(*args, timeout=30):
             words = [str(a) for a in args]
             calls.append(words)
             if words[:2] == ["am", "force-stop"]:
                 return _completed(b"")
+            if words[:4] == ["logcat", "-d", "-s", "LoaderTask"]:
+                return _completed(next(loader_replies, b"new D LoaderTask: step 1 loading workspace complete\n"))
             if words[:2] == ["input", "keyevent"]:
                 return _completed(b"")
             if words[:2] == ["dumpsys", "activity"] and words[2:] == ["activities"]:
@@ -152,7 +159,8 @@ class HelperTests(unittest.TestCase):
         result = helper.fresh_launcher(timeout=2)
         self.assertIn("fresh launcher layout", result)
         self.assertEqual(calls[0], ["am", "force-stop", "app.lawnchair.upbox.debug"])
-        self.assertEqual(calls[1], ["input", "keyevent", "KEYCODE_HOME"])
+        self.assertEqual(calls[1], ["logcat", "-d", "-s", "LoaderTask"])
+        self.assertEqual(calls[2], ["input", "keyevent", "KEYCODE_HOME"])
         saved = (self.logs / "fresh_launcher.log").read_text(encoding="utf-8")
         self.assertIn("widget found at 540,546", saved)
 
@@ -162,6 +170,8 @@ class HelperTests(unittest.TestCase):
         def fake_shell(*args, timeout=30):
             words = [str(a) for a in args]
             calls.append(words)
+            if words[:4] == ["logcat", "-d", "-s", "LoaderTask"]:
+                return _completed(b"old D LoaderTask: step 1 loading workspace complete\n")
             if words[:2] == ["dumpsys", "activity"]:
                 return _completed(b"no activity\n")
             return _completed(b"")
@@ -171,7 +181,7 @@ class HelperTests(unittest.TestCase):
             helper.fresh_launcher(timeout=0)
         self.assertIn("fresh launcher did not load widget", str(ctx.exception))
         self.assertEqual(calls[0], ["am", "force-stop", "app.lawnchair.upbox.debug"])
-        self.assertEqual(calls[1], ["input", "keyevent", "KEYCODE_HOME"])
+        self.assertEqual(calls[2], ["input", "keyevent", "KEYCODE_HOME"])
 
     def test_app_page_redraws_without_home(self) -> None:
         calls: list[tuple[str, ...]] = []

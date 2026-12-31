@@ -162,6 +162,8 @@ appId: org.upbox.weatherwidget
       NAME: "widget_settings_reinstall_home"
       EXPECT: "app.lawnchair.upbox.debug/"
       WAIT: "10000"
+# The fresh launcher starts on its default page; find the widget page.
+- runFlow: _ensure_widget_page.yaml
 - extendedWaitUntil:
     visible:
       id: "org.upbox.weatherwidget:id/widget_root"

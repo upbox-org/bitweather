@@ -217,19 +217,29 @@ def home_widget() -> None:
     _shell("input", "keyevent", "KEYCODE_HOME", timeout=30)
 
 
+def _loader_done_count() -> int:
+    proc = _shell("logcat", "-d", "-s", "LoaderTask", timeout=30)
+    output = _text(proc)
+    if proc.returncode != 0:
+        raise RuntimeError(f"logcat LoaderTask failed (rc={proc.returncode}): {output.strip()}")
+    return output.count("loading workspace complete")
+
+
 def fresh_launcher(timeout: float = 30.0) -> str:
     """Rebuild the launcher workspace after the reinstall page offset.
 
     After `adb install -r` the old launcher workspace kept the resize frame at
     x=1084, offscreen, while both widgets stayed on screen. Force a fresh
-    launcher layout on our emulator: stop the launcher, press HOME, wait until
-    it is resumed and widget_root is laid out again.
+    launcher layout on our emulator: stop the launcher, press HOME, wait for a
+    new LoaderTask workspace load and widget_root, then let the flow find the
+    widget page.
     """
     stop = _shell("am", "force-stop", LAUNCHER_PACKAGE, timeout=30)
     if stop.returncode != 0:
         raise RuntimeError(
             f"launcher force-stop failed (rc={stop.returncode}): {_text(stop).strip()}"
         )
+    loaded_before = _loader_done_count()
     home = _shell("input", "keyevent", "KEYCODE_HOME", timeout=30)
     if home.returncode != 0:
         raise RuntimeError(
@@ -241,6 +251,11 @@ def fresh_launcher(timeout: float = 30.0) -> str:
         top = _top_activity_lines()
         if top and f" {LAUNCHER_PACKAGE}/" in top[0]:
             try:
+                loaded = _loader_done_count()
+                if loaded <= loaded_before:
+                    last_error = "launcher workspace not loaded yet"
+                    time.sleep(0.5)
+                    continue
                 cx, cy = _widget_center()
             except RuntimeError as exc:
                 last_error = str(exc)
