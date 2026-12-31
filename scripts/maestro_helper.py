@@ -11,6 +11,7 @@ Endpoints:
   GET /scroll-config?swipes=N          reopen ConfigActivity at top and swipe N times
   GET /activity?name=LABEL&expect=SUBSTRING&wait=MS
   GET /intent?name=LABEL&expect=SUBSTRING&wait=MS  evidence that a VIEW intent was sent
+  GET /drag-widget-settings?name=LABEL   hold and drag widget onto Widget settings
   GET /reinstall-app                   adb install -r of the debug APK under test
   GET /breezy-enabled?enabled=1|0      enable or disable the Breezy packages
   GET /breezy-daily                    log first dates of Breezy's raw daily list
@@ -458,6 +459,124 @@ def breezy_daily() -> dict:
     }
 
 
+LAUNCHER_PACKAGE = "app.lawnchair.upbox.debug"
+# SecondaryDropTarget ("Widget settings") is the right button of DropTargetBar,
+# centred near 68 % width and 11.7 % height; Remove is the left one near 25 %.
+DRAG_SETTINGS_X = 0.68
+DRAG_SETTINGS_Y = 0.117
+
+
+def _screen_size() -> tuple[int, int]:
+    proc = _shell("wm", "size", timeout=30)
+    output = _text(proc)
+    if proc.returncode != 0:
+        raise RuntimeError(f"wm size failed (rc={proc.returncode}): {output.strip()}")
+    matches = re.findall(r"(\d+)x(\d+)", output)
+    if not matches:
+        raise RuntimeError(f"could not parse wm size: {output.strip()}")
+    width, height = matches[-1]
+    return int(width), int(height)
+
+
+def _widget_center() -> tuple[int, int]:
+    errors: list[str] = []
+    for args in (
+        ("dumpsys", "activity", LAUNCHER_PACKAGE),
+        ("dumpsys", "activity", "top"),
+    ):
+        proc = _shell(*args, timeout=30)
+        output = _text(proc)
+        if proc.returncode != 0:
+            errors.append(f"{' '.join(args)}: rc={proc.returncode}")
+            continue
+        for line in output.splitlines():
+            if "widget_root" not in line:
+                continue
+            for pattern in (
+                r"(-?\d+),(-?\d+)-(-?\d+),(-?\d+)",
+                r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]",
+            ):
+                match = re.search(pattern, line)
+                if not match:
+                    continue
+                x1, y1, x2, y2 = (int(v) for v in match.groups())
+                if x2 - x1 > 20 and y2 - y1 > 20:
+                    return (x1 + x2) // 2, (y1 + y2) // 2
+        errors.append(f"{' '.join(args)}: widget_root bounds missing")
+    raise RuntimeError("could not locate widget_root bounds: " + "; ".join(errors))
+
+
+def drag_widget_settings(name: str) -> str:
+    safe = "".join(ch for ch in name if ch.isalnum() or ch in "._-") or "drag"
+    before = widget_count()
+    width, height = _screen_size()
+    cx, cy = _widget_center()
+    tx = int(round(width * DRAG_SETTINGS_X))
+    ty = int(round(height * DRAG_SETTINGS_Y))
+    if tx <= width // 2:
+        raise RuntimeError(f"refusing drag target too close to Remove: {tx},{ty}")
+    shot_path = log_dir().parent / "screens" / "widget_settings" / "widget_settings_drag.png"
+    shot_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir() / f"{safe}.log"
+    down = False
+    up = False
+    last_x, last_y = cx, cy
+
+    def send(event: str, x: int, y: int) -> None:
+        proc = _shell("input", "motionevent", event, str(x), str(y), timeout=30)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"input motionevent {event} failed (rc={proc.returncode}): {_text(proc).strip()}"
+            )
+
+    try:
+        down = True
+        send("DOWN", cx, cy)
+        time.sleep(1.2)
+        steps = 12
+        for step in range(1, steps + 1):
+            x = cx + (tx - cx) * step // steps
+            y = cy + (ty - cy) * step // steps
+            send("MOVE", x, y)
+            last_x, last_y = x, y
+            time.sleep(0.05)
+        time.sleep(0.3)
+        shot_path.write_bytes(_screencap_png())
+        send("UP", tx, ty)
+        last_x, last_y = tx, ty
+        up = True
+    finally:
+        if down and not up:
+            sent = False
+            for event in ("UP", "CANCEL"):
+                try:
+                    proc = _shell(
+                        "input", "motionevent", event, str(last_x), str(last_y), timeout=30
+                    )
+                    if proc.returncode == 0:
+                        sent = True
+                        break
+                except Exception:  # noqa: BLE001
+                    pass
+            if not sent:
+                try:
+                    _shell("input", "motionevent", "CANCEL", str(last_x), str(last_y), timeout=30)
+                except Exception:  # noqa: BLE001
+                    pass
+    time.sleep(0.6)
+    after = widget_count()
+    if after != before:
+        raise RuntimeError(
+            f"widget count changed during drag: {before} -> {after}; Remove may have been hit"
+        )
+    message = (
+        f"PASS: dragged widget from {cx},{cy} to {tx},{ty}; "
+        f"widgets unchanged {after}; screenshot {shot_path.name}"
+    )
+    log_path.write_text(message + "\n", encoding="utf-8")
+    return message
+
+
 def _top_activity_lines() -> list[str]:
     proc = _shell("dumpsys", "activity", "activities", timeout=30)
     output = _text(proc).replace("\r\n", "\n")
@@ -482,12 +601,33 @@ def reinstall_app() -> str:
     return output.splitlines()[-1] if output else "Success"
 
 
+def _package_installed(package: str) -> bool:
+    proc = _shell("pm", "path", package, timeout=30)
+    output = _text(proc)
+    if proc.returncode != 0 and output.strip():
+        raise RuntimeError(f"pm path {package} failed (rc={proc.returncode}): {output.strip()}")
+    return any(line.startswith("package:") for line in output.splitlines())
+
+
+def _disabled_packages() -> set[str]:
+    proc = _shell("pm", "list", "packages", "-d", timeout=30)
+    output = _text(proc)
+    if proc.returncode != 0:
+        raise RuntimeError(f"pm list packages -d failed (rc={proc.returncode}): {output.strip()}")
+    return {
+        line[len("package:"):].strip()
+        for line in output.splitlines()
+        if line.startswith("package:")
+    }
+
+
 def breezy_enabled(enabled: bool) -> str:
     outputs: list[str] = []
+    touched: list[str] = []
     for package in (BREEZY_PACKAGE, f"{BREEZY_PACKAGE}.debug"):
-        path = _text(_shell("pm", "path", package, timeout=30))
-        if f"package:{package}" not in path:
+        if not _package_installed(package):
             continue
+        touched.append(package)
         if enabled:
             proc = _shell("pm", "enable", package, timeout=30)
         else:
@@ -496,7 +636,17 @@ def breezy_enabled(enabled: bool) -> str:
         outputs.append(f"{package}: rc={proc.returncode} {output}")
         if proc.returncode != 0:
             raise RuntimeError(outputs[-1])
-    return "\n".join(outputs) or "no Breezy package installed"
+    if not touched:
+        raise RuntimeError("no Breezy package installed")
+    disabled = _disabled_packages()
+    for package in touched:
+        is_disabled = package in disabled
+        if enabled and is_disabled:
+            raise RuntimeError(f"{package}: expected enabled, pm list packages -d still lists it")
+        if not enabled and not is_disabled:
+            raise RuntimeError(f"{package}: expected disabled, pm list packages -d does not list it")
+    outputs.append(f"read back: {', '.join(touched)} {'enabled' if enabled else 'disabled'}")
+    return "\n".join(outputs)
 
 
 def _browser_available() -> bool:
@@ -507,11 +657,20 @@ def _browser_available() -> bool:
         "-c", "android.intent.category.BROWSABLE",
         timeout=30,
     )
-    lines = [line.strip() for line in _text(proc).splitlines() if line.strip()]
-    if proc.returncode != 0 or not lines:
+    output = _text(proc).strip()
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    if proc.returncode != 0:
+        if "no activity" in output.lower():
+            return False
+        raise RuntimeError(f"resolve browser failed (rc={proc.returncode}): {output}")
+    if not lines:
         return False
-    last = lines[-1]
-    return "/" in last and not last.startswith("priority=")
+    candidates = [line for line in lines if "/" in line and not line.startswith("priority=")]
+    if candidates:
+        return True
+    if "no activity" in output.lower():
+        return False
+    raise RuntimeError(f"could not parse resolve-activity output: {output}")
 
 
 def _map_expect_detail(expect: str) -> str | None:
@@ -533,7 +692,11 @@ def _logcat_since_flow_start() -> str:
             args.extend(["-T", f"{float(start_file.read_text().strip()):.6f}"])
         except ValueError:
             pass
-    return _text(_shell(*args, timeout=60))
+    proc = _shell(*args, timeout=60)
+    output = _text(proc)
+    if proc.returncode != 0:
+        raise RuntimeError(f"logcat failed (rc={proc.returncode}): {output.strip()}")
+    return output
 
 
 def intent_check(name: str, expect: str, wait_ms: int) -> str:
@@ -593,7 +756,10 @@ def intent_check(name: str, expect: str, wait_ms: int) -> str:
 
 
 def widget_count() -> int:
-    output = _text(_shell("dumpsys", "appwidget", timeout=30))
+    proc = _shell("dumpsys", "appwidget", timeout=30)
+    output = _text(proc)
+    if proc.returncode != 0:
+        raise RuntimeError(f"dumpsys appwidget failed (rc={proc.returncode}): {output.strip()}")
     in_widgets = False
     count = 0
     for line in output.splitlines():
@@ -605,6 +771,8 @@ def widget_count() -> int:
             break
         if in_widgets and "provider=" in line and "org.upbox.weatherwidget/" in line:
             count += 1
+    if not in_widgets:
+        raise RuntimeError("dumpsys appwidget has no Widgets section")
     return count
 
 
@@ -617,7 +785,10 @@ def _device_time() -> float:
 
 
 def _events_since(mark: float) -> list[str]:
-    output = _text(_shell("logcat", "-b", "events", "-d", "-v", "epoch", timeout=30))
+    proc = _shell("logcat", "-b", "events", "-d", "-v", "epoch", timeout=30)
+    output = _text(proc)
+    if proc.returncode != 0:
+        raise RuntimeError(f"logcat events failed (rc={proc.returncode}): {output.strip()}")
     result: list[str] = []
     for line in output.splitlines():
         parts = line.split()
@@ -927,6 +1098,10 @@ class Handler(BaseHTTPRequestHandler):
                 expect = (query.get("expect") or [""])[0]
                 wait_ms = int((query.get("wait") or ["0"])[0] or "0")
                 self.send_text(200, intent_check(name, expect, wait_ms))
+                return
+            if url.path == "/drag-widget-settings":
+                name = (query.get("name") or ["drag"])[0]
+                self.send_text(200, drag_widget_settings(name))
                 return
             if url.path == "/launcher-add-mark":
                 name = (query.get("name") or ["launcher_add"])[0]

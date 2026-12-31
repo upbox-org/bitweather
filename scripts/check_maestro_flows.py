@@ -212,9 +212,18 @@ def main() -> int:
         "widget_taps": ("check_intent.js", "breezy_enabled.js"),
         "widget_settings": (
             "_pin_widget.yaml",
+            "drag_widget_settings.js",
             "launcher_add_mark.js",
             "launcher_add_check.js",
             "reinstall_app.js",
+        ),
+    }
+    required_ids = {
+        "widget_settings": (
+            "widget_reconfigure_button",
+            "widgets_search_bar_edit_text",
+            "widget_preview_container",
+            "widget_add_button",
         ),
     }
     for flow_name, targets in required_scripts.items():
@@ -225,6 +234,9 @@ def main() -> int:
         for target in targets:
             if target not in raw:
                 errors.append(f"{path.name}: missing required step {target}")
+        for fragment in required_ids.get(flow_name, ()):
+            if fragment not in raw:
+                errors.append(f"{path.name}: missing required control {fragment}")
 
     for golden in sorted(goldens):
         if golden not in referenced_screens:

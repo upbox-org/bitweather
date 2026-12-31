@@ -565,6 +565,132 @@ class IntentAndLauncherCheckTests(unittest.TestCase):
         self.assertIn("no browser", log)
         self.assertIn("toast path", log)
 
+    def _breezy_fake(self, installed: dict[str, str], state_override: set[str] | None = None):
+        disabled: set[str] = set()
+        calls: list[list[str]] = []
+
+        def fake_shell(*args, timeout=30):
+            words = [str(a) for a in args]
+            calls.append(words)
+            if words[:2] == ["pm", "path"]:
+                return _completed(installed.get(words[2], "").encode())
+            if words[:2] == ["pm", "disable-user"]:
+                package = words[-1]
+                disabled.add(package)
+                return _completed(f"Package {package} new state: disabled-user\n".encode())
+            if words[:2] == ["pm", "enable"]:
+                package = words[-1]
+                disabled.discard(package)
+                return _completed(f"Package {package} new state: enabled\n".encode())
+            if words[:3] == ["pm", "list", "packages"]:
+                shown = state_override if state_override is not None else disabled
+                body = "".join(f"package:{p}\n" for p in sorted(shown))
+                return _completed(body.encode())
+            return _completed(b"", rc=1)
+
+        helper._shell = fake_shell  # type: ignore[assignment]
+        return calls, disabled
+
+    def test_breezy_enabled_uses_real_pm_path_and_reads_state_back(self) -> None:
+        calls, disabled = self._breezy_fake({
+            "org.breezyweather": "package:/data/app/~~abc==/org.breezyweather-xyz/base.apk\n",
+        })
+        self.assertIn("org.breezyweather", helper.breezy_enabled(False))
+        self.assertIn("org.breezyweather", disabled)
+        self.assertTrue(any(c[:3] == ["pm", "list", "packages"] for c in calls))
+        self.assertIn("org.breezyweather", helper.breezy_enabled(True))
+        self.assertNotIn("org.breezyweather", disabled)
+
+    def test_breezy_enabled_fails_when_no_breezy_package_found(self) -> None:
+        self._breezy_fake({})
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.breezy_enabled(False)
+        self.assertIn("no Breezy package", str(ctx.exception))
+
+    def test_breezy_enabled_fails_when_read_back_state_is_wrong(self) -> None:
+        self._breezy_fake({
+            "org.breezyweather": "package:/data/app/org.breezyweather/base.apk\n",
+        }, state_override=set())
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.breezy_enabled(False)
+        self.assertIn("disabled", str(ctx.exception).lower())
+        self._breezy_fake({
+            "org.breezyweather": "package:/data/app/org.breezyweather/base.apk\n",
+        }, state_override={"org.breezyweather"})
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.breezy_enabled(True)
+        self.assertIn("enabled", str(ctx.exception).lower())
+
+    def test_drag_widget_settings_sends_moves_screenshot_and_up(self) -> None:
+        calls: list[list[str]] = []
+        counts = iter(["  [1] id=21\n    provider=ProviderId{user:0, app:1, cmp=ComponentInfo{org.upbox.weatherwidget/org.upbox.weatherwidget.BitweatherWidgetProvider}}\n"] * 2)
+
+        def fake_shell(*args, timeout=30):
+            words = [str(a) for a in args]
+            calls.append(words)
+            if words[:2] == ["wm", "size"]:
+                return _completed(b"Physical size: 1080x2400\n")
+            if words[:2] == ["dumpsys", "activity"]:
+                return _completed(
+                    b"android.widget.FrameLayout{a1 u0 200,300-880,792 #7f0600a3 app:id/widget_root}\n"
+                )
+            if words[:2] == ["dumpsys", "appwidget"]:
+                return _completed(b"Widgets:\n" + next(counts).encode() + b"Hosts:\n")
+            if words[:3] == ["input", "motionevent", "DOWN"]:
+                return _completed(b"")
+            if words[:3] == ["input", "motionevent", "MOVE"]:
+                return _completed(b"")
+            if words[:3] == ["input", "motionevent", "UP"]:
+                return _completed(b"")
+            return _completed(b"")
+
+        helper._shell = fake_shell  # type: ignore[assignment]
+        screenshot_path = self.logs.parent / "screens" / "widget_settings" / "widget_settings_drag.png"
+        screenshot_path.unlink(missing_ok=True)
+        old_screencap = helper._screencap_png
+        helper._screencap_png = lambda: b"PNG-DRAG"  # type: ignore[assignment]
+        try:
+            result = helper.drag_widget_settings("drag")
+        finally:
+            helper._screencap_png = old_screencap  # type: ignore[assignment]
+        self.assertIn("PASS", result)
+        self.assertEqual(screenshot_path.read_bytes(), b"PNG-DRAG")
+        down = next(c for c in calls if c[:3] == ["input", "motionevent", "DOWN"])
+        up = next(c for c in calls if c[:3] == ["input", "motionevent", "UP"])
+        self.assertEqual(down[3:], ["540", "546"])
+        self.assertEqual(up[3:], ["734", "281"])
+        moves = [c for c in calls if c[:3] == ["input", "motionevent", "MOVE"]]
+        self.assertEqual(len(moves), 12)
+
+    def test_drag_widget_settings_sends_up_after_error(self) -> None:
+        calls: list[list[str]] = []
+
+        def fake_shell(*args, timeout=30):
+            words = [str(a) for a in args]
+            calls.append(words)
+            if words[:2] == ["wm", "size"]:
+                return _completed(b"Physical size: 1080x2400\n")
+            if words[:2] == ["dumpsys", "activity"]:
+                return _completed(b"android.widget.FrameLayout{a1 u0 200,300-880,792 app:id/widget_root}\n")
+            if words[:2] == ["dumpsys", "appwidget"]:
+                return _completed(
+                    b"Widgets:\n  [1] id=21\n    provider=ProviderId{user:0, app:1, "
+                    b"cmp=ComponentInfo{org.upbox.weatherwidget/org.upbox.weatherwidget.BitweatherWidgetProvider}}\nHosts:\n"
+                )
+            return _completed(b"")
+
+        helper._shell = fake_shell  # type: ignore[assignment]
+        old_screencap = helper._screencap_png
+        helper._screencap_png = lambda: (_ for _ in ()).throw(RuntimeError("screencap failed"))  # type: ignore[assignment]
+        try:
+            with self.assertRaises(RuntimeError):
+                helper.drag_widget_settings("drag-error")
+        finally:
+            helper._screencap_png = old_screencap  # type: ignore[assignment]
+        motion = [c[2] for c in calls if c[:2] == ["input", "motionevent"]]
+        self.assertIn("DOWN", motion)
+        self.assertEqual(motion[-1], "UP")
+
     def test_launcher_add_check_requires_widget_config_event_and_count(self) -> None:
         events = (
             f"{FIXED_EPOCH + 0.1:.3f} 1 2 I wm_create_activity: "

@@ -717,6 +717,7 @@ post_check() {
                 fi
             done
             for log in widget_settings_open widget_settings_back_home \
+                widget_settings_drag_open widget_settings_drag_back \
                 widget_settings_launcher_front widget_settings_launcher_open \
                 widget_settings_launcher_back widget_settings_reinstall_open \
                 widget_settings_reinstall_back; do
@@ -725,6 +726,16 @@ post_check() {
                     return 1
                 fi
             done
+            if [[ ! -f "$MAESTRO_OUT/screens/$flow/widget_settings_drag.png" ]]; then
+                POST_DETAIL="missing drag evidence widget_settings_drag.png"
+                return 1
+            fi
+            log="$MAESTRO_OUT/logs/widget_settings_drag.log"
+            if [[ ! -f $log ]] || ! grep -Fq "PASS:" "$log" ||
+                ! grep -Fq "widgets unchanged" "$log"; then
+                POST_DETAIL="drag proof missing or failed: $log"
+                return 1
+            fi
             log="$MAESTRO_OUT/logs/widget_settings_launcher_add.log"
             if [[ ! -f $log ]] || ! grep -Fq "PASS:" "$log" ||
                 ! grep -Fq "WidgetConfigActivity" "$log"; then

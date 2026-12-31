@@ -1,7 +1,7 @@
 appId: org.upbox.weatherwidget
 ---
-# Adding a widget must stay silent; touch and hold opens bitweather's Settings
-# through the launcher's "Widget settings" button, and Back leads home again.
+# Adding a widget must stay silent; touch and hold then tap the pencil opens
+# bitweather's Settings, and Back leads home again.
 - runFlow: _pin_widget.yaml
 - runScript:
     file: check_activity.js
@@ -12,9 +12,11 @@ appId: org.upbox.weatherwidget
 - longPressOn:
     id: "org.upbox.weatherwidget:id/widget_root"
 - extendedWaitUntil:
-    visible: "Widget settings"
+    visible:
+      id: ".*:id/widget_reconfigure_button"
     timeout: 10000
-- tapOn: "Widget settings"
+- tapOn:
+    id: ".*:id/widget_reconfigure_button"
 - runScript:
     file: check_activity.js
     env:
@@ -40,6 +42,28 @@ appId: org.upbox.weatherwidget
     timeout: 10000
 - runScript: settle_screen.js
 - takeScreenshot: widget_settings_home
+# Way b for the first widget: keep holding and drag it to "Widget settings".
+- runScript:
+    file: drag_widget_settings.js
+    env:
+      NAME: "widget_settings_drag"
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_drag_open"
+      EXPECT: "org.upbox.weatherwidget/.ConfigActivity"
+      WAIT: "15000"
+- pressKey: BACK
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_drag_back"
+      EXPECT: "app.lawnchair.upbox.debug/"
+      WAIT: "10000"
+- extendedWaitUntil:
+    visible:
+      id: "org.upbox.weatherwidget:id/widget_root"
+    timeout: 10000
 # Add a second widget from the launcher's own widget list: the launcher must
 # call WidgetConfigActivity silently and must never show ConfigActivity.
 - runScript:
@@ -48,14 +72,25 @@ appId: org.upbox.weatherwidget
       NAME: "widget_settings_launcher_add"
 - longPressOn:
     point: "50%, 78%"
-- tapOn: "Widgets"
-- tapOn: "Search"
-- inputText: "bitweather"
-- tapOn: "bitweather"
 - extendedWaitUntil:
-    visible: "Add"
+    visible: "Widgets"
     timeout: 10000
-- tapOn: "Add"
+- tapOn: "Widgets"
+- extendedWaitUntil:
+    visible:
+      id: ".*:id/widgets_search_bar_edit_text"
+    timeout: 10000
+- tapOn:
+    id: ".*:id/widgets_search_bar_edit_text"
+- inputText: "bitweather"
+- tapOn:
+    id: ".*:id/widget_preview_container"
+- extendedWaitUntil:
+    visible:
+      id: ".*:id/widget_add_button"
+    timeout: 10000
+- tapOn:
+    id: ".*:id/widget_add_button"
 - runScript:
     file: launcher_add_check.js
     env:
@@ -71,9 +106,11 @@ appId: org.upbox.weatherwidget
     id: "org.upbox.weatherwidget:id/widget_root"
     index: 1
 - extendedWaitUntil:
-    visible: "Widget settings"
+    visible:
+      id: ".*:id/widget_reconfigure_button"
     timeout: 10000
-- tapOn: "Widget settings"
+- tapOn:
+    id: ".*:id/widget_reconfigure_button"
 - runScript:
     file: check_activity.js
     env:
@@ -105,9 +142,11 @@ appId: org.upbox.weatherwidget
 - longPressOn:
     id: "org.upbox.weatherwidget:id/widget_root"
 - extendedWaitUntil:
-    visible: "Widget settings"
+    visible:
+      id: ".*:id/widget_reconfigure_button"
     timeout: 10000
-- tapOn: "Widget settings"
+- tapOn:
+    id: ".*:id/widget_reconfigure_button"
 - runScript:
     file: check_activity.js
     env:
