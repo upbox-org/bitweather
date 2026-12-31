@@ -39,6 +39,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -651,32 +652,56 @@ def drag_widget_settings(name: str) -> str:
     return message
 
 
+def _append_uiautomator_node(parent: ET.Element, node: dict, index: int) -> None:
+    attrs = node.get("attributes", {}) or {}
+    content_desc = attrs.get("accessibilityText", attrs.get("content-desc", "")) or ""
+    values = {
+        "index": str(index),
+        "text": attrs.get("text", "") or "",
+        "resource-id": attrs.get("resource-id", "") or "",
+        "class": attrs.get("class", "") or "",
+        "package": attrs.get("package", "") or "",
+        "content-desc": content_desc,
+        "checkable": attrs.get("checkable", "false") or "false",
+        "checked": attrs.get("checked", "false") or "false",
+        "clickable": attrs.get("clickable", "false") or "false",
+        "enabled": attrs.get("enabled", "true") or "true",
+        "focusable": attrs.get("focusable", "false") or "false",
+        "focused": attrs.get("focused", "false") or "false",
+        "scrollable": attrs.get("scrollable", "false") or "false",
+        "long-clickable": attrs.get("long-clickable", "false") or "false",
+        "password": attrs.get("password", "false") or "false",
+        "selected": attrs.get("selected", "false") or "false",
+        "bounds": attrs.get("bounds", "") or "",
+    }
+    element = ET.SubElement(parent, "node", values)
+    for child_index, child in enumerate(node.get("children") or []):
+        _append_uiautomator_node(element, child, child_index)
+
+
 def uiautomator_dump(name: str) -> str:
+    """Save Maestro's UiAutomation hierarchy as a uiautomator XML dump.
+
+    Maestro holds the single UiAutomation connection while a flow runs, so the
+    shell `uiautomator dump` command cannot connect beside it. An optional
+    failing assertion makes Maestro store its hierarchy JSON; this converts the
+    newest one into the standard uiautomator XML format in the logs folder.
+    """
     safe = "".join(ch for ch in name if ch.isalnum() or ch in "._-") or "dump"
-    remote = f"/sdcard/{safe}.xml"
+    root = log_dir().parent / "artifacts"
+    files = list(root.glob("**/screen-hierarchy/step-*.json"))
+    if not files:
+        raise RuntimeError(f"no Maestro screen hierarchy under {root}")
+    newest = max(files, key=lambda path: path.stat().st_mtime)
+    data = json.loads(newest.read_text(encoding="utf-8"))
+    xml_root = ET.Element("hierarchy", {"rotation": "0"})
+    for child_index, child in enumerate(data.get("children") or []):
+        _append_uiautomator_node(xml_root, child, child_index)
+    tree = ET.ElementTree(xml_root)
+    ET.indent(tree, space="  ")
     target = log_dir() / f"{safe}.xml"
-    last = ""
-    for attempt in range(3):
-        proc = _shell("uiautomator", "dump", "--compressed", remote, timeout=30)
-        output = _text(proc)
-        dumped = proc.returncode == 0 and "dumped to" in output.lower()
-        if dumped:
-            cat = _run([*_adb_prefix(), "exec-out", "cat", remote], timeout=30)
-            raw = cat.stdout
-            text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw or ""
-            if cat.returncode == 0 and "<hierarchy" in text:
-                target.write_text(text, encoding="utf-8")
-                try:
-                    _shell("rm", "-f", remote, timeout=10)
-                except Exception:  # noqa: BLE001
-                    pass
-                return f"uiautomator dump saved {target.name} ({len(text)} bytes)"
-            last = f"cat rc={cat.returncode}: {text.strip()[:200]}"
-        else:
-            last = output.strip() or f"dump rc={proc.returncode}"
-        if attempt < 2:
-            time.sleep(1.0)
-    raise RuntimeError(f"uiautomator dump {safe} failed: {last}")
+    tree.write(target, encoding="utf-8", xml_declaration=True)
+    return f"uiautomator dump saved {target.name} from {newest.name}"
 
 
 def _top_activity_lines() -> list[str]:

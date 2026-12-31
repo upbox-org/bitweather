@@ -11,13 +11,6 @@ appId: org.upbox.weatherwidget
       WAIT: "10000"
 - longPressOn:
     id: "org.upbox.weatherwidget:id/widget_root"
-# Record the resize frame and pencil bounds right after the long press.
-- runScript: settle_screen.js
-- takeScreenshot: widget_settings_reinstall_hold
-- runScript:
-    file: frame_dump.js
-    env:
-      NAME: "widget_settings_reinstall_hold"
 - extendedWaitUntil:
     visible:
       id: ".*:id/widget_reconfigure_button"
@@ -173,6 +166,17 @@ appId: org.upbox.weatherwidget
 - runScript: settle_screen.js
 - longPressOn:
     id: "org.upbox.weatherwidget:id/widget_root"
+# Record the resize frame and pencil bounds right after the long press.
+- runScript: settle_screen.js
+- takeScreenshot: widget_settings_reinstall_hold
+- extendedWaitUntil:
+    visible: ".*HOLD_DUMP_widget_settings_reinstall_hold_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- runScript:
+    file: frame_dump.js
+    env:
+      NAME: "widget_settings_reinstall_hold"
 - extendedWaitUntil:
     visible:
       id: ".*:id/widget_reconfigure_button"

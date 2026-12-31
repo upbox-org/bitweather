@@ -304,23 +304,45 @@ class HelperTests(unittest.TestCase):
         iterator = iter(frames)
         helper._run = fake_run  # type: ignore[assignment]
 
-    def test_uiautomator_dump_writes_xml_to_logs(self) -> None:
-        calls: list[tuple[str, ...]] = []
-        xml = "<?xml version='1.0'?><hierarchy rotation=\"0\"/>" + " " * 2000
-
-        def fake_shell(*args, timeout=30):
-            calls.append(tuple(str(a) for a in args))
-            if calls[-1][0] == "uiautomator":
-                return _completed(b"UI hierchary dumped to: /sdcard/hold.xml\n")
-            return _completed(b"")
-
-        helper._shell = fake_shell  # type: ignore[assignment]
-        helper._run = lambda args, timeout=30: _completed(xml.encode())  # type: ignore[assignment]
-        result = helper.uiautomator_dump("hold")
-        self.assertIn("hold.xml", result)
-        saved = (self.logs / "hold.xml").read_text(encoding="utf-8")
-        self.assertIn("<hierarchy", saved)
-        self.assertEqual(calls[0], ("uiautomator", "dump", "--compressed", "/sdcard/hold.xml"))
+    def test_uiautomator_dump_writes_frame_and_pencil_bounds(self) -> None:
+        helper.CONFIG["log_dir"] = str(self.logs / "maestro" / "logs")
+        hierarchy_dir = (
+            self.logs / "maestro" / "artifacts" / "widget_settings" / "run"
+            / "widget_settings" / "screen-hierarchy"
+        )
+        hierarchy_dir.mkdir(parents=True)
+        hierarchy = {
+            "children": [
+                {
+                    "attributes": {
+                        "class": "android.widget.LinearLayout",
+                        "accessibilityText": "Frame Widget size",
+                        "bounds": "[0,117][898,735]",
+                    },
+                    "children": [
+                        {
+                            "attributes": {
+                                "class": "android.widget.ImageButton",
+                                "resource-id": "app.lawnchair.upbox.debug:id/widget_reconfigure_button",
+                                "bounds": "[687,524][814,651]",
+                            }
+                        }
+                    ],
+                }
+            ]
+        }
+        (hierarchy_dir / "step-070-optional.json").write_text(
+            __import__("json").dumps(hierarchy), encoding="utf-8"
+        )
+        result = helper.uiautomator_dump("widget_settings_reinstall_hold")
+        self.assertIn("widget_settings_reinstall_hold.xml", result)
+        saved = (
+            self.logs / "maestro" / "logs" / "widget_settings_reinstall_hold.xml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("<hierarchy rotation=\"0\">", saved)
+        self.assertIn("Frame Widget size", saved)
+        self.assertIn("widget_reconfigure_button", saved)
+        self.assertIn("bounds=\"[687,524][814,651]\"", saved)
 
     def test_settle_ignores_status_bar_changes(self) -> None:
         top_a, top_b = (10, 20, 30, 255), (200, 100, 50, 255)
