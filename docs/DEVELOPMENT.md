@@ -145,10 +145,12 @@ directly and does not depend on the provider.
     opens.
   - A missing clock, calendar or browser target shows a short toast and nothing
     else; no tap falls back to bitweather's Settings. A tap on the widget never
-    opens bitweather; the app opens only from the app list or its widget
-    settings button (`widgetFeatures="reconfigurable"`, with the silent first
-    configure call distinguished from a later settings call in
-    `WidgetConfigState`, marked placed by the pin callback and on app update).
+    opens bitweather; the app opens only from the app list or the launcher's
+    widget settings: touch and hold the widget and, depending on the launcher,
+    drag it to **Widget settings** or let go and tap the pencil
+    (`widgetFeatures="reconfigurable"`, with the silent first configure call
+    distinguished from a later settings call in `WidgetConfigState`, marked
+    placed by the pin callback and on app update).
   TalkBack descriptions name the real target (`Open Breezy Weather` /
   `Open weather map`).
 - **Clock freshness and battery:** immediate updates on `TIME_SET`,

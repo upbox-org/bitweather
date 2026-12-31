@@ -62,7 +62,7 @@ Android 8.0 or newer is required. There is no Google Play listing.
 2. Tap **Choose place**, type your city, tap **Search** or press Enter and pick a result. Until then the app shows Berlin.
 3. Only for people with Breezy Weather: **Settings**, then **Allow access**. From then on the weather and the place come from Breezy, and a tap on a forecast day opens that day there.
 
-On the widget, a tap on the clock opens the alarm and a tap on the date the calendar. A tap on the weather opens your weather source. To change the widget, touch and hold it and choose **Widget settings** (some launchers use another name), or open bitweather from the app list.
+On the widget, a tap on the clock opens the alarm and a tap on the date the calendar. A tap on the weather opens your weather source. To change the widget, touch and hold it. Depending on your launcher, drag it to **Widget settings** or let go and tap the pencil. You can also open bitweather from the app list.
 
 ## Good to know
 
