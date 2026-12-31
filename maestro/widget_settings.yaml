@@ -150,9 +150,12 @@ appId: org.upbox.weatherwidget
     timeout: 10000
 # Same after updating the installed app with adb install -r.
 - runScript: reinstall_app.js
-# After adb install -r the launcher already shows the widget page. Redraw the
-# widgets without HOME or page swipes so the current page stays aligned.
+# After adb install -r redraw the widgets, then force a fresh launcher layout
+# on our emulator: the old workspace kept the resize frame at x=1084, offscreen.
+# Stop app.lawnchair.upbox.debug, press HOME, wait until the launcher is loaded
+# and widget_root is laid out again.
 - runScript: redraw_widgets.js
+- runScript: fresh_launcher.js
 - runScript:
     file: check_activity.js
     env:

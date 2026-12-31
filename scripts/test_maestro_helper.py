@@ -127,6 +127,52 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertNotIn("uiautomator", repr(calls))
 
+    def test_fresh_launcher_stops_home_and_finds_widget(self) -> None:
+        calls: list[list[str]] = []
+
+        def fake_shell(*args, timeout=30):
+            words = [str(a) for a in args]
+            calls.append(words)
+            if words[:2] == ["am", "force-stop"]:
+                return _completed(b"")
+            if words[:2] == ["input", "keyevent"]:
+                return _completed(b"")
+            if words[:2] == ["dumpsys", "activity"] and words[2:] == ["activities"]:
+                return _completed(
+                    b"  topResumedActivity=ActivityRecord{a1 u0 "
+                    b"app.lawnchair.upbox.debug/app.lawnchair.LawnchairLauncher t1}\n"
+                )
+            if words[:2] == ["dumpsys", "activity"]:
+                return _completed(
+                    b"android.widget.FrameLayout{a1 u0 200,300-880,792 app:id/widget_root}\n"
+                )
+            return _completed(b"")
+
+        helper._shell = fake_shell  # type: ignore[assignment]
+        result = helper.fresh_launcher(timeout=2)
+        self.assertIn("fresh launcher layout", result)
+        self.assertEqual(calls[0], ["am", "force-stop", "app.lawnchair.upbox.debug"])
+        self.assertEqual(calls[1], ["input", "keyevent", "KEYCODE_HOME"])
+        saved = (self.logs / "fresh_launcher.log").read_text(encoding="utf-8")
+        self.assertIn("widget found at 540,546", saved)
+
+    def test_fresh_launcher_fails_when_widget_missing(self) -> None:
+        calls: list[list[str]] = []
+
+        def fake_shell(*args, timeout=30):
+            words = [str(a) for a in args]
+            calls.append(words)
+            if words[:2] == ["dumpsys", "activity"]:
+                return _completed(b"no activity\n")
+            return _completed(b"")
+
+        helper._shell = fake_shell  # type: ignore[assignment]
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.fresh_launcher(timeout=0)
+        self.assertIn("fresh launcher did not load widget", str(ctx.exception))
+        self.assertEqual(calls[0], ["am", "force-stop", "app.lawnchair.upbox.debug"])
+        self.assertEqual(calls[1], ["input", "keyevent", "KEYCODE_HOME"])
+
     def test_app_page_redraws_without_home(self) -> None:
         calls: list[tuple[str, ...]] = []
         helper.fix_clock = lambda: calls.append(("fix_clock",))  # type: ignore[assignment]

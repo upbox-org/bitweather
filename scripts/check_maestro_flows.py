@@ -217,6 +217,7 @@ def main() -> int:
             "launcher_add_check.js",
             "reinstall_app.js",
             "redraw_widgets.js",
+            "fresh_launcher.js",
             "frame_dump.js",
         ),
     }

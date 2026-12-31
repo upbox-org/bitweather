@@ -6,6 +6,7 @@ Endpoints:
   GET /resume-config
   GET /home-widget                     set AVD clock, redraw widgets/preview, press HOME only
   GET /redraw-widgets                  set AVD clock and redraw widgets without leaving home
+  GET /fresh-launcher                  force-stop launcher, HOME, wait loaded, find widget
   GET /app-page[?align=NAME]           set clock and redraw preview; align settings scroll
   GET /scroll-to?id=NAME               align settings scroll only (no clock, no redraw)
   GET /settle-screen                   wait until two exact screenshots 300 ms apart match
@@ -214,6 +215,47 @@ def scroll_to(target: str) -> None:
 def home_widget() -> None:
     redraw_widgets()
     _shell("input", "keyevent", "KEYCODE_HOME", timeout=30)
+
+
+def fresh_launcher(timeout: float = 30.0) -> str:
+    """Rebuild the launcher workspace after the reinstall page offset.
+
+    After `adb install -r` the old launcher workspace kept the resize frame at
+    x=1084, offscreen, while both widgets stayed on screen. Force a fresh
+    launcher layout on our emulator: stop the launcher, press HOME, wait until
+    it is resumed and widget_root is laid out again.
+    """
+    stop = _shell("am", "force-stop", LAUNCHER_PACKAGE, timeout=30)
+    if stop.returncode != 0:
+        raise RuntimeError(
+            f"launcher force-stop failed (rc={stop.returncode}): {_text(stop).strip()}"
+        )
+    home = _shell("input", "keyevent", "KEYCODE_HOME", timeout=30)
+    if home.returncode != 0:
+        raise RuntimeError(
+            f"launcher HOME failed (rc={home.returncode}): {_text(home).strip()}"
+        )
+    deadline = time.monotonic() + max(0.0, timeout)
+    last_error = "launcher not resumed yet"
+    while time.monotonic() < deadline:
+        top = _top_activity_lines()
+        if top and f" {LAUNCHER_PACKAGE}/" in top[0]:
+            try:
+                cx, cy = _widget_center()
+            except RuntimeError as exc:
+                last_error = str(exc)
+            else:
+                message = f"PASS: fresh launcher layout, widget found at {cx},{cy}"
+                (log_dir() / "fresh_launcher.log").write_text(
+                    message + "\n", encoding="utf-8"
+                )
+                return message
+        else:
+            last_error = f"launcher not resumed: {top[0] if top else 'no top activity'}"
+        time.sleep(0.5)
+    raise RuntimeError(
+        f"fresh launcher did not load widget within {timeout:.0f}s: {last_error}"
+    )
 
 
 def _screencap_png() -> bytes:
@@ -1195,6 +1237,9 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/redraw-widgets":
                 redraw_widgets()
                 self.send_text(200, "redrawn")
+                return
+            if url.path == "/fresh-launcher":
+                self.send_text(200, fresh_launcher())
                 return
             if url.path == "/app-page":
                 align = (query.get("align") or [""])[0].strip() or None
