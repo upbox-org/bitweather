@@ -168,7 +168,7 @@
         </receiver>
 
         <receiver
-            android:name=".WidgetActionReceiver"
+            android:name=".WidgetPinReceiver"
             android:enabled="true"
             android:exported="false" />
 

@@ -12,6 +12,11 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
+            if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                val placed = org.upbox.weatherwidget.WidgetConfigState(context)
+                org.upbox.weatherwidget.BitweatherWidgetProvider.widgetIds(context)
+                    .forEach(placed::markPlaced)
+            }
             RefreshScheduler.schedulePeriodic(context)
             RefreshScheduler.enqueueImmediate(context)
         }

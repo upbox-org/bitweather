@@ -94,6 +94,7 @@ class WidgetAccessibilityTest {
     private fun assertAllTapZonesDescribed(
         context: Context,
         detailEnabled: Boolean,
+        tapTarget: WeatherTapTarget = WeatherTapTarget.OPEN_METEO_MAP,
     ): Map<Int, String> {
         val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
         val now = Instant.parse("2026-12-17T10:05:00Z").toEpochMilli()
@@ -113,6 +114,7 @@ class WidgetAccessibilityTest {
             zoneId = ZoneId.of("Europe/Berlin"),
             is24Hour = true,
             stale = false,
+            tapTarget = tapTarget,
         )
         val render = WidgetBitmapRenderer.render(context, state, 864, 420, 2.75f)
         val views = BitweatherWidgetProvider().buildRemoteViews(context, state, render, now)
@@ -155,22 +157,30 @@ class WidgetAccessibilityTest {
             assertTrue(descriptions.getValue(R.id.tap_date_d).contains("Date Thu, Dec 17"))
             assertTrue(descriptions.getValue(R.id.tap_date_d).contains("Open calendar"))
             assertEquals(
-                "Berlin, 4 degrees, rain. Open weather settings",
+                "Berlin, 4 degrees, rain. Open weather map",
                 descriptions.getValue(R.id.tap_weather_place_d),
             )
             assertTrue(descriptions.getValue(R.id.tap_weather_top_d).contains("Berlin, 4 degrees, rain"))
             assertTrue(descriptions.getValue(R.id.tap_detail_d).contains("Weather details:"))
+            assertTrue(descriptions.getValue(R.id.tap_detail_d).endsWith("Open weather map"))
             assertEquals(
-                "Forecast Today: high 4 degrees, low -2 degrees, snow. " +
-                    "Open Breezy Weather daily forecast",
+                "Forecast Today: high 4 degrees, low -2 degrees, snow. Open weather map",
                 descriptions.getValue(R.id.tap_forecast_d0),
             )
             assertEquals(
-                "Forecast Friday: high 3 degrees, low 0 degrees, clear. " +
-                    "Open Breezy Weather daily forecast",
+                "Forecast Friday: high 3 degrees, low 0 degrees, clear. Open weather map",
                 descriptions.getValue(R.id.tap_forecast_d1),
             )
         }
+    }
+
+    @Test
+    fun `Breezy target descriptions name Breezy Weather in both languages`() {
+        val context = RuntimeEnvironment.getApplication()
+        val english = assertAllTapZonesDescribed(context, true, WeatherTapTarget.BREEZY)
+        assertTrue(english.getValue(R.id.tap_weather_place_d).endsWith("Open Breezy Weather"))
+        assertTrue(english.getValue(R.id.tap_detail_d).endsWith("Open Breezy Weather"))
+        assertTrue(english.getValue(R.id.tap_forecast_d0).endsWith("Open Breezy Weather"))
     }
 
     @Test
@@ -184,19 +194,18 @@ class WidgetAccessibilityTest {
             assertTrue(descriptions.getValue(R.id.tap_date_d).contains("Datum"))
             assertTrue(descriptions.getValue(R.id.tap_date_d).contains("Kalender öffnen"))
             assertEquals(
-                "Berlin, 4 Grad, Regen. Wetter-Einstellungen öffnen",
+                "Berlin, 4 Grad, Regen. Wetterkarte öffnen",
                 descriptions.getValue(R.id.tap_weather_place_d),
             )
             assertTrue(descriptions.getValue(R.id.tap_weather_top_d).contains("Berlin, 4 Grad, Regen"))
             assertTrue(descriptions.getValue(R.id.tap_detail_d).contains("Wetterdetails:"))
+            assertTrue(descriptions.getValue(R.id.tap_detail_d).endsWith("Wetterkarte öffnen"))
             assertEquals(
-                "Vorhersage Heute: Höchstwert 4 Grad, Tiefstwert -2 Grad, Schnee. " +
-                    "Breezy-Weather-Tagesvorhersage öffnen",
+                "Vorhersage Heute: Höchstwert 4 Grad, Tiefstwert -2 Grad, Schnee. Wetterkarte öffnen",
                 descriptions.getValue(R.id.tap_forecast_d0),
             )
             assertEquals(
-                "Vorhersage Freitag: Höchstwert 3 Grad, Tiefstwert 0 Grad, klar. " +
-                    "Breezy-Weather-Tagesvorhersage öffnen",
+                "Vorhersage Freitag: Höchstwert 3 Grad, Tiefstwert 0 Grad, klar. Wetterkarte öffnen",
                 descriptions.getValue(R.id.tap_forecast_d1),
             )
         }

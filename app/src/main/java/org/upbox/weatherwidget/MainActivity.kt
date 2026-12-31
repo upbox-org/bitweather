@@ -110,10 +110,11 @@ class MainActivity : Activity() {
                 pinWidgetArrived = false
                 pinMissing.visibility = View.GONE
                 if (appWidgetManager.isRequestPinAppWidgetSupported) {
+                    val callback = WidgetPinReceiver.successCallback(this, REQUEST_PIN_CALLBACK)
                     appWidgetManager.requestPinAppWidget(
                         ComponentName(this, BitweatherWidgetProvider::class.java),
                         null,
-                        null,
+                        callback,
                     )
                 } else {
                     pinMissing.visibility = View.VISIBLE
@@ -303,6 +304,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val EXTRA_FOCUS_PLACE_SEARCH = "focus_place_search"
+        private const val REQUEST_PIN_CALLBACK = 0x4253
         private const val KEY_PENDING_PIN_WIDGET_COUNT = "pending_pin_widget_count"
         private const val KEY_PENDING_PIN_WIDGET_ARRIVED = "pending_pin_widget_arrived"
     }

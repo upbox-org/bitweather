@@ -149,6 +149,9 @@
     <string name="widget_content_description_placeholder">Wetter</string>
     <string name="widget_breezy_opening">Breezy Weather wird geöffnet …</string>
     <string name="widget_breezy_missing">Breezy Weather ist nicht installiert</string>
+    <string name="widget_no_clock_found">Keine Uhr-App gefunden</string>
+    <string name="widget_no_calendar_found">Keine Kalender-App gefunden</string>
+    <string name="widget_no_browser_found">Kein Browser gefunden</string>
     <string name="widget_dir_n">N</string>
     <string name="widget_dir_ne">NO</string>
     <string name="widget_dir_e">O</string>
@@ -163,8 +166,8 @@
     <string name="widget_precip_hour_24">%1$d Uhr</string>
     <string name="tap_clock_description">Wecker öffnen</string>
     <string name="tap_date_description">Kalender öffnen</string>
-    <string name="tap_weather_description">Wetter-Einstellungen öffnen</string>
-    <string name="tap_forecast_description">Breezy-Weather-Tagesvorhersage öffnen</string>
+    <string name="tap_breezy_description">Breezy Weather öffnen</string>
+    <string name="tap_map_description">Wetterkarte öffnen</string>
     <string name="widget_condition_clear">klar</string>
     <string name="widget_condition_partly_cloudy">teils bewölkt</string>
     <string name="widget_condition_cloudy">bewölkt</string>

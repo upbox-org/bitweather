@@ -55,6 +55,7 @@ object BreezyForecastIntents {
     val PACKAGES: List<String> = listOf(PACKAGE, DEBUG_PACKAGE)
 
     const val ACTION_SUFFIX = ".ACTION_SHOW_DAILY_FORECAST"
+    const val MAIN_ACTION_SUFFIX = ".Main"
     const val KEY_DAILY_INDEX = "DAILY_INDEX"
 
     /** Place the index belongs to; Breezy opens its first place without it. */
@@ -64,6 +65,8 @@ object BreezyForecastIntents {
     const val REQUEST_CODE_BASE = 0x4257
 
     fun actionFor(packageName: String): String = packageName + ACTION_SUFFIX
+
+    fun mainActionFor(packageName: String): String = packageName + MAIN_ACTION_SUFFIX
 
     /** Prefers org.breezyweather and falls back to org.breezyweather.debug when installed. */
     fun resolvePackage(isInstalled: (String) -> Boolean): String? =

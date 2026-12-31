@@ -42,6 +42,12 @@ data class WidgetRenderState(
     val zoneId: ZoneId = ZoneId.systemDefault(),
     val is24Hour: Boolean = true,
     val stale: Boolean = snapshot != null && Staleness.isStale(snapshot, nowMillis),
+    val tapTarget: WeatherTapTarget =
+        if (snapshot?.source == org.upbox.weatherwidget.data.WeatherSource.BREEZY) {
+            WeatherTapTarget.BREEZY
+        } else {
+            WeatherTapTarget.OPEN_METEO_MAP
+        },
 )
 
 /** Localized plain-text descriptions for every interactive tap zone. */
@@ -156,8 +162,8 @@ object WidgetStringsFactory {
             a11yNoForecast = context.getString(R.string.widget_a11y_no_forecast),
             tapClock = context.getString(R.string.tap_clock_description),
             tapDate = context.getString(R.string.tap_date_description),
-            tapWeather = context.getString(R.string.tap_weather_description),
-            tapForecast = context.getString(R.string.tap_forecast_description),
+            tapBreezy = context.getString(R.string.tap_breezy_description),
+            tapMap = context.getString(R.string.tap_map_description),
             placeholder = WidgetLabels.PLACEHOLDER,
         )
     }
@@ -764,14 +770,18 @@ object WidgetBitmapRenderer {
         } else {
             weatherBase
         }
+        val tapTarget = when (state.tapTarget) {
+            WeatherTapTarget.BREEZY -> strings.tapBreezy
+            WeatherTapTarget.OPEN_METEO_MAP -> strings.tapMap
+        }
         return AccessibilityResult(
             root = root,
             taps = WidgetTapDescriptions(
                 clock = "$timeText. ${strings.tapClock}",
                 date = "$dateDescription. ${strings.tapDate}",
-                weather = "$weatherWithStale. ${strings.tapWeather}",
-                detail = "$detailsBase. ${strings.tapWeather}",
-                forecast = forecastBases.map { "$it. ${strings.tapForecast}" },
+                weather = "$weatherWithStale. $tapTarget",
+                detail = "$detailsBase. $tapTarget",
+                forecast = forecastBases.map { "$it. $tapTarget" },
             ),
         )
     }

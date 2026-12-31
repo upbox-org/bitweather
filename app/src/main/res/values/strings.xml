@@ -150,6 +150,9 @@
     <string name="widget_content_description_placeholder">Weather</string>
     <string name="widget_breezy_opening">Opening Breezy Weather…</string>
     <string name="widget_breezy_missing">Breezy Weather is not installed</string>
+    <string name="widget_no_clock_found">No clock app found</string>
+    <string name="widget_no_calendar_found">No calendar app found</string>
+    <string name="widget_no_browser_found">No browser found</string>
     <string name="widget_dir_n">N</string>
     <string name="widget_dir_ne">NE</string>
     <string name="widget_dir_e">E</string>
@@ -165,8 +168,8 @@
     <string name="widget_precip_hour_24">%1$02d:00</string>
     <string name="tap_clock_description">Open alarm clock</string>
     <string name="tap_date_description">Open calendar</string>
-    <string name="tap_weather_description">Open weather settings</string>
-    <string name="tap_forecast_description">Open Breezy Weather daily forecast</string>
+    <string name="tap_breezy_description">Open Breezy Weather</string>
+    <string name="tap_map_description">Open weather map</string>
     <string name="widget_condition_clear">clear</string>
     <string name="widget_condition_partly_cloudy">partly cloudy</string>
     <string name="widget_condition_cloudy">cloudy</string>

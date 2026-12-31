@@ -22,18 +22,19 @@ private data class RawBreezyDailyDateDto(
  * What Breezy is asked to open. [dailyIndex] counts in the list of [locationId],
  * Breezy's own id of that place (its `formattedId`). Without an id Breezy opens
  * its first place, so an index other than today never comes without one.
- * [startPage] asks for Breezy's normal start page instead, which names its place.
+ * [startPage] asks for Breezy's normal start page instead. [mainPage] opens
+ * Breezy's main page at [locationId] instead of a forecast day.
  */
 data class BreezyForecastResolution(
     val variant: BreezyVariant,
     val dailyIndex: Int,
     val locationId: String? = null,
     val startPage: Boolean = false,
+    val mainPage: Boolean = false,
 )
 
 /**
- * Resolves one widget forecast ISO date to the index in Breezy's own raw
- * daily array at tap time.
+ * Resolves widget taps to Breezy's own pages at tap time.
  *
  * The raw provider JSON is read directly (no BreezyParser filtering): daily
  * entries that lack temperatures still occupy their index. Any unreadable or
@@ -41,9 +42,9 @@ data class BreezyForecastResolution(
  * DetailsViewModel maps to its today index.
  *
  * Weather from Open-Meteo belongs to a place of bitweather, not of Breezy. The
- * day then opens in Breezy's nearest place within [NEAR_PLACE_KM]. If none is
- * known, also without the read permission or an answer, Breezy's start page
- * opens: the page of a day does not say which place it shows.
+ * day or page then opens in Breezy's nearest place within [NEAR_PLACE_KM]. If
+ * none is known, also without the read permission or an answer, Breezy's start
+ * page opens: the page of a day does not say which place it shows.
  */
 object BreezyForecastResolver {
     const val TODAY = -1
@@ -69,6 +70,62 @@ object BreezyForecastResolver {
         }
     }
 
+    /** Resolves a place or current-weather tap to Breezy's main page at that place. */
+    fun resolvePlace(
+        context: Context,
+        variants: List<BreezyVariant> = BreezyContract.VARIANTS,
+    ): BreezyForecastResolution? {
+        val app = context.applicationContext
+        val withoutAnswer = withoutAnswer(app, variants) ?: return null
+        val start = withoutAnswer.copy(startPage = true, mainPage = true)
+        if (!BreezyProviderAccess.hasPermission(app, withoutAnswer.variant)) return start
+        return try {
+            BreezyProviderAccess.requireCompatibleVersion(app, withoutAnswer.variant)
+            val location = locationFor(app, withoutAnswer.variant)
+            if (location == null || location.id.isBlank()) {
+                start
+            } else {
+                BreezyForecastResolution(
+                    variant = withoutAnswer.variant,
+                    dailyIndex = TODAY,
+                    locationId = location.id,
+                    startPage = false,
+                    mainPage = true,
+                )
+            }
+        } catch (_: Exception) {
+            start
+        }
+    }
+
+    /** Resolves the detail row to Breezy's page of today for the widget's place. */
+    fun resolveToday(
+        context: Context,
+        variants: List<BreezyVariant> = BreezyContract.VARIANTS,
+    ): BreezyForecastResolution? {
+        val app = context.applicationContext
+        val withoutAnswer = withoutAnswer(app, variants) ?: return null
+        val fallback = withoutAnswer.copy(dailyIndex = TODAY, mainPage = false)
+        if (!BreezyProviderAccess.hasPermission(app, withoutAnswer.variant)) return fallback
+        return try {
+            BreezyProviderAccess.requireCompatibleVersion(app, withoutAnswer.variant)
+            val location = locationFor(app, withoutAnswer.variant)
+            if (location == null || location.id.isBlank()) {
+                fallback
+            } else {
+                BreezyForecastResolution(
+                    variant = withoutAnswer.variant,
+                    dailyIndex = TODAY,
+                    locationId = location.id,
+                    startPage = false,
+                    mainPage = false,
+                )
+            }
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
     /** What to open when Breezy says nothing useful; null if Breezy is not installed. */
     fun withoutAnswer(
         context: Context,
@@ -81,6 +138,20 @@ object BreezyForecastResolver {
             ?: return null
         return BreezyForecastResolution(variant, TODAY, startPage = openMeteoPlace(app) != null)
     }
+
+    /** Place tap fallback used when the provider does not answer within the limit. */
+    fun placeWithoutAnswer(
+        context: Context,
+        variants: List<BreezyVariant> = BreezyContract.VARIANTS,
+    ): BreezyForecastResolution? =
+        withoutAnswer(context, variants)?.copy(startPage = true, mainPage = true)
+
+    /** Detail tap fallback used when the provider does not answer within the limit. */
+    fun todayWithoutAnswer(
+        context: Context,
+        variants: List<BreezyVariant> = BreezyContract.VARIANTS,
+    ): BreezyForecastResolution? =
+        withoutAnswer(context, variants)?.copy(dailyIndex = TODAY, mainPage = false)
 
     /** The widget's place if its weather came from Open-Meteo, else null. */
     private fun openMeteoPlace(context: Context): Place? =

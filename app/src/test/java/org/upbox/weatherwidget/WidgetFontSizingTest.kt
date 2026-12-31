@@ -100,8 +100,8 @@ class WidgetFontSizingTest {
             a11yNoForecast = "Keine Vorhersagedaten",
             tapClock = "Wecker öffnen",
             tapDate = "Kalender öffnen",
-            tapWeather = "bitweather-Einstellungen öffnen",
-            tapForecast = "Breezy-Weather-Tagesvorhersage öffnen",
+            tapBreezy = "Breezy Weather öffnen",
+            tapMap = "Wetterkarte öffnen",
         )
     } else {
         WidgetStrings(
@@ -125,8 +125,8 @@ class WidgetFontSizingTest {
             a11yNoForecast = "No forecast data",
             tapClock = "Open alarm clock",
             tapDate = "Open calendar",
-            tapWeather = "Open bitweather settings",
-            tapForecast = "Open Breezy Weather daily forecast",
+            tapBreezy = "Open Breezy Weather",
+            tapMap = "Open weather map",
         )
     }
 

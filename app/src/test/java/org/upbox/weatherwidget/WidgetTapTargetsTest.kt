@@ -140,7 +140,7 @@ class WidgetTapTargetsTest {
         assertTrue(apps.any { it.component == fakeCalendar })
         assertTrue(apps.all { it.label.isNotBlank() })
 
-        val clockIntent = WidgetTapIntents.clockIntent(context, fakeClock.flattenToString())
+        val clockIntent = WidgetTapIntents.clockTargetIntent(context, fakeClock.flattenToString())!!
         assertEquals(Intent.ACTION_MAIN, clockIntent.action)
         assertTrue(clockIntent.hasCategory(Intent.CATEGORY_LAUNCHER))
         assertEquals(fakeClock, clockIntent.component)
@@ -150,11 +150,11 @@ class WidgetTapTargetsTest {
         assertEquals(fakeClock, Shadows.shadowOf(clockPending).savedIntent.component)
         assertTrue(Shadows.shadowOf(clockPending).isImmutable)
 
-        val dateIntent = WidgetTapIntents.calendarIntent(
+        val dateIntent = WidgetTapIntents.calendarTargetIntent(
             context,
             1234L,
             fakeCalendar.flattenToString(),
-        )
+        )!!
         assertEquals(fakeCalendar, dateIntent.component)
         assertEquals(Intent.ACTION_MAIN, dateIntent.action)
         assertTrue(dateIntent.hasCategory(Intent.CATEGORY_LAUNCHER))
@@ -168,8 +168,8 @@ class WidgetTapTargetsTest {
 
         val selectedClock = fakeClock.flattenToString()
         val selectedDate = fakeCalendar.flattenToString()
-        assertEquals(fakeClock, WidgetTapIntents.clockIntent(context, selectedClock).component)
-        assertEquals(fakeCalendar, WidgetTapIntents.calendarIntent(context, 1234L, selectedDate).component)
+        assertEquals(fakeClock, WidgetTapIntents.clockTargetIntent(context, selectedClock)?.component)
+        assertEquals(fakeCalendar, WidgetTapIntents.calendarTargetIntent(context, 1234L, selectedDate)?.component)
 
         shadowPackageManager.removePackage("com.example.goneclock")
         shadowPackageManager.removePackage("com.example.gonecalendar")
@@ -177,15 +177,15 @@ class WidgetTapTargetsTest {
         shadowPackageManager.removeActivity(fakeCalendar)
 
         // System alarm clock / calendar defaults are used again.
-        val clockFallback = WidgetTapIntents.clockIntent(context, selectedClock)
+        val clockFallback = WidgetTapIntents.clockTargetIntent(context, selectedClock)!!
         assertEquals(AlarmClockProvider.ACTION_SHOW_ALARMS, clockFallback.action)
         assertNull(clockFallback.component)
-        val dateFallback = WidgetTapIntents.calendarIntent(context, 1234L, selectedDate)
+        val dateFallback = WidgetTapIntents.calendarTargetIntent(context, 1234L, selectedDate)!!
         assertEquals(Intent.ACTION_VIEW, dateFallback.action)
         assertEquals("content://com.android.calendar/time/1234", dateFallback.data.toString())
         assertNull(dateFallback.component)
 
-        // Without a system target the existing bitweather settings fallback stays.
+        // Without a system target a short toast is shown, never bitweather's Settings.
         shadowPackageManager.removeResolveInfosForIntent(
             Intent(AlarmClockProvider.ACTION_SHOW_ALARMS),
             "com.example.systemclock",
@@ -195,10 +195,20 @@ class WidgetTapTargetsTest {
             "com.example.systemcalendar",
         )
         // Invalid stored component names also fall back rather than crashing.
-        val clockNoSystem = WidgetTapIntents.clockIntent(context, "not-a-component")
-        assertEquals(ConfigActivity::class.java.name, clockNoSystem.component?.className)
-        val dateNoSystem = WidgetTapIntents.calendarIntent(context, 1234L, "bad/name/extra")
-        assertEquals(ConfigActivity::class.java.name, dateNoSystem.component?.className)
+        val clockNoSystem = WidgetTapIntents.clockTargetIntent(context, "not-a-component")
+        assertNull(clockNoSystem)
+        val dateNoSystem = WidgetTapIntents.calendarTargetIntent(context, 1234L, "bad/name/extra")
+        assertNull(dateNoSystem)
+        val clockPending = WidgetTapIntents.clockPendingIntent(context, "not-a-component")
+        val datePending = WidgetTapIntents.datePendingIntent(context, 1234L, "bad/name/extra")
+        assertEquals(
+            BreezyForecastTapActivity::class.java.name,
+            Shadows.shadowOf(clockPending).savedIntent.component?.className,
+        )
+        assertEquals(
+            BreezyForecastTapActivity::class.java.name,
+            Shadows.shadowOf(datePending).savedIntent.component?.className,
+        )
     }
 
     @Test

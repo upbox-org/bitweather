@@ -164,8 +164,8 @@ class BitweatherWidgetProviderTest {
             a11yNoForecast = "Keine Vorhersagedaten",
             tapClock = "Wecker öffnen",
             tapDate = "Kalender öffnen",
-            tapWeather = "bitweather-Einstellungen öffnen",
-            tapForecast = "Breezy-Weather-Tagesvorhersage öffnen",
+            tapBreezy = "Breezy Weather öffnen",
+            tapMap = "Wetterkarte öffnen",
         )
     } else {
         WidgetStrings(
@@ -189,8 +189,8 @@ class BitweatherWidgetProviderTest {
             a11yNoForecast = "No forecast data",
             tapClock = "Open alarm clock",
             tapDate = "Open calendar",
-            tapWeather = "Open bitweather settings",
-            tapForecast = "Open Breezy Weather daily forecast",
+            tapBreezy = "Open Breezy Weather",
+            tapMap = "Open weather map",
         )
     }
 
@@ -369,7 +369,7 @@ class BitweatherWidgetProviderTest {
         assertEquals("No data", render.placeTempText)
         assertEquals(listOf("--", "--", "--", "--", "--"), render.forecastLabels)
         assertTrue(render.contentDescription.contains("No weather data"))
-        assertEquals("No forecast data. Open Breezy Weather daily forecast", render.tapDescriptions.forecast[0])
+        assertEquals("No forecast data. Open weather map", render.tapDescriptions.forecast[0])
         assertEquals(864, render.bitmap.width)
         assertEquals(420, render.bitmap.height)
     }

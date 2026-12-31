@@ -39,12 +39,15 @@ import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.FileWeatherCache
 import org.upbox.weatherwidget.data.Gzip
 import org.upbox.weatherwidget.data.Place
+import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
+import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +63,9 @@ class BreezyForecastTapTest {
 
     @Before
     fun setUp() {
+        context.getSharedPreferences(SharedPrefsWeatherSettings.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        java.io.File(context.filesDir, FileWeatherCache.FILE_NAME).delete()
         FakeBreezyProvider.reset()
         Robolectric.setupContentProvider(
             FakeBreezyProvider::class.java,
@@ -275,6 +281,18 @@ class BreezyForecastTapTest {
     private fun tap(date: String): ActivityController<BreezyForecastTapActivity> {
         val intent = Intent(context, BreezyForecastTapActivity::class.java)
             .putExtra(WidgetTapIntents.EXTRA_DATE, date)
+        return Robolectric.buildActivity(BreezyForecastTapActivity::class.java, intent).setup()
+    }
+
+    private fun tapAction(
+        action: WidgetTapAction,
+        date: String? = null,
+        column: Int = -1,
+    ): ActivityController<BreezyForecastTapActivity> {
+        val intent = Intent(context, BreezyForecastTapActivity::class.java)
+            .putExtra(WidgetTapIntents.EXTRA_ACTION, action.name)
+        if (column >= 0) intent.putExtra(WidgetTapIntents.EXTRA_COLUMN, column)
+        if (date != null) intent.putExtra(WidgetTapIntents.EXTRA_DATE, date)
         return Robolectric.buildActivity(BreezyForecastTapActivity::class.java, intent).setup()
     }
 
@@ -685,14 +703,79 @@ class BreezyForecastTapTest {
     }
 
     @Test
-    fun `tap after uninstalling Breezy explains it and opens the settings`() {
+    fun `place tap opens Breezy main page at the widget place`() {
+        twoPlaces(city, here)
+        widgetShows(WeatherSource.BREEZY, 52.52, 13.41)
+        tapAction(WidgetTapAction.WEATHER_PLACE)
+        awaitLookup()
+        val started = nextStarted()!!
+        assertEquals(BreezyForecastIntents.mainActionFor(standard), started.action)
+        assertEquals(standard, started.`package`)
+        assertEquals(here.id, started.getStringExtra(BreezyForecastIntents.KEY_LOCATION_ID))
+        assertFalse(started.hasExtra(BreezyForecastIntents.KEY_DAILY_INDEX))
+    }
+
+    @Test
+    fun `place tap without a known place opens Breezy start page`() {
+        twoPlaces(city, here)
+        widgetShows(WeatherSource.OPEN_METEO, 52.82, 13.41)
+        tapAction(WidgetTapAction.WEATHER_PLACE)
+        awaitLookup()
+        assertStartPage("no near place", nextStarted()!!)
+    }
+
+    @Test
+    fun `detail row opens Breezy today at the widget place`() {
+        twoPlaces(city, here)
+        widgetShows(WeatherSource.BREEZY, 52.52, 13.41)
+        tapAction(WidgetTapAction.DETAIL)
+        awaitLookup()
+        val started = nextStarted()!!
+        assertEquals("org.breezyweather.ACTION_SHOW_DAILY_FORECAST", started.action)
+        assertEquals(-1, started.getIntExtra("DAILY_INDEX", -99))
+        assertEquals(here.id, started.getStringExtra("MAIN_ACTIVITY_LOCATION_FORMATTED_ID"))
+        assertEquals(here.id to LocalDate.parse("2026-12-21"), openedByBreezy(started))
+    }
+
+    @Test
+    fun `forecast placeholder opens Breezy main page like place`() {
+        twoPlaces(city, here)
+        widgetShows(WeatherSource.BREEZY, 52.52, 13.41)
+        tapAction(WidgetTapAction.FORECAST, date = null, column = 3)
+        awaitLookup()
+        val started = nextStarted()!!
+        assertEquals(BreezyForecastIntents.mainActionFor(standard), started.action)
+        assertEquals(here.id, started.getStringExtra(BreezyForecastIntents.KEY_LOCATION_ID))
+        assertFalse(started.hasExtra(BreezyForecastIntents.KEY_DAILY_INDEX))
+    }
+
+    @Test
+    fun `tap without Breezy opens Open-Meteo map in the browser`() {
         Shadows.shadowOf(packageManager).removePackage(standard)
+        val previous = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        try {
+            val tap = tap("2026-12-23")
+            awaitLookup()
+            val started = nextStarted()!!
+            assertEquals(Intent.ACTION_VIEW, started.action)
+            assertEquals(
+                "https://maps.open-meteo.com/?time=2026-12-23T1200#8/52.52/13.41",
+                started.data.toString(),
+            )
+            assertTrue(tap.get().isFinishing)
+        } finally {
+            TimeZone.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun `tap without Breezy in Breezy only mode shows toast and opens nothing`() {
+        Shadows.shadowOf(packageManager).removePackage(standard)
+        SharedPrefsWeatherSettings(context).mode = SourceMode.BREEZY_ONLY
         val tap = tap("2026-12-23")
         awaitLookup()
-        assertEquals(
-            ComponentName(context, ConfigActivity::class.java),
-            nextStarted()!!.component,
-        )
+        assertNull(nextStarted())
         assertEquals(
             context.getString(R.string.widget_breezy_missing),
             ShadowToast.getTextOfLatestToast(),

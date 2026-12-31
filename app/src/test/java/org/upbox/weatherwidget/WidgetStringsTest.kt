@@ -131,8 +131,8 @@ class WidgetStringsTest {
         val tapKeys = listOf(
             "tap_clock_description",
             "tap_date_description",
-            "tap_weather_description",
-            "tap_forecast_description",
+            "tap_breezy_description",
+            "tap_map_description",
         )
         val allKeys = a11yKeys + conditionKeys + tapKeys
         for (key in allKeys) {
@@ -142,6 +142,14 @@ class WidgetStringsTest {
         assertEquals("%1\$d degrees", english.getValue("widget_a11y_degrees"))
         assertEquals("%1\$d Grad", german.getValue("widget_a11y_degrees"))
         assertEquals("Wecker öffnen", german.getValue("tap_clock_description"))
+        assertEquals("Breezy Weather öffnen", german.getValue("tap_breezy_description"))
+        assertEquals("Wetterkarte öffnen", german.getValue("tap_map_description"))
+        assertEquals("No clock app found", english.getValue("widget_no_clock_found"))
+        assertEquals("No calendar app found", english.getValue("widget_no_calendar_found"))
+        assertEquals("No browser found", english.getValue("widget_no_browser_found"))
+        assertEquals("Keine Uhr-App gefunden", german.getValue("widget_no_clock_found"))
+        assertEquals("Keine Kalender-App gefunden", german.getValue("widget_no_calendar_found"))
+        assertEquals("Kein Browser gefunden", german.getValue("widget_no_browser_found"))
         assertEquals("Vorhersage %1\$s: Höchstwert %2\$s, Tiefstwert %3\$s, %4\$s", german.getValue("widget_a11y_forecast"))
     }
 

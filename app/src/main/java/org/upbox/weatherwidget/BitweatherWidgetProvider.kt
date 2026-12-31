@@ -39,6 +39,7 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray,
     ) {
         appWidgetIds.forEach { id ->
+            WidgetConfigState(context).markSeenIfAbsent(id)
             updateWidget(context, appWidgetManager, id)
         }
         if (appWidgetIds.isNotEmpty()) {
@@ -53,8 +54,19 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: Bundle,
     ) {
+        WidgetConfigState(context).markSeenIfAbsent(appWidgetId)
         updateWidget(context, appWidgetManager, appWidgetId, newOptions)
         WidgetClockTicker.scheduleNextTick(context)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        WidgetConfigState(context).remove(appWidgetIds)
+        super.onDeleted(context, appWidgetIds)
+    }
+
+    override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
+        WidgetConfigState(context).restore(oldWidgetIds, newWidgetIds)
+        super.onRestored(context, oldWidgetIds, newWidgetIds)
     }
 
     override fun onEnabled(context: Context) {
@@ -122,6 +134,7 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
         now: Long,
     ) {
         val app = context.applicationContext
+        WidgetConfigState(app).markSeenIfAbsent(appWidgetId)
         val options = optionsOverride ?: manager.getAppWidgetOptions(appWidgetId)
         val sizeOptions = WidgetOptions(
             minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0),
@@ -147,6 +160,7 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
             zoneId = zoneId,
             is24Hour = DateFormat.is24HourFormat(app),
             stale = snapshot != null && Staleness.isStale(snapshot, now),
+            tapTarget = WeatherTapPolicy.target(app, snapshot),
         )
         val display = WidgetUnknownSize.displaySize(app)
         val displayWidthDp = display.widthPx / density
@@ -254,14 +268,22 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
             nowMillis,
             state.display.dateTapTarget,
         )
-        val configTap = WidgetTapIntents.configPendingIntent(context)
+        val weatherTopTap = WidgetTapIntents.weatherPendingIntent(
+            context,
+            WidgetTapAction.WEATHER_TOP,
+        )
+        val weatherPlaceTap = WidgetTapIntents.weatherPendingIntent(
+            context,
+            WidgetTapAction.WEATHER_PLACE,
+        )
+        val detailTap = WidgetTapIntents.weatherPendingIntent(context, WidgetTapAction.DETAIL)
         val descriptions = render.tapDescriptions
 
         views.setOnClickPendingIntent(R.id.tap_clock_d, clockTap)
-        views.setOnClickPendingIntent(R.id.tap_weather_top_d, configTap)
+        views.setOnClickPendingIntent(R.id.tap_weather_top_d, weatherTopTap)
         views.setOnClickPendingIntent(R.id.tap_date_d, dateTap)
-        views.setOnClickPendingIntent(R.id.tap_weather_place_d, configTap)
-        views.setOnClickPendingIntent(R.id.tap_detail_d, configTap)
+        views.setOnClickPendingIntent(R.id.tap_weather_place_d, weatherPlaceTap)
+        views.setOnClickPendingIntent(R.id.tap_detail_d, detailTap)
         views.setContentDescription(R.id.tap_clock_d, descriptions.clock)
         views.setContentDescription(R.id.tap_weather_top_d, descriptions.weather)
         views.setContentDescription(R.id.tap_date_d, descriptions.date)
@@ -269,9 +291,9 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
         views.setContentDescription(R.id.tap_detail_d, descriptions.detail)
 
         views.setOnClickPendingIntent(R.id.tap_clock_n, clockTap)
-        views.setOnClickPendingIntent(R.id.tap_weather_top_n, configTap)
+        views.setOnClickPendingIntent(R.id.tap_weather_top_n, weatherTopTap)
         views.setOnClickPendingIntent(R.id.tap_date_n, dateTap)
-        views.setOnClickPendingIntent(R.id.tap_weather_place_n, configTap)
+        views.setOnClickPendingIntent(R.id.tap_weather_place_n, weatherPlaceTap)
         views.setContentDescription(R.id.tap_clock_n, descriptions.clock)
         views.setContentDescription(R.id.tap_weather_top_n, descriptions.weather)
         views.setContentDescription(R.id.tap_date_n, descriptions.date)
@@ -294,7 +316,12 @@ class BitweatherWidgetProvider : AppWidgetProvider() {
             R.id.tap_forecast_n4,
         )
         targets.forEachIndexed { column, target ->
-            val pending = WidgetTapIntents.forecastPendingIntent(context, target)
+            val pending = WidgetTapIntents.weatherPendingIntent(
+                context,
+                WidgetTapAction.FORECAST,
+                column = column,
+                date = target?.date,
+            )
             val description = descriptions.forecast.getOrElse(column) { descriptions.weather }
             // Set the same description and target on both layers so the
             // inactive variant is never an unlabeled tap zone.

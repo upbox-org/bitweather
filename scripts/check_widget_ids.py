@@ -30,7 +30,6 @@ LAYOUT_NUMBERS = {"layout/widget_bitweather": 0x7F08000B}
 # Launchers, home screens and the taps of an old version know these by name.
 FIXED_CLASSES = {
     "org.upbox.weatherwidget.BitweatherWidgetProvider": "receiver",
-    "org.upbox.weatherwidget.WidgetActionReceiver": "receiver",
     "org.upbox.weatherwidget.BreezyForecastTapActivity": "activity",
     "org.upbox.weatherwidget.ConfigActivity": "activity",
     "org.upbox.weatherwidget.MainActivity": "activity",

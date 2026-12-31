@@ -3,17 +3,24 @@
 package org.upbox.weatherwidget
 
 import android.app.AlarmManager
+import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.provider.AlarmClock
+import android.view.View
+import android.widget.FrameLayout
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,13 +31,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowAppWidgetManager
 import org.robolectric.shadows.ShadowPackageManager
-import org.robolectric.shadows.ShadowToast
 import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.Current
 import org.upbox.weatherwidget.data.Daily
 import org.upbox.weatherwidget.data.FileWeatherCache
+import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.Place
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.TemperatureUnit
@@ -39,13 +47,17 @@ import org.upbox.weatherwidget.data.WeatherSource
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
 import org.upbox.weatherwidget.data.WidgetTextSize
 import java.io.File
-import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WidgetTapIntentsTest {
 
-    private val context = RuntimeEnvironment.getApplication()
+    private val context: Context = RuntimeEnvironment.getApplication()
+    private val app: Application get() = context as Application
     private val packageManager get() = context.packageManager
 
     @Before
@@ -67,115 +79,200 @@ class WidgetTapIntentsTest {
                 enabled = true
             }
         }
-        val shadow = Shadows.shadowOf(packageManager) as ShadowPackageManager
-        shadow.installPackage(info)
+        (Shadows.shadowOf(packageManager) as ShadowPackageManager).installPackage(info)
     }
 
-    private fun target(column: Int = 0, date: String = "2026-12-17"): BreezyForecastTarget =
-        BreezyForecastTarget(
-            column = column,
-            date = date,
-        )
-
-    @Test
-    fun `Breezy forecast tap uses non-exported resolver activity with date and column`() {
-        installBreezy("org.breezyweather")
-        installBreezy("org.breezyweather.debug")
-        val target = target(column = 2, date = "2026-12-21")
-        val pending = WidgetTapIntents.createBreezyForecastPendingIntent(context, target)
-        assertNotNull(pending)
-        val saved = Shadows.shadowOf(pending).savedIntent
-        assertEquals(BreezyForecastTapActivity::class.java.name, saved.component?.className)
-        assertEquals(2, saved.getIntExtra(WidgetTapIntents.EXTRA_COLUMN, -1))
-        assertEquals("2026-12-21", saved.getStringExtra(WidgetTapIntents.EXTRA_DATE))
-        assertEquals(-1, saved.getIntExtra("DAILY_INDEX", -1))
-        assertTrue(saved.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
-        assertTrue(saved.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
-        assertEquals(
-            BreezyForecastIntents.requestCodeForColumn(2),
-            Shadows.shadowOf(pending).requestCode,
-        )
-        assertTrue(Shadows.shadowOf(pending).isImmutable)
-    }
-
-    @Test
-    fun `Breezy debug package alone still enables the resolver tap`() {
-        installBreezy("org.breezyweather.debug")
-        val pending = WidgetTapIntents.createBreezyForecastPendingIntent(context, target())
-        assertNotNull(pending)
-        val saved = Shadows.shadowOf(pending).savedIntent
-        assertEquals(BreezyForecastTapActivity::class.java.name, saved.component?.className)
-        assertEquals("2026-12-17", saved.getStringExtra(WidgetTapIntents.EXTRA_DATE))
-    }
-
-    @Test
-    fun `missing Breezy falls back to receiver toast and bitweather settings`() {
-        val target = target(column = 1, date = "2026-12-21")
-        val pending = WidgetTapIntents.forecastPendingIntent(context, target)
-        val shadow = Shadows.shadowOf(pending)
-        assertTrue(shadow.isBroadcast)
-        val fallback = shadow.savedIntent
-        assertEquals(WidgetTapIntents.ACTION_FORECAST_FALLBACK, fallback.action)
-        assertEquals(
-            WidgetActionReceiver::class.java.name,
-            fallback.component?.className,
-        )
-        assertEquals(1, fallback.getIntExtra(WidgetTapIntents.EXTRA_COLUMN, -1))
-        assertEquals("2026-12-21", fallback.getStringExtra(WidgetTapIntents.EXTRA_DATE))
-        assertEquals(-1, fallback.getIntExtra("DAILY_INDEX", -1))
-
-        WidgetActionReceiver().onReceive(context, fallback)
-        assertEquals(
-            "Breezy Weather is not installed",
-            ShadowToast.getTextOfLatestToast(),
-        )
-        val started = Shadows.shadowOf(context as android.app.Application).nextStartedActivity
-        assertNotNull(started)
-        assertEquals(ConfigActivity::class.java.name, started.component?.className)
-        assertTrue(started.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
-    }
-
-    @Test
-    fun `placeholder forecast column opens bitweather settings`() {
-        val pending = WidgetTapIntents.forecastPendingIntent(context, null)
-        val saved = Shadows.shadowOf(pending).savedIntent
-        assertEquals(ConfigActivity::class.java.name, saved.component?.className)
-    }
-
-    @Test
-    fun `clock and date intents prefer system apps and fall back to config`() {
-        // Unresolvable targets fall back to ConfigActivity.
-        val clockFallback = WidgetTapIntents.clockIntent(context)
-        assertEquals(ConfigActivity::class.java.name, clockFallback.component?.className)
-        val dateFallback = WidgetTapIntents.calendarIntent(context, 1234L)
-        assertEquals(ConfigActivity::class.java.name, dateFallback.component?.className)
-
+    private fun installSystemResolvers() {
         val shadowPm = Shadows.shadowOf(packageManager) as ShadowPackageManager
-        val clockResolve = android.content.pm.ResolveInfo().apply {
-            activityInfo = android.content.pm.ActivityInfo().apply {
-                packageName = "com.example.clock"
-                name = "ClockActivity"
-            }
-        }
-        shadowPm.addResolveInfoForIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS), clockResolve)
-        val calendarResolve = android.content.pm.ResolveInfo().apply {
-            activityInfo = android.content.pm.ActivityInfo().apply {
-                packageName = "com.example.calendar"
-                name = "CalendarActivity"
-            }
-        }
+        shadowPm.addResolveInfoForIntent(
+            Intent(AlarmClock.ACTION_SHOW_ALARMS),
+            ResolveInfo().apply {
+                activityInfo = ActivityInfo().apply {
+                    packageName = "com.example.systemclock"
+                    name = "ClockActivity"
+                }
+            },
+        )
         shadowPm.addResolveInfoForIntent(
             Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time/1234")),
-            calendarResolve,
+            ResolveInfo().apply {
+                activityInfo = ActivityInfo().apply {
+                    packageName = "com.example.systemcalendar"
+                    name = "CalendarActivity"
+                }
+            },
         )
-        val clock = WidgetTapIntents.clockIntent(context)
-        assertEquals(AlarmClock.ACTION_SHOW_ALARMS, clock.action)
-        assertNull(clock.component)
-        val calendar = WidgetTapIntents.calendarIntent(context, 1234L)
-        assertEquals(Intent.ACTION_VIEW, calendar.action)
-        assertEquals("content://com.android.calendar/time/1234", calendar.data.toString())
     }
 
+    private fun snapshot(): WeatherSnapshot = WeatherSnapshot(
+        place = Place("Berlin", 52.52, 13.41),
+        current = Current(4.2, Condition.RAIN, false),
+        daily = listOf(
+            Daily("2026-12-17", 4.0, -2.0, Condition.SNOW),
+            Daily("2026-12-18", 3.0, 0.0, Condition.CLEAR),
+        ),
+        updatedAt = 1_800_000_000_000L,
+        source = WeatherSource.OPEN_METEO,
+    )
+
+    @Test
+    fun `weather taps use the non-exported resolver activity for every action`() {
+        val targets = listOf(
+            WidgetTapAction.WEATHER_TOP to WidgetTapIntents.weatherPendingIntent(
+                context,
+                WidgetTapAction.WEATHER_TOP,
+            ),
+            WidgetTapAction.WEATHER_PLACE to WidgetTapIntents.weatherPendingIntent(
+                context,
+                WidgetTapAction.WEATHER_PLACE,
+            ),
+            WidgetTapAction.DETAIL to WidgetTapIntents.weatherPendingIntent(
+                context,
+                WidgetTapAction.DETAIL,
+            ),
+        ) + (0 until WidgetForecast.COLUMNS).map { column ->
+            WidgetTapAction.FORECAST to WidgetTapIntents.weatherPendingIntent(
+                context,
+                WidgetTapAction.FORECAST,
+                column = column,
+                date = "2026-12-21",
+            )
+        }
+        val requestCodes = targets.map { (_, pending) -> Shadows.shadowOf(pending).requestCode }
+        assertEquals(requestCodes.size, requestCodes.distinct().size)
+        for ((action, pending) in targets) {
+            val shadow = Shadows.shadowOf(pending)
+            assertTrue(shadow.isImmutable)
+            val saved = shadow.savedIntent
+            assertEquals(BreezyForecastTapActivity::class.java.name, saved.component?.className)
+            assertEquals(action.name, saved.getStringExtra(WidgetTapIntents.EXTRA_ACTION))
+            assertTrue(saved.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+            assertTrue(saved.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
+            assertFalse(saved.component?.className == ConfigActivity::class.java.name)
+            assertFalse(saved.component?.className == MainActivity::class.java.name)
+        }
+        val saved = Shadows.shadowOf(targets[3].second).savedIntent
+        assertEquals(0, saved.getIntExtra(WidgetTapIntents.EXTRA_COLUMN, -1))
+        assertEquals("2026-12-21", saved.getStringExtra(WidgetTapIntents.EXTRA_DATE))
+    }
+
+    @Test
+    fun `forecast placeholder column still uses resolver without a date`() {
+        val pending = WidgetTapIntents.weatherPendingIntent(
+            context,
+            WidgetTapAction.FORECAST,
+            column = 4,
+            date = null,
+        )
+        val saved = Shadows.shadowOf(pending).savedIntent
+        assertEquals(BreezyForecastTapActivity::class.java.name, saved.component?.className)
+        assertEquals(WidgetTapAction.FORECAST.name, saved.getStringExtra(WidgetTapIntents.EXTRA_ACTION))
+        assertEquals(4, saved.getIntExtra(WidgetTapIntents.EXTRA_COLUMN, -1))
+        assertNull(saved.getStringExtra(WidgetTapIntents.EXTRA_DATE))
+    }
+
+    @Test
+    fun `missing clock and calendar targets use resolver with short toast actions`() {
+        val clockTarget = WidgetTapIntents.clockTargetIntent(context)
+        val dateTarget = WidgetTapIntents.calendarTargetIntent(context, 1234L)
+        assertNull(clockTarget)
+        assertNull(dateTarget)
+
+        val clockPending = WidgetTapIntents.clockPendingIntent(context)
+        val datePending = WidgetTapIntents.datePendingIntent(context, 1234L)
+        val clockSaved = Shadows.shadowOf(clockPending).savedIntent
+        val dateSaved = Shadows.shadowOf(datePending).savedIntent
+        assertEquals(BreezyForecastTapActivity::class.java.name, clockSaved.component?.className)
+        assertEquals(WidgetTapAction.CLOCK_MISSING.name, clockSaved.getStringExtra(WidgetTapIntents.EXTRA_ACTION))
+        assertEquals(BreezyForecastTapActivity::class.java.name, dateSaved.component?.className)
+        assertEquals(WidgetTapAction.CALENDAR_MISSING.name, dateSaved.getStringExtra(WidgetTapIntents.EXTRA_ACTION))
+        assertNotEquals(ConfigActivity::class.java.name, clockSaved.component?.className)
+        assertNotEquals(ConfigActivity::class.java.name, dateSaved.component?.className)
+    }
+
+    @Test
+    fun `clock and date intents prefer system apps and chosen apps`() {
+        installSystemResolvers()
+        val clock = WidgetTapIntents.clockTargetIntent(context)
+        assertEquals(AlarmClock.ACTION_SHOW_ALARMS, clock?.action)
+        assertNull(clock?.component)
+        val calendar = WidgetTapIntents.calendarTargetIntent(context, 1234L)
+        assertEquals(Intent.ACTION_VIEW, calendar?.action)
+        assertEquals("content://com.android.calendar/time/1234", calendar?.data.toString())
+        assertNull(calendar?.component)
+
+        val chosen = ComponentName("com.example.chosen", "com.example.chosen.ClockActivity")
+        val info = (Shadows.shadowOf(packageManager) as ShadowPackageManager)
+            .addActivityIfNotPresent(chosen)
+        info.enabled = true
+        (Shadows.shadowOf(packageManager) as ShadowPackageManager).addIntentFilterForActivity(
+            chosen,
+            android.content.IntentFilter(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            },
+        )
+        val chosenClock = WidgetTapIntents.clockTargetIntent(context, chosen.flattenToString())
+        assertEquals(chosen, chosenClock?.component)
+        val chosenDate = WidgetTapIntents.calendarTargetIntent(context, 1234L, chosen.flattenToString())
+        assertEquals(chosen, chosenDate?.component)
+    }
+
+    @Test
+    fun `no PendingIntent of the remote views leads to ConfigActivity or MainActivity`() {
+        installSystemResolvers()
+        FileWeatherCache.forContext(context).write(snapshot())
+        val now = Instant.parse("2026-12-17T10:05:00Z").toEpochMilli()
+        val ids = listOf(
+            R.id.tap_clock_d, R.id.tap_weather_top_d, R.id.tap_date_d,
+            R.id.tap_weather_place_d, R.id.tap_detail_d,
+            R.id.tap_forecast_d0, R.id.tap_forecast_d1, R.id.tap_forecast_d2,
+            R.id.tap_forecast_d3, R.id.tap_forecast_d4,
+            R.id.tap_clock_n, R.id.tap_weather_top_n, R.id.tap_date_n,
+            R.id.tap_weather_place_n,
+            R.id.tap_forecast_n0, R.id.tap_forecast_n1, R.id.tap_forecast_n2,
+            R.id.tap_forecast_n3, R.id.tap_forecast_n4,
+        )
+        for (withBreezy in listOf(true, false)) {
+            if (withBreezy) installBreezy("org.breezyweather") else {
+                runCatching { Shadows.shadowOf(packageManager).removePackage("org.breezyweather") }
+            }
+            for (detailEnabled in listOf(true, false)) {
+                val display = WidgetDisplaySettings(
+                    detailEnabled = detailEnabled,
+                    slots = WidgetDisplaySettings.defaults().slots,
+                )
+                val state = WidgetRenderState(
+                    snapshot = snapshot(),
+                    nowMillis = now,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
+                    display = display,
+                    font = FontCatalog.load(context).resolve(null),
+                    strings = WidgetStringsFactory.fromContext(context),
+                    locale = Locale.US,
+                    zoneId = ZoneId.of("Europe/Berlin"),
+                    is24Hour = true,
+                    stale = false,
+                )
+                val render = WidgetBitmapRenderer.render(context, state, 864, 420, 2.75f)
+                val views = BitweatherWidgetProvider().buildRemoteViews(context, state, render, now)
+                val root = views.apply(context, FrameLayout(context))
+                assertNotNull(root)
+                for (id in ids) {
+                    val view = root.findViewById<View>(id)
+                    assertNotNull("missing zone $id", view)
+                    view.performClick()
+                    var started = Shadows.shadowOf(app).nextStartedActivity
+                    assertNotNull("zone $id started nothing (breezy=$withBreezy detail=$detailEnabled)", started)
+                    while (started != null) {
+                        assertNotEquals(ConfigActivity::class.java.name, started.component?.className)
+                        assertNotEquals(MainActivity::class.java.name, started.component?.className)
+                        started = Shadows.shadowOf(app).nextStartedActivity
+                    }
+                }
+            }
+        }
+        runCatching { Shadows.shadowOf(packageManager).removePackage("org.breezyweather") }
+    }
     @Test
     fun `settings change redraws bound widgets immediately`() {
         val providerInfo = android.appwidget.AppWidgetProviderInfo().apply {

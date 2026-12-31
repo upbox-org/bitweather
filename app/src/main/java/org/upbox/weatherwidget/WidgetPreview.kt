@@ -130,6 +130,7 @@ object WidgetPreviewRenderer {
             zoneId = zoneId,
             is24Hour = is24Hour,
             stale = snapshot != null && Staleness.isStale(renderSnapshot, effectiveNow),
+            tapTarget = WeatherTapPolicy.target(context, renderSnapshot),
         )
         val standardPlan = WidgetBitmapRenderer.plan(
             context = context,
@@ -185,6 +186,7 @@ object WidgetPreviewRenderer {
             zoneId = zoneId,
             is24Hour = is24Hour,
             stale = snapshot != null && Staleness.isStale(renderSnapshot, effectiveNow),
+            tapTarget = WeatherTapPolicy.target(context, renderSnapshot),
         )
         val result = WidgetBitmapRenderer.render(
             context = context,

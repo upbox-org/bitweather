@@ -7,42 +7,266 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
+import android.util.Log
 import org.upbox.weatherwidget.data.BreezyAccess
+import org.upbox.weatherwidget.data.BreezyForecastResolution
+import org.upbox.weatherwidget.data.FileWeatherCache
+import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
+import org.upbox.weatherwidget.data.SourceMode
+import org.upbox.weatherwidget.data.WeatherSnapshot
+import org.upbox.weatherwidget.data.WeatherSource
+import org.upbox.weatherwidget.data.manualPlace
+import org.upbox.weatherwidget.data.BreezyForecastResolver as Resolver
+
+/** Every widget tap zone that goes through the invisible resolver activity. */
+enum class WidgetTapAction {
+    WEATHER_TOP,
+    WEATHER_PLACE,
+    DETAIL,
+    FORECAST,
+    CLOCK_MISSING,
+    CALENDAR_MISSING,
+}
+
+/** Which target a weather tap opens. */
+enum class WeatherTapTarget {
+    BREEZY,
+    OPEN_METEO_MAP,
+}
+
+/** Shared source rule for widget taps, used by intents, resolver and descriptions. */
+object WeatherTapPolicy {
+    fun target(context: Context, snapshot: WeatherSnapshot?): WeatherTapTarget {
+        val app = context.applicationContext
+        val installed = BreezyAccess.firstInstalled(app) != null
+        val settings = SharedPrefsWeatherSettings(app)
+        val breezy = snapshot?.source == WeatherSource.BREEZY ||
+            settings.mode != SourceMode.OPEN_METEO_ONLY
+        return if (installed && breezy) {
+            WeatherTapTarget.BREEZY
+        } else {
+            WeatherTapTarget.OPEN_METEO_MAP
+        }
+    }
+
+    fun breezyMissing(context: Context): Boolean {
+        val app = context.applicationContext
+        return SharedPrefsWeatherSettings(app).mode == SourceMode.BREEZY_ONLY &&
+            BreezyAccess.firstInstalled(app) == null
+    }
+}
+
+/** What the invisible tap activity should do after its tap-time decision. */
+sealed interface WidgetTapDecision {
+    data class Launch(val intent: Intent, val missingBrowserMessage: Int? = null) : WidgetTapDecision
+    data class Toast(val messageRes: Int) : WidgetTapDecision
+}
+
+/** Tap-time decision for weather, detail and forecast zones. */
+object WidgetTapResolver {
+    private const val TAG = "bitweather"
+
+    fun resolve(
+        context: Context,
+        action: WidgetTapAction,
+        column: Int,
+        date: String?,
+    ): WidgetTapDecision {
+        val app = context.applicationContext
+        val snapshot = FileWeatherCache.forContext(app).read()
+        if (WeatherTapPolicy.target(app, snapshot) == WeatherTapTarget.OPEN_METEO_MAP) {
+            if (WeatherTapPolicy.breezyMissing(app)) {
+                return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
+            }
+            val url = browserUrl(app, action, date, snapshot)
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            return WidgetTapDecision.Launch(intent, R.string.widget_no_browser_found)
+        }
+        val resolution = when (action) {
+            WidgetTapAction.WEATHER_TOP,
+            WidgetTapAction.WEATHER_PLACE,
+            -> Resolver.resolvePlace(app)
+            WidgetTapAction.DETAIL -> Resolver.resolveToday(app)
+            WidgetTapAction.FORECAST -> if (date.isNullOrBlank()) {
+                Resolver.resolvePlace(app)
+            } else {
+                Resolver.resolve(app, date)
+            }
+            WidgetTapAction.CLOCK_MISSING,
+            WidgetTapAction.CALENDAR_MISSING,
+            -> null
+        } ?: return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
+        if (BuildConfig.DEBUG) Log.d(TAG, describe(action, date, resolution))
+        return WidgetTapDecision.Launch(breezyIntent(app, resolution))
+    }
+
+    fun timeoutDecision(
+        context: Context,
+        action: WidgetTapAction,
+        date: String?,
+    ): WidgetTapDecision {
+        val app = context.applicationContext
+        val snapshot = FileWeatherCache.forContext(app).read()
+        if (WeatherTapPolicy.target(app, snapshot) == WeatherTapTarget.OPEN_METEO_MAP) {
+            if (WeatherTapPolicy.breezyMissing(app)) {
+                return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
+            }
+            val url = browserUrl(app, action, date, snapshot)
+            return WidgetTapDecision.Launch(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+                R.string.widget_no_browser_found,
+            )
+        }
+        val resolution = when (action) {
+            WidgetTapAction.WEATHER_TOP,
+            WidgetTapAction.WEATHER_PLACE,
+            -> Resolver.placeWithoutAnswer(app)
+            WidgetTapAction.DETAIL -> Resolver.todayWithoutAnswer(app)
+            WidgetTapAction.FORECAST -> if (date.isNullOrBlank()) {
+                Resolver.placeWithoutAnswer(app)
+            } else {
+                Resolver.withoutAnswer(app)
+            }
+            WidgetTapAction.CLOCK_MISSING,
+            WidgetTapAction.CALENDAR_MISSING,
+            -> null
+        } ?: return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
+        return WidgetTapDecision.Launch(breezyIntent(app, resolution))
+    }
+
+    fun browserUrl(
+        context: Context,
+        action: WidgetTapAction,
+        date: String?,
+        snapshot: WeatherSnapshot?,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    ): String {
+        val app = context.applicationContext
+        val place = snapshot?.place ?: SharedPrefsWeatherSettings(app).manualPlace()
+        val today = java.time.Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+        return when (action) {
+            WidgetTapAction.DETAIL -> OpenMeteoMapLinks.detailUrl(place.lat, place.lon)
+            WidgetTapAction.FORECAST -> OpenMeteoMapLinks.forecastUrl(
+                lat = place.lat,
+                lon = place.lon,
+                date = date,
+                today = today,
+                zoneId = zoneId,
+            )
+            else -> OpenMeteoMapLinks.placeUrl(place.lat, place.lon)
+        }
+    }
+
+    private fun breezyIntent(context: Context, resolution: BreezyForecastResolution): Intent {
+        val packageName = resolution.variant.packageName
+        val launchIntent = if (resolution.startPage) {
+            context.packageManager.getLaunchIntentForPackage(packageName)
+                ?: Intent(BreezyForecastIntents.mainActionFor(packageName)).setPackage(packageName)
+        } else if (resolution.mainPage) {
+            Intent(BreezyForecastIntents.mainActionFor(packageName)).apply {
+                setPackage(packageName)
+                resolution.locationId?.let { putExtra(BreezyForecastIntents.KEY_LOCATION_ID, it) }
+            }
+        } else {
+            Intent(BreezyForecastIntents.actionFor(packageName)).apply {
+                setPackage(packageName)
+                putExtra(BreezyForecastIntents.KEY_DAILY_INDEX, resolution.dailyIndex)
+                resolution.locationId?.let { putExtra(BreezyForecastIntents.KEY_LOCATION_ID, it) }
+            }
+        }
+        return launchIntent.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+    }
+
+    private fun describe(
+        action: WidgetTapAction,
+        date: String?,
+        resolution: BreezyForecastResolution,
+    ): String {
+        val index = if (resolution.startPage) "none" else resolution.dailyIndex.toString()
+        val prefix = if (action == WidgetTapAction.FORECAST) {
+            "day tap: date ${date.orEmpty()}"
+        } else {
+            "place tap"
+        }
+        return "$prefix, index $index, place id " +
+            if (resolution.locationId != null) "sent" else "none"
+    }
+}
+
+/** Links to the Open-Meteo weather map for taps without Breezy Weather. */
+object OpenMeteoMapLinks {
+    const val BASE = "https://maps.open-meteo.com/"
+
+    private fun coordinate(value: Double): String {
+        val text = String.format(java.util.Locale.US, "%.2f", value)
+        return if (text == "-0.00") "0.00" else text
+    }
+
+    private fun location(lat: Double, lon: Double): String =
+        "#8/${coordinate(lat)}/${coordinate(lon)}"
+
+    fun placeUrl(lat: Double, lon: Double): String = BASE + location(lat, lon)
+
+    fun detailUrl(lat: Double, lon: Double): String =
+        "${BASE}?variable=precipitation${location(lat, lon)}"
+
+    fun forecastUrl(
+        lat: Double,
+        lon: Double,
+        date: String?,
+        today: java.time.LocalDate,
+        zoneId: java.time.ZoneId,
+    ): String {
+        val parsed = date?.trim()?.let {
+            runCatching { java.time.LocalDate.parse(it) }.getOrNull()
+        }
+        if (parsed == null || parsed == today) return placeUrl(lat, lon)
+        val noonInUtc = parsed.atTime(12, 0)
+            .atZone(zoneId)
+            .withZoneSameInstant(java.time.ZoneOffset.UTC)
+        val time = java.time.format.DateTimeFormatter
+            .ofPattern("uuuu-MM-dd'T'HHmm", java.util.Locale.ROOT)
+            .format(noonInUtc)
+        return "${BASE}?time=$time${location(lat, lon)}"
+    }
+}
 
 /**
- * Immutable PendingIntents for the transparent tap zones over the widget bitmap.
- * Unresolvable system targets fall back to the bitweather settings screen.
+ * PendingIntents for the transparent tap zones over the widget bitmap.
+ * Missing clock or calendar targets and all weather zones go through the
+ * non-exported, UI-less resolver activity; nothing falls back to bitweather.
  */
 object WidgetTapIntents {
     const val CALENDAR_TIME_URI_PREFIX = "content://com.android.calendar/time/"
 
-    const val ACTION_FORECAST_FALLBACK =
-        "org.upbox.weatherwidget.action.WIDGET_FORECAST_FALLBACK"
+    const val EXTRA_ACTION = "action"
     const val EXTRA_COLUMN = "column"
     const val EXTRA_DATE = "date"
 
-    const val REQUEST_CLOCK = 0x4250
-    const val REQUEST_DATE = 0x4251
-    const val REQUEST_CONFIG = 0x4252
-    const val REQUEST_FALLBACK_BASE = 0x4260
+    private const val REQUEST_CLOCK = 0x4250
+    private const val REQUEST_DATE = 0x4251
+    private const val REQUEST_WEATHER_TOP = 0x4260
+    private const val REQUEST_WEATHER_PLACE = 0x4261
+    private const val REQUEST_DETAIL = 0x4262
 
     const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
-    fun configIntent(context: Context): Intent =
-        Intent(context.applicationContext, ConfigActivity::class.java)
-
-    fun clockIntent(context: Context, selectedComponent: String? = null): Intent {
+    fun clockTargetIntent(context: Context, selectedComponent: String? = null): Intent? {
         TapTargetApps.resolveInstalled(context, selectedComponent)?.let { component ->
             return TapTargetApps.launchIntent(component)
         }
-        return resolveOrFallback(context, Intent(AlarmClock.ACTION_SHOW_ALARMS))
+        val alarm = Intent(AlarmClock.ACTION_SHOW_ALARMS)
+        return if (alarm.resolveActivity(context.packageManager) != null) alarm else null
     }
 
-    fun calendarIntent(
+    fun calendarTargetIntent(
         context: Context,
         nowMillis: Long,
         selectedComponent: String? = null,
-    ): Intent {
+    ): Intent? {
         TapTargetApps.resolveInstalled(context, selectedComponent)?.let { component ->
             return TapTargetApps.launchIntent(component)
         }
@@ -52,88 +276,74 @@ object WidgetTapIntents {
         if (typed.resolveActivity(pm) != null) return typed
         val plain = Intent(Intent.ACTION_VIEW, uri)
         if (plain.resolveActivity(pm) != null) return plain
-        return configIntent(context)
+        return null
     }
 
     fun clockPendingIntent(
         context: Context,
         selectedComponent: String? = null,
-    ): PendingIntent =
-        PendingIntent.getActivity(
-            context,
-            REQUEST_CLOCK,
-            clockIntent(context, selectedComponent),
-            FLAGS,
-        )
+    ): PendingIntent {
+        val target = clockTargetIntent(context, selectedComponent)
+        return if (target != null) {
+            PendingIntent.getActivity(context, REQUEST_CLOCK, target, FLAGS)
+        } else {
+            missingPendingIntent(context, WidgetTapAction.CLOCK_MISSING, REQUEST_CLOCK)
+        }
+    }
 
     fun datePendingIntent(
         context: Context,
         nowMillis: Long,
         selectedComponent: String? = null,
-    ): PendingIntent =
-        PendingIntent.getActivity(
-            context,
-            REQUEST_DATE,
-            calendarIntent(context, nowMillis, selectedComponent),
-            FLAGS,
-        )
-
-    fun configPendingIntent(context: Context): PendingIntent =
-        PendingIntent.getActivity(context, REQUEST_CONFIG, configIntent(context), FLAGS)
-
-    fun resolveOrFallback(context: Context, candidate: Intent): Intent {
-        return if (candidate.resolveActivity(context.packageManager) != null) {
-            candidate
+    ): PendingIntent {
+        val target = calendarTargetIntent(context, nowMillis, selectedComponent)
+        return if (target != null) {
+            PendingIntent.getActivity(context, REQUEST_DATE, target, FLAGS)
         } else {
-            configIntent(context)
+            missingPendingIntent(context, WidgetTapAction.CALENDAR_MISSING, REQUEST_DATE)
         }
     }
 
-    /**
-     * Tap-time resolver intent for [target]: the non-exported, UI-less
-     * [BreezyForecastTapActivity] receives the column's ISO date and resolves
-     * Breezy's own raw daily index when tapped. Returns null when no Breezy
-     * build is installed/enabled.
-     */
-    fun createBreezyForecastPendingIntent(
+    fun weatherPendingIntent(
         context: Context,
-        target: BreezyForecastTarget,
-    ): PendingIntent? {
-        if (BreezyAccess.firstInstalled(context) == null) return null
+        action: WidgetTapAction,
+        column: Int = -1,
+        date: String? = null,
+    ): PendingIntent {
+        val requestCode = when (action) {
+            WidgetTapAction.WEATHER_TOP -> REQUEST_WEATHER_TOP
+            WidgetTapAction.WEATHER_PLACE -> REQUEST_WEATHER_PLACE
+            WidgetTapAction.DETAIL -> REQUEST_DETAIL
+            WidgetTapAction.FORECAST -> BreezyForecastIntents.requestCodeForColumn(column)
+            WidgetTapAction.CLOCK_MISSING,
+            WidgetTapAction.CALENDAR_MISSING,
+            -> error("not a weather action: $action")
+        }
         val intent = Intent(context.applicationContext, BreezyForecastTapActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra(EXTRA_COLUMN, target.column)
-            putExtra(EXTRA_DATE, target.date)
+            putExtra(EXTRA_ACTION, action.name)
+            if (action == WidgetTapAction.FORECAST) {
+                putExtra(EXTRA_COLUMN, column)
+                if (!date.isNullOrBlank()) putExtra(EXTRA_DATE, date)
+            }
         }
         return PendingIntent.getActivity(
             context.applicationContext,
-            BreezyForecastIntents.requestCodeForColumn(target.column),
+            requestCode,
             intent,
             FLAGS,
         )
     }
 
-    /**
-     * Forecast column tap: Breezy daily forecast when installed, otherwise a
-     * broadcast fallback that shows the missing-Breezy toast and opens bitweather.
-     * Placeholder columns (no date) open bitweather settings.
-     */
-    fun forecastPendingIntent(
+    private fun missingPendingIntent(
         context: Context,
-        target: BreezyForecastTarget?,
+        action: WidgetTapAction,
+        requestCode: Int,
     ): PendingIntent {
-        if (target == null) return configPendingIntent(context)
-        createBreezyForecastPendingIntent(context, target)?.let { return it }
-        val fallback = Intent(context.applicationContext, WidgetActionReceiver::class.java).apply {
-            action = ACTION_FORECAST_FALLBACK
-            putExtra(EXTRA_COLUMN, target.column)
-            putExtra(EXTRA_DATE, target.date)
+        val intent = Intent(context.applicationContext, BreezyForecastTapActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(EXTRA_ACTION, action.name)
         }
-        return PendingIntent.getBroadcast(
-            context.applicationContext,
-            REQUEST_FALLBACK_BASE + target.column,
-            fallback,
-            FLAGS,
-        )
+        return PendingIntent.getActivity(context.applicationContext, requestCode, intent, FLAGS)
     }
 }
