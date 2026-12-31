@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.9.0] - unreleased
 
-First public release. bitweather is a free weather app for Android 8.0 or newer with a pixel-art home-screen widget. It needs no account, uses no Google services, does not track you and asks for no location permission. The weather comes from Breezy Weather on the same phone or from Open-Meteo.
+First public release. bitweather is a free home-screen widget for Android 8.0 or newer that shows the clock and the weather in pixel-art style. It needs no account, uses no Google services, does not track you and asks for no location permission. The weather comes from Breezy Weather on the same phone or from Open-Meteo.
 
 - One widget with clock, date, current weather, a detail row and a forecast for 3 to 5 days.
 - Three pixel fonts, any text colour, outline or shadow, and three icon packs. You can also install your own icon pack from a folder.

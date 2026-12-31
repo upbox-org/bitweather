@@ -1,6 +1,6 @@
 # <img src="docs/images/app-icon.png" width="64" height="64" alt=""> bitweather
 
-A free and open-source Android weather app with a pixel-art home-screen widget.
+A free and open-source Android home-screen widget with clock and weather in pixel-art style. The app that comes with it is only there to set up the widget.
 
 ![Weather widget on a real phone at 14:06 with date Thu, 31 Dec, Berlin 8 degrees, detail row and five day forecast in font Jersey 15](docs/images/phone-widget.png)
 
