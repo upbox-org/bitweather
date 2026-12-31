@@ -37,18 +37,21 @@ OUT_DIR = ROOT / "docs" / "images"
 FONT_PATH = ROOT / "app" / "src" / "main" / "assets" / "fonts" / "press_start_2p.ttf"
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 
-# Example weather shared with the launcher widget previews (see ExampleWeather
-# in app/src/test/java/org/upbox/weatherwidget/screenshot/ExampleWeather.kt).
-# Change the weather there only, re-record screenshots/example with
-# ExampleWeatherImagesTest, then rebuild these pictures.
-HERO_REFERENCE = "screenshots/example/readme_hero_5x2_en.png"
-
 STYLE_SOURCES = [
-    ("Jersey 15", "screenshots/example/readme_styles_jersey15_4x2_en.png", "night"),
-    ("Micro 5", "screenshots/example/readme_styles_micro5_4x2_en.png", "dusk"),
     ("Light, one colour", "screenshots/example/readme_styles_mono_5x2_en.png", "dawn"),
     ("Dark, one colour", "screenshots/example/readme_styles_dark_light_5x2_en.png", "day"),
 ]
+
+PHONE_PICTURES = (
+    "phone-widget.png",
+    "phone-press-start-2p.png",
+    "phone-micro5.png",
+    "phone-large.png",
+    "phone-date.png",
+)
+PHONE_PICTURE_SIZE = (1116, 570)
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+IMAGE_REFERENCE_RE = re.compile(r"(?:!\[[^\]]*\]\(|src=[\"'])(docs/images/[^\"')>\s]+)")
 
 SKY_STARS = [(220, 233, 255), (155, 184, 220), (255, 231, 168), (127, 164, 204)]
 MOON_BASE = (242, 228, 174)
@@ -214,40 +217,15 @@ def draw_pixel_text(
     return width, height
 
 
-def build_hero() -> Image.Image:
-    widget = load_widget(HERO_REFERENCE)
-    width = max(1280, widget.width + 200)
-    height = max(600, widget.height + 180)
-    x = (width - widget.width) // 2
-    y = (height - widget.height) // 2
-    hills_height = 70
-    moon = (width - 52, 46, 18)
-    sky = draw_sky(
-        width,
-        height,
-        [
-            (0.0, (9, 17, 32)),
-            (0.60, (20, 38, 66)),
-            (1.0, (38, 60, 92)),
-        ],
-        seed=11,
-        safe_rects=[(x, y, x + widget.width, y + widget.height)],
-        stars=120,
-        moon=moon,
-        hills_height=hills_height,
-    )
-    sky.paste(widget, (x, y), widget)
-    return sky
-
-
 def build_styles() -> Image.Image:
     entries = [(label, load_widget(path), kind) for label, path, kind in STYLE_SOURCES]
     tile_width = max(widget.width for _, widget, _ in entries) + 2 * TILE_PADDING
     tile_height = TILE_LABEL_TOP + TILE_LABEL_SIZE + TILE_PADDING + max(
         widget.height for _, widget, _ in entries
     ) + TILE_PADDING
+    rows = (len(entries) + 1) // 2
     width = 2 * TILE_MARGIN + 2 * tile_width + TILE_GAP
-    height = 2 * TILE_MARGIN + 2 * tile_height + TILE_GAP
+    height = 2 * TILE_MARGIN + rows * tile_height + (rows - 1) * TILE_GAP
     canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
 
     skies = {
@@ -455,10 +433,73 @@ def build_app_icon() -> Image.Image:
 def build_all() -> dict[str, Image.Image]:
     return {
         "app-icon.png": build_app_icon(),
-        "hero.png": build_hero().convert("RGBA"),
         "styles.png": build_styles(),
         "settings.png": build_settings().convert("RGBA"),
     }
+
+
+def png_chunks(data: bytes) -> list[str] | None:
+    if not data.startswith(PNG_SIGNATURE):
+        return None
+    chunks = []
+    position = len(PNG_SIGNATURE)
+    while position < len(data):
+        if position + 8 > len(data):
+            return None
+        length = int.from_bytes(data[position:position + 4], "big")
+        chunk_type = data[position + 4:position + 8].decode("ascii", "replace")
+        position += 12 + length
+        if position > len(data):
+            return None
+        chunks.append(chunk_type)
+    return chunks
+
+
+def readme_image_references() -> set[str]:
+    readme = ROOT / "README.md"
+    if not readme.is_file():
+        return set()
+    text = readme.read_text(encoding="utf-8")
+    return {match.group(1) for match in IMAGE_REFERENCE_RE.finditer(text)}
+
+
+def check_phone_pictures() -> list[str]:
+    failures = []
+    expected = set(PHONE_PICTURES)
+    actual = {path.name for path in OUT_DIR.glob("phone-*.png")} if OUT_DIR.is_dir() else set()
+    for name in sorted(actual - expected):
+        failures.append(f"unexpected phone picture: docs/images/{name}")
+    references = readme_image_references()
+    for name in PHONE_PICTURES:
+        relative = f"docs/images/{name}"
+        path = OUT_DIR / name
+        if not path.is_file():
+            failures.append(f"missing phone picture: {relative}")
+            continue
+        if relative not in references:
+            failures.append(f"phone picture not used in README.md: {relative}")
+        chunks = png_chunks(path.read_bytes())
+        if chunks is None:
+            failures.append(f"{relative}: not a PNG file")
+            continue
+        if (
+            len(chunks) < 3
+            or chunks[0] != "IHDR"
+            or chunks[-1] != "IEND"
+            or any(chunk != "IDAT" for chunk in chunks[1:-1])
+        ):
+            failures.append(
+                f"{relative}: PNG chunks must be IHDR, IDAT and IEND only: {', '.join(chunks)}"
+            )
+        with Image.open(path) as image:
+            if image.size != PHONE_PICTURE_SIZE:
+                failures.append(
+                    f"{relative}: size is {image.width}x{image.height}, expected "
+                    f"{PHONE_PICTURE_SIZE[0]}x{PHONE_PICTURE_SIZE[1]}"
+                )
+            if image.mode != "RGB":
+                failures.append(f"{relative}: mode is {image.mode}, expected RGB")
+    return failures
 
 
 def png_bytes(image: Image.Image) -> bytes:
@@ -478,21 +519,25 @@ def main() -> int:
 
     images = build_all()
     if args.check:
-        failures = []
+        generated_failures = []
         for name, image in images.items():
             path = OUT_DIR / name
             if not path.is_file():
-                failures.append(f"missing: {path.relative_to(ROOT)}")
+                generated_failures.append(f"missing: {path.relative_to(ROOT)}")
                 continue
             with Image.open(path) as existing:
                 existing_rgba = existing.convert("RGBA")
             generated_rgba = image.convert("RGBA")
             if existing_rgba.size != generated_rgba.size or existing_rgba.tobytes() != generated_rgba.tobytes():
-                failures.append(f"out of date: {path.relative_to(ROOT)}")
-        if failures:
-            for failure in failures:
+                generated_failures.append(f"out of date: {path.relative_to(ROOT)}")
+        phone_failures = check_phone_pictures()
+        if generated_failures or phone_failures:
+            for failure in generated_failures + phone_failures:
                 print(failure)
-            print("README pictures are out of date. Run python3 scripts/build_readme_images.py.")
+            if generated_failures:
+                print("README pictures are out of date. Run python3 scripts/build_readme_images.py.")
+            if phone_failures:
+                print("Phone pictures in docs/images/ are cropped from real screenshots and are not rebuilt by this script.")
             return 1
         print("README pictures are up to date.")
         return 0
