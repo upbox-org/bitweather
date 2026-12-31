@@ -60,6 +60,12 @@ class UiFlowLogicTests(unittest.TestCase):
                 else
                   echo "com.android.settings/.FallbackHome"
                 fi ;;
+              *"shell am start -n org.breezyweather/.ui.main.MainActivity"*)
+                echo "Starting: Intent {{ cmp=org.breezyweather/.ui.main.MainActivity }}" ;;
+              *"dumpsys activity activities"*)
+                echo "      topResumedActivity=ActivityRecord{{a1 u0 org.breezyweather/.ui.main.MainActivity t1}}" ;;
+              *"dumpsys window windows"*)
+                printf '%s\\n' "  Window #1 Window{{f279abb u0 org.breezyweather/org.breezyweather.ui.main.MainActivity}}:" "    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false" "      Surface: shown=true      mDrawState=HAS_DRAWN       mLastHidden=false" ;;
               *"dumpsys window"*)
                 if [ "$(cat "{state}")" = launcher ]; then
                   echo "  mCurrentFocus=Window{{7ce5a77 u0 app.lawnchair.upbox.debug/app.lawnchair.LawnchairLauncher}}"
@@ -269,6 +275,7 @@ echo "RC=$?"
                 line for line in calls.splitlines() if line.startswith("shell am broadcast ")
             )
             self.assertNotIn("--ez breezy true", broadcast_line)
+            self.assertNotIn("shell am start -n org.breezyweather", calls)
 
             (tmp / "adb-calls.log").write_text("")
             script = """
@@ -289,6 +296,24 @@ echo "RC=$?"
                 line for line in calls.splitlines() if line.startswith("shell am broadcast ")
             )
             self.assertIn("--ez breezy true", broadcast_line)
+            warm = calls.index("shell am start -n org.breezyweather/.ui.main.MainActivity")
+            broadcast_all = calls.index("shell am broadcast ")
+            logcat_clear = calls.index("logcat -c")
+            self.assertLess(broadcast_all, warm)
+            self.assertLess(warm, logcat_clear)
+            self.assertIn("shell input keyevent KEYCODE_HOME", calls[warm:logcat_clear])
+
+            (tmp / "adb-calls.log").write_text("")
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+prepare_flow widget_tap_cold
+echo "RC=$?"
+"""
+            proc = self._run_bash(env, script)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            calls = (tmp / "adb-calls.log").read_text()
+            self.assertNotIn("shell am start -n org.breezyweather", calls)
 
     def test_planted_last_error_fails_prepare_and_flow_check(self) -> None:
         with tempfile.TemporaryDirectory() as td:

@@ -491,7 +491,12 @@ class IntentAndLauncherCheckTests(unittest.TestCase):
         self.old_config = dict(helper.CONFIG)
         self.old_shell = helper._shell
         helper.CONFIG.clear()
-        helper.CONFIG.update(serial="emulator-5556", adb="/fake/adb", log_dir=str(self.logs))
+        helper.CONFIG.update(
+            serial="emulator-5556",
+            adb="/fake/adb",
+            log_dir=str(self.logs),
+            drag_front_timeout="0.05",
+        )
         (self.logs / "flow-start-time.txt").write_text(f"{FIXED_EPOCH}\n", encoding="utf-8")
 
     def tearDown(self) -> None:
@@ -623,13 +628,24 @@ class IntentAndLauncherCheckTests(unittest.TestCase):
 
     def test_drag_widget_settings_sends_moves_screenshot_and_up(self) -> None:
         calls: list[list[str]] = []
+        scales = {key: "0" for key in helper.ANIMATION_SCALE_KEYS}
         counts = iter(["  [1] id=21\n    provider=ProviderId{user:0, app:1, cmp=ComponentInfo{org.upbox.weatherwidget/org.upbox.weatherwidget.BitweatherWidgetProvider}}\n"] * 2)
 
         def fake_shell(*args, timeout=30):
             words = [str(a) for a in args]
             calls.append(words)
+            if words[:2] == ["settings", "get"]:
+                return _completed((scales.get(words[3], "0") + "\n").encode())
+            if words[:2] == ["settings", "put"]:
+                scales[words[3]] = words[4]
+                return _completed(b"")
             if words[:2] == ["wm", "size"]:
                 return _completed(b"Physical size: 1080x2400\n")
+            if words[:2] == ["dumpsys", "activity"] and words[2:] == ["activities"]:
+                return _completed(
+                    b"topResumedActivity=ActivityRecord{a1 u0 "
+                    b"org.upbox.weatherwidget/.ConfigActivity t1}\n"
+                )
             if words[:2] == ["dumpsys", "activity"]:
                 return _completed(
                     b"android.widget.FrameLayout{a1 u0 200,300-880,792 #7f0600a3 app:id/widget_root}\n"
@@ -662,14 +678,103 @@ class IntentAndLauncherCheckTests(unittest.TestCase):
         moves = [c for c in calls if c[:3] == ["input", "motionevent", "MOVE"]]
         self.assertEqual(len(moves), 12)
 
-    def test_drag_widget_settings_sends_up_after_error(self) -> None:
+    def test_drag_widget_settings_turns_animations_on_and_restores_after_config(self) -> None:
+        scales = {
+            "window_animation_scale": "0",
+            "transition_animation_scale": "0",
+            "animator_duration_scale": "0",
+        }
         calls: list[list[str]] = []
+        state = {"front": False, "during": None, "restored_after_front": None}
 
         def fake_shell(*args, timeout=30):
             words = [str(a) for a in args]
             calls.append(words)
+            if words[:2] == ["settings", "get"]:
+                return _completed((scales.get(words[3], "0") + "\n").encode())
+            if words[:2] == ["settings", "put"]:
+                scales[words[3]] = words[4]
+                return _completed(b"")
+            if words[:2] == ["settings", "delete"]:
+                scales[words[3]] = "null"
+                return _completed(b"")
             if words[:2] == ["wm", "size"]:
                 return _completed(b"Physical size: 1080x2400\n")
+            if words[:2] == ["dumpsys", "activity"] and words[2:] == ["activities"]:
+                if state["front"]:
+                    return _completed(
+                        b"topResumedActivity=ActivityRecord{a1 u0 "
+                        b"org.upbox.weatherwidget/.ConfigActivity t1}\n"
+                    )
+                return _completed(
+                    b"topResumedActivity=ActivityRecord{a1 u0 app.lawnchair.upbox.debug/.Launcher t1}\n"
+                )
+            if words[:2] == ["dumpsys", "activity"]:
+                return _completed(
+                    b"android.widget.FrameLayout{a1 u0 200,300-880,792 #7f0600a3 app:id/widget_root}\n"
+                )
+            if words[:2] == ["dumpsys", "appwidget"]:
+                return _completed(
+                    b"Widgets:\n  [1] id=21\n    provider=ProviderId{user:0, app:1, "
+                    b"cmp=ComponentInfo{org.upbox.weatherwidget/org.upbox.weatherwidget.BitweatherWidgetProvider}}\nHosts:\n"
+                )
+            if words[:3] == ["input", "motionevent", "UP"]:
+                state["front"] = True
+                return _completed(b"")
+            return _completed(b"")
+
+        helper._shell = fake_shell  # type: ignore[assignment]
+        old_screencap = helper._screencap_png
+        screenshot_path = self.logs.parent / "screens" / "widget_settings" / "widget_settings_drag.png"
+        screenshot_path.unlink(missing_ok=True)
+
+        def screencap():
+            state["during"] = dict(scales)
+            return b"PNG"
+
+        helper._screencap_png = screencap  # type: ignore[assignment]
+        try:
+            helper.drag_widget_settings("drag-scale")
+        finally:
+            helper._screencap_png = old_screencap  # type: ignore[assignment]
+        self.assertEqual(state["during"], {k: "1" for k in scales})
+        downs = [i for i, c in enumerate(calls) if c[:3] == ["input", "motionevent", "DOWN"]]
+        sets_on = [
+            i for i, c in enumerate(calls)
+            if len(c) >= 5 and c[:3] == ["settings", "put", "global"]
+            and c[3] in scales and c[-1] == "1"
+        ]
+        sets_off = [
+            i for i, c in enumerate(calls)
+            if len(c) >= 5 and c[:3] == ["settings", "put", "global"]
+            and c[3] in scales and c[-1] == "0"
+        ]
+        self.assertTrue(downs, calls)
+        self.assertTrue(sets_on, calls)
+        self.assertTrue(sets_off, calls)
+        self.assertLess(max(sets_on), downs[0])
+        self.assertGreater(min(sets_off), downs[0])
+        self.assertEqual(scales, {k: "0" for k in scales})
+
+    def test_drag_widget_settings_sends_up_after_error(self) -> None:
+        calls: list[list[str]] = []
+        scales = {key: "0" for key in helper.ANIMATION_SCALE_KEYS}
+
+        def fake_shell(*args, timeout=30):
+            words = [str(a) for a in args]
+            calls.append(words)
+            if words[:2] == ["settings", "get"]:
+                return _completed((scales.get(words[3], "0") + "\n").encode())
+            if words[:2] == ["settings", "put"]:
+                scales[words[3]] = words[4]
+                return _completed(b"")
+            if words[:2] == ["wm", "size"]:
+                return _completed(b"Physical size: 1080x2400\n")
+            if words[:2] == ["dumpsys", "activity"] and words[2:] == ["activities"]:
+                return _completed(
+                    b"topResumedActivity=ActivityRecord{a1 u0 "
+                    b"app.lawnchair.upbox.debug/app.lawnchair.LawnchairLauncher t1}\n"
+                )
             if words[:2] == ["dumpsys", "activity"]:
                 return _completed(b"android.widget.FrameLayout{a1 u0 200,300-880,792 app:id/widget_root}\n")
             if words[:2] == ["dumpsys", "appwidget"]:

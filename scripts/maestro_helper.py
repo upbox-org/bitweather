@@ -506,6 +506,59 @@ def _widget_center() -> tuple[int, int]:
     raise RuntimeError("could not locate widget_root bounds: " + "; ".join(errors))
 
 
+ANIMATION_SCALE_KEYS = (
+    "window_animation_scale",
+    "transition_animation_scale",
+    "animator_duration_scale",
+)
+
+
+def _read_animation_scales() -> dict[str, str]:
+    values: dict[str, str] = {}
+    for key in ANIMATION_SCALE_KEYS:
+        proc = _shell("settings", "get", "global", key, timeout=30)
+        output = _text(proc)
+        if proc.returncode != 0:
+            raise RuntimeError(f"settings get {key} failed (rc={proc.returncode}): {output.strip()}")
+        values[key] = output.strip() or "null"
+    return values
+
+
+def _write_animation_scales(values: dict[str, str]) -> None:
+    for key, value in values.items():
+        if value == "null":
+            proc = _shell("settings", "delete", "global", key, timeout=30)
+        else:
+            proc = _shell("settings", "put", "global", key, value, timeout=30)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"settings set {key}={value} failed (rc={proc.returncode}): {_text(proc).strip()}"
+            )
+    readback = _read_animation_scales()
+    if readback != values:
+        raise RuntimeError(f"animation scale readback mismatch: wanted {values}, got {readback}")
+
+
+def _config_activity_in_front() -> bool:
+    for line in _top_activity_lines():
+        if (
+            "org.upbox.weatherwidget/.ConfigActivity" in line
+            or "org.upbox.weatherwidget/org.upbox.weatherwidget.ConfigActivity" in line
+        ):
+            return True
+    return False
+
+
+def _wait_config_front(timeout: float) -> bool:
+    deadline = time.monotonic() + max(0.0, timeout)
+    while True:
+        if _config_activity_in_front():
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.25)
+
+
 def drag_widget_settings(name: str) -> str:
     safe = "".join(ch for ch in name if ch.isalnum() or ch in "._-") or "drag"
     before = widget_count()
@@ -518,6 +571,8 @@ def drag_widget_settings(name: str) -> str:
     shot_path = log_dir().parent / "screens" / "widget_settings" / "widget_settings_drag.png"
     shot_path.parent.mkdir(parents=True, exist_ok=True)
     log_path = log_dir() / f"{safe}.log"
+    old_scales = _read_animation_scales()
+    scales_changed = False
     down = False
     up = False
     last_x, last_y = cx, cy
@@ -530,39 +585,56 @@ def drag_widget_settings(name: str) -> str:
             )
 
     try:
-        down = True
-        send("DOWN", cx, cy)
-        time.sleep(1.2)
-        steps = 12
-        for step in range(1, steps + 1):
-            x = cx + (tx - cx) * step // steps
-            y = cy + (ty - cy) * step // steps
-            send("MOVE", x, y)
-            last_x, last_y = x, y
-            time.sleep(0.05)
-        time.sleep(0.3)
-        shot_path.write_bytes(_screencap_png())
-        send("UP", tx, ty)
-        last_x, last_y = tx, ty
-        up = True
+        # QuickstepLauncher cancels a pending reconfigure request if the
+        # launcher reaches NORMAL while animations are off. Keep real
+        # animations on until ConfigActivity is in front, then restore.
+        scales_changed = True
+        _write_animation_scales({key: "1" for key in ANIMATION_SCALE_KEYS})
+        time.sleep(0.8)
+        try:
+            down = True
+            send("DOWN", cx, cy)
+            time.sleep(1.2)
+            steps = 12
+            for step in range(1, steps + 1):
+                x = cx + (tx - cx) * step // steps
+                y = cy + (ty - cy) * step // steps
+                send("MOVE", x, y)
+                last_x, last_y = x, y
+                time.sleep(0.05)
+            time.sleep(0.3)
+            shot_path.write_bytes(_screencap_png())
+            send("UP", tx, ty)
+            last_x, last_y = tx, ty
+            up = True
+        finally:
+            if down and not up:
+                sent = False
+                for event in ("UP", "CANCEL"):
+                    try:
+                        proc = _shell(
+                            "input", "motionevent", event, str(last_x), str(last_y), timeout=30
+                        )
+                        if proc.returncode == 0:
+                            sent = True
+                            break
+                    except Exception:  # noqa: BLE001
+                        pass
+                if not sent:
+                    try:
+                        _shell(
+                            "input", "motionevent", "CANCEL", str(last_x), str(last_y), timeout=30
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
+        _wait_config_front(float(CONFIG.get("drag_front_timeout", "12")))
     finally:
-        if down and not up:
-            sent = False
-            for event in ("UP", "CANCEL"):
-                try:
-                    proc = _shell(
-                        "input", "motionevent", event, str(last_x), str(last_y), timeout=30
-                    )
-                    if proc.returncode == 0:
-                        sent = True
-                        break
-                except Exception:  # noqa: BLE001
-                    pass
-            if not sent:
-                try:
-                    _shell("input", "motionevent", "CANCEL", str(last_x), str(last_y), timeout=30)
-                except Exception:  # noqa: BLE001
-                    pass
+        if scales_changed:
+            try:
+                if not _config_activity_in_front():
+                    _wait_config_front(float(CONFIG.get("drag_front_timeout", "12")))
+            finally:
+                _write_animation_scales(old_scales)
     time.sleep(0.6)
     after = widget_count()
     if after != before:
@@ -571,7 +643,7 @@ def drag_widget_settings(name: str) -> str:
         )
     message = (
         f"PASS: dragged widget from {cx},{cy} to {tx},{ty}; "
-        f"widgets unchanged {after}; screenshot {shot_path.name}"
+        f"widgets unchanged {after}; animation scales restored; screenshot {shot_path.name}"
     )
     log_path.write_text(message + "\n", encoding="utf-8")
     return message

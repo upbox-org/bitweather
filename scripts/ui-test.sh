@@ -462,6 +462,38 @@ PY
     fi
 }
 
+warm_breezy() {
+    local deadline top windows
+    "$ADB" -s "$SERIAL" shell am start -n \
+        "org.breezyweather/.ui.main.MainActivity" >/dev/null 2>&1 || true
+    deadline=$((SECONDS + 60))
+    while (( SECONDS < deadline )); do
+        top=$("$ADB" -s "$SERIAL" shell dumpsys activity activities 2>/dev/null |
+            tr -d '\r' | grep -E 'topResumedActivity=|ResumedActivity:' | head -n1 || true)
+        if [[ $top == *"org.breezyweather"*"ui.main.MainActivity"* ]]; then
+            windows=$("$ADB" -s "$SERIAL" shell dumpsys window windows 2>/dev/null | tr -d '\r')
+            if awk '
+                /Window #[0-9]+ Window\{/ {
+                    if (block && ready && drawn) ok = 1
+                    block = 0; ready = 0; drawn = 0
+                }
+                /Window\{.*org\.breezyweather\/org\.breezyweather\.ui\.main\.MainActivity\}/ { block = 1 }
+                block && /isReadyForDisplay\(\)=true/ { ready = 1 }
+                block && /mDrawState=HAS_DRAWN/ { drawn = 1 }
+                END { exit !(ok || (block && ready && drawn)) }
+            ' <<<"$windows"; then
+                sleep 1
+                "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
+                sleep 1
+                return 0
+            fi
+        fi
+        sleep 1
+    done
+    "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
+    return 1
+}
+
 prepare_flow() {
     local flow=$1 stale=false breezy_flow=false out
     mkdir -p "$MAESTRO_OUT/logs"
@@ -543,6 +575,17 @@ prepare_flow() {
     }
     if ! check_stored_last_error "$flow" "after preparing $flow"; then
         return 1
+    fi
+    if [[ $flow == widget_taps ]]; then
+        # Warm Breezy once before the crash window; its first cold start on a
+        # busy host can take longer than the 5 s input dispatching limit.
+        if ! warm_breezy; then
+            printf 'Breezy main page did not draw within 60 s during warm-up\n' >&2
+            return 1
+        fi
+        if ! check_stored_last_error "$flow" "after Breezy warm-up"; then
+            return 1
+        fi
     fi
     # Keep enough history for the crash check and start its window at the
     # device's own clock (the emulator wall clock is fixed to 2026-12-21).
