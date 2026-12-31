@@ -41,6 +41,7 @@ internal class WidgetDetailRowPlanner(
     private val fixedMultiple: Int? = null,
     private val fixedIconScale: Int? = null,
     private val centerVertically: Boolean = false,
+    private val preferValueCount: Boolean = false,
 ) {
     private class Value(val index: Int, val slot: WidgetDetailSlotInput)
 
@@ -218,7 +219,11 @@ internal class WidgetDetailRowPlanner(
         }
 
         var values = all - setOfNotNull(optionalValue(all) { it.slot.essential })
-        var fit = largestFit(full(all), full(values), short(values))
+        var fit = if (preferValueCount) {
+            largestFit(full(all), short(all), full(values), short(values))
+        } else {
+            largestFit(full(all), full(values), short(values))
+        }
         while (fit == null && values.size > 1) {
             values = values - (values.lastOrNull { !it.slot.essential } ?: values.last())
             fit = largestFit(full(values), short(values))

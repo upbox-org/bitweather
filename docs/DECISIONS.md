@@ -1793,14 +1793,15 @@ kept: the row-2 loop caps at the chosen target for Compact/Large, uses the
 row-2 minimum, and `measureDate` evaluates the same fallback candidates for
 Large growth. Standard keeps both date shortening and its old path.
 
-**Fit safeguard.** If the adjusted Compact/Large path leaves a visible row,
-text, icon or tap zone outside the bitmap (for example when the tight blocks
-exceed the widget height and free height is negative), the planner falls back
-to the old fitting path for that widget. The fallback uses the existing row
-allocation and keeps every drawn element and tap zone inside the bitmap; the
-matrix covers 1x1 to 5x5 cells, 180x90 dp, 300x45 dp, wide and flat sizes,
-three fonts, three text sizes and stale on/off. Standard normal-size output is
-unchanged.
+**Parity rule.** Compact and Large are checked against the Standard plan of
+the same input after planning. Every text and icon that is non-empty in
+Standard must be present; the place name may not be shortened more than in
+Standard; the date may not use a shorter form; detail values and forecast days
+may not be fewer; everything must stay inside the bitmap. A row that breaks
+the rule goes back to the geometry of Standard; if it still breaks, the whole
+plan is the Standard plan. This replaces the old fitting fallback; the stale
+marker is kept small in Compact/Large so its appearance does not change row
+steps.
 
 **Checks.** `WidgetTextSizeTest` covers the tall launcher-size widget and
 the 495x248 exception; `WidgetTextSizeBalanceTest` measures the visible gaps
@@ -1814,9 +1815,11 @@ x three fonts x phone/4x2 for no cuts, overlaps or missing temperature.
 `WidgetIconOutlineTest`, `WidgetDateFormatLayoutTest` and the other date-format
 tests of the merged branch cover clipping, stability, equal gaps, the 5.1 dp
 minimum, the one-cell icon outline and all six date formats.
-`WidgetTextSizeNoteTest` covers the placed-widget and preview note cases and
+`WidgetTextSizeNoteTest` covers the placed-widget and preview note cases,
 `WidgetLayoutRobustnessTest` covers temperature reservation and bitmap bounds
-in the smallest and extreme sizes. The new balance
+in the smallest and extreme sizes, and `WidgetTextSizeParityTest` covers the
+reviewer case, the Compact/Large parity rule across the parameter sweep and
+nearby state transitions. The new balance
 and Compact tests failed on `3f3a810` (`micro5 phone detail gaps above 45
 below 50, row height 45`; `Jersey 15 phone Compact steps expected
 4/2/2/2 but was 4/2/2/1`). Re-recorded references: only Compact and Large
