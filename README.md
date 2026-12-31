@@ -10,7 +10,7 @@ A free and open-source Android weather app with a pixel-art home-screen widget.
 
 - Shows the clock, the date, the current weather, a row of details and a forecast for 3 to 5 days in one widget.
 - Takes the weather from Breezy Weather if you use it, otherwise from Open-Meteo. You need no account.
-- A tap on the clock opens your alarm, a tap on the date your calendar, and a tap on a forecast day opens that day in Breezy Weather.
+- A tap on the clock opens your alarm, a tap on the date your calendar, and a tap on a forecast day opens that day in Breezy Weather if it is installed.
 - Speaks English and German and works with screen readers.
 
 ## Make it yours
