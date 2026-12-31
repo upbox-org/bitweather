@@ -471,8 +471,9 @@ warm_breezy() {
         top=$("$ADB" -s "$SERIAL" shell dumpsys activity activities 2>/dev/null |
             tr -d '\r' | grep -E 'topResumedActivity=|ResumedActivity:' | head -n1 || true)
         if [[ $top == *"org.breezyweather"*"ui.main.MainActivity"* ]]; then
-            windows=$("$ADB" -s "$SERIAL" shell dumpsys window 2>/dev/null | tr -d '\r')
-            focus=$(grep -m1 'mCurrentFocus=' <<<"$windows" || true)
+            windows=$("$ADB" -s "$SERIAL" shell dumpsys window windows 2>/dev/null | tr -d '\r')
+            focus=$("$ADB" -s "$SERIAL" shell dumpsys window 2>/dev/null |
+                tr -d '\r' | grep 'mCurrentFocus=' | head -n1 || true)
             # An old window record may still say HAS_DRAWN. Require the new
             # Breezy MainActivity to be the current focus as well, or the flow
             # could start while Breezy is still coming to the front.

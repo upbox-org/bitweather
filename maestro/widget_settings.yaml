@@ -101,11 +101,17 @@ appId: org.upbox.weatherwidget
     timeout: 10000
 - tapOn:
     id: ".*:id/widget_add_button"
+- extendedWaitUntil:
+    visible: "CREATE|ERSTELLEN|ALLOW"
+    timeout: 15000
+- tapOn:
+    text: "CREATE|ERSTELLEN|ALLOW"
+    waitToSettleTimeoutMs: 1000
 - runScript:
     file: launcher_add_check.js
     env:
       NAME: "widget_settings_launcher_add"
-      WAIT: "15000"
+      WAIT: "30000"
 - runScript:
     file: check_activity.js
     env:

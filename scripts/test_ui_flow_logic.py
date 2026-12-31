@@ -369,7 +369,10 @@ echo "RC=$?"
                 if line == "shell input keyevent KEYCODE_HOME"
             )
             self.assertGreater(home, start)
-            polls = sum(1 for line in calls[start:home] if line == "shell dumpsys window")
+            polls = sum(
+                1 for line in calls[start:home]
+                if line in ("shell dumpsys window", "shell dumpsys window windows")
+            )
             self.assertGreaterEqual(polls, 2)
 
     def test_planted_last_error_fails_prepare_and_flow_check(self) -> None:
