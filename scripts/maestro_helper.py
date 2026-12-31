@@ -499,26 +499,66 @@ def breezy_enabled(enabled: bool) -> str:
     return "\n".join(outputs) or "no Breezy package installed"
 
 
+def _browser_available() -> bool:
+    proc = _shell(
+        "cmd", "package", "resolve-activity", "--brief",
+        "-a", "android.intent.action.VIEW",
+        "-d", "https://maps.open-meteo.com/",
+        "-c", "android.intent.category.BROWSABLE",
+        timeout=30,
+    )
+    lines = [line.strip() for line in _text(proc).splitlines() if line.strip()]
+    if proc.returncode != 0 or not lines:
+        return False
+    last = lines[-1]
+    return "/" in last and not last.startswith("priority=")
+
+
+def _map_expect_detail(expect: str) -> str | None:
+    prefix = "https://maps.open-meteo.com/"
+    if not expect.startswith(prefix):
+        return None
+    rest = expect[len(prefix):].split("#", 1)[0]
+    query = rest[1:] if rest.startswith("?") else rest
+    if query.startswith(("variable=", "time=")):
+        return query.split("&", 1)[0]
+    return "place"
+
+
+def _logcat_since_flow_start() -> str:
+    args = ["logcat", "-d", "-b", "main,system", "-v", "epoch"]
+    start_file = log_dir() / "flow-start-time.txt"
+    if start_file.is_file():
+        try:
+            args.extend(["-T", f"{float(start_file.read_text().strip()):.6f}"])
+        except ValueError:
+            pass
+    return _text(_shell(*args, timeout=60))
+
+
 def intent_check(name: str, expect: str, wait_ms: int) -> str:
     if not expect:
         raise RuntimeError("missing expected intent text")
+    detail = _map_expect_detail(expect)
+    if detail is None:
+        raise RuntimeError(f"not an Open-Meteo map link: {expect!r}")
     safe_name = "".join(ch for ch in name if ch.isalnum() or ch in "._-") or "intent"
     path = log_dir() / f"{safe_name}.log"
-    start_file = log_dir() / "flow-start-time.txt"
     deadline = time.monotonic() + max(0, wait_ms) / 1000.0
     while True:
-        logcat_args = ["logcat", "-d", "-b", "main,system", "-v", "epoch"]
-        if start_file.is_file():
-            try:
-                logcat_args.extend(["-T", f"{float(start_file.read_text().strip()):.6f}"])
-            except ValueError:
-                pass
-        logcat = _text(_shell(*logcat_args, timeout=60))
+        logcat = _logcat_since_flow_start()
         dumpsys = _text(_shell("dumpsys", "activity", "activities", timeout=30))
         combined = logcat + "\n" + dumpsys
         matches = [
             line for line in combined.splitlines()
             if expect in line or "maps.open-meteo.com" in line
+        ]
+        map_line = f"map tap: {detail}"
+        map_matches = [line for line in logcat.splitlines() if map_line in line]
+        short_matches = [
+            line for line in logcat.splitlines()
+            if "https://maps.open-meteo.com/..." in line
+            and ("START " in line or "dat=https://maps.open-meteo.com/..." in line)
         ]
         if expect in combined:
             path.write_text(
@@ -526,6 +566,22 @@ def intent_check(name: str, expect: str, wait_ms: int) -> str:
                 encoding="utf-8",
             )
             return f"PASS: intent contains {expect}"
+        if map_matches and short_matches:
+            path.write_text(
+                f"PASS: map tap and shortened START intent for {expect}\n"
+                + map_matches[0] + "\n" + short_matches[0] + "\n",
+                encoding="utf-8",
+            )
+            return f"PASS: map tap and shortened START intent for {expect}"
+        if not _browser_available():
+            if map_matches:
+                path.write_text(
+                    "PASS: no browser on emulator; expected toast path\n"
+                    f"expected link: {expect}\n"
+                    + map_matches[0] + "\n",
+                    encoding="utf-8",
+                )
+                return f"PASS: no browser on emulator; expected toast path for {expect}"
         if time.monotonic() >= deadline:
             tail = "\n".join(combined.splitlines()[-40:])
             path.write_text(
@@ -533,6 +589,101 @@ def intent_check(name: str, expect: str, wait_ms: int) -> str:
                 encoding="utf-8",
             )
             raise RuntimeError(f"intent did not contain {expect!r}; see {path.name}")
+        time.sleep(0.3)
+
+
+def widget_count() -> int:
+    output = _text(_shell("dumpsys", "appwidget", timeout=30))
+    in_widgets = False
+    count = 0
+    for line in output.splitlines():
+        stripped = line.strip()
+        if stripped == "Widgets:":
+            in_widgets = True
+            continue
+        if in_widgets and line and not line[0].isspace() and stripped.endswith(":"):
+            break
+        if in_widgets and "provider=" in line and "org.upbox.weatherwidget/" in line:
+            count += 1
+    return count
+
+
+def _device_time() -> float:
+    output = _text(_shell("date", "+%s.%N", timeout=30)).strip()
+    try:
+        return float(output.splitlines()[-1].strip())
+    except (ValueError, IndexError) as exc:
+        raise RuntimeError(f"could not read device time: {output!r}") from exc
+
+
+def _events_since(mark: float) -> list[str]:
+    output = _text(_shell("logcat", "-b", "events", "-d", "-v", "epoch", timeout=30))
+    result: list[str] = []
+    for line in output.splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        try:
+            timestamp = float(parts[0])
+        except ValueError:
+            continue
+        if timestamp >= mark - 0.05:
+            result.append(line)
+    return result
+
+
+def launcher_add_mark(name: str) -> str:
+    safe_name = "".join(ch for ch in name if ch.isalnum() or ch in "._-") or "launcher_add"
+    before = widget_count()
+    mark = _device_time()
+    CONFIG.setdefault("launcher_add", {})[safe_name] = {"mark": mark, "count": before}
+    return f"marked {safe_name}: widgets={before}"
+
+
+def launcher_add_check(name: str, wait_ms: int) -> str:
+    safe_name = "".join(ch for ch in name if ch.isalnum() or ch in "._-") or "launcher_add"
+    state = CONFIG.get("launcher_add", {}).get(safe_name)  # type: ignore[union-attr]
+    if not state:
+        raise RuntimeError(f"no launcher add mark for {safe_name}")
+    path = log_dir() / f"{safe_name}.log"
+    deadline = time.monotonic() + max(0, wait_ms) / 1000.0
+    widget_config = re.compile(
+        r"org\.upbox\.weatherwidget/(?:\.|org\.upbox\.weatherwidget\.)WidgetConfigActivity"
+    )
+    config = re.compile(
+        r"org\.upbox\.weatherwidget/(?:\.|org\.upbox\.weatherwidget\.)ConfigActivity"
+    )
+    while True:
+        count = widget_count()
+        events = _events_since(float(state["mark"]))
+        proof = next((line for line in events if widget_config.search(line)), None)
+        config_line = next((line for line in events if config.search(line)), None)
+        if config_line is not None:
+            path.write_text(
+                "FAIL: ConfigActivity appeared while adding widget\n" + config_line + "\n",
+                encoding="utf-8",
+            )
+            raise RuntimeError("ConfigActivity appeared while adding widget")
+        if count == int(state["count"]) + 1 and proof is not None:
+            path.write_text(
+                "PASS: one widget added silently, WidgetConfigActivity ran\n"
+                f"widgets: {state['count']} -> {count}\n"
+                + proof + "\n",
+                encoding="utf-8",
+            )
+            return f"PASS: widgets {state['count']} -> {count}; {proof.strip()}"
+        if time.monotonic() >= deadline:
+            tail = "\n".join(events[-20:])
+            path.write_text(
+                "FAIL: launcher add not proven silently\n"
+                f"widgets before={state['count']} now={count}\n"
+                + tail + "\n",
+                encoding="utf-8",
+            )
+            raise RuntimeError(
+                f"launcher add not proven: widgets {state['count']} -> {count}, "
+                "WidgetConfigActivity event missing"
+            )
         time.sleep(0.3)
 
 
@@ -770,6 +921,15 @@ class Handler(BaseHTTPRequestHandler):
                 expect = (query.get("expect") or [""])[0]
                 wait_ms = int((query.get("wait") or ["0"])[0] or "0")
                 self.send_text(200, intent_check(name, expect, wait_ms))
+                return
+            if url.path == "/launcher-add-mark":
+                name = (query.get("name") or ["launcher_add"])[0]
+                self.send_text(200, launcher_add_mark(name))
+                return
+            if url.path == "/launcher-add-check":
+                name = (query.get("name") or ["launcher_add"])[0]
+                wait_ms = int((query.get("wait") or ["15000"])[0] or "15000")
+                self.send_text(200, launcher_add_check(name, wait_ms))
                 return
             if url.path == "/reinstall-app":
                 self.send_text(200, reinstall_app())

@@ -709,18 +709,28 @@ post_check() {
             fi
             ;;
         widget_settings)
-            for line in widget_settings_config widget_settings_home widget_settings_reinstall_config; do
+            for line in widget_settings_config widget_settings_home \
+                widget_settings_launcher_config widget_settings_reinstall_config; do
                 if [[ ! -f "$MAESTRO_OUT/screens/$flow/$line.png" ]]; then
                     POST_DETAIL="missing screenshot $line.png"
                     return 1
                 fi
             done
-            for log in widget_settings_open widget_settings_back_home widget_settings_reinstall_open widget_settings_reinstall_back; do
+            for log in widget_settings_open widget_settings_back_home \
+                widget_settings_launcher_front widget_settings_launcher_open \
+                widget_settings_launcher_back widget_settings_reinstall_open \
+                widget_settings_reinstall_back; do
                 if [[ ! -f "$MAESTRO_OUT/logs/${log}.dumpsys.txt" ]]; then
                     POST_DETAIL="missing activity evidence for $log"
                     return 1
                 fi
             done
+            log="$MAESTRO_OUT/logs/widget_settings_launcher_add.log"
+            if [[ ! -f $log ]] || ! grep -Fq "PASS:" "$log" ||
+                ! grep -Fq "WidgetConfigActivity" "$log"; then
+                POST_DETAIL="launcher add silent proof missing or failed: $log"
+                return 1
+            fi
             ;;
         widget_tap_cold)
             log="$MAESTRO_OUT/logs/widget_tap_cold_proof.log"

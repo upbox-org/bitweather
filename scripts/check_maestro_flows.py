@@ -21,6 +21,9 @@ ALLOWED_SYSTEM_TEXTS = {
     "ADD TO HOME SCREEN|ZUM STARTBILDSCHIRM HINZUFÜGEN",
     "CREATE|ERSTELLEN|ALLOW",
     "Widget settings",
+    "Widgets",
+    "Search",
+    "Add",
     "$MAESTRO_SYSTEM",
 }
 
@@ -204,6 +207,24 @@ def main() -> int:
         ):
             if removed in raw:
                 errors.append(f"{path.name}: still contains old UI text {removed!r}")
+
+    required_scripts = {
+        "widget_taps": ("check_intent.js", "breezy_enabled.js"),
+        "widget_settings": (
+            "_pin_widget.yaml",
+            "launcher_add_mark.js",
+            "launcher_add_check.js",
+            "reinstall_app.js",
+        ),
+    }
+    for flow_name, targets in required_scripts.items():
+        path = MAESTRO / f"{flow_name}.yaml"
+        if not path.is_file():
+            continue
+        raw = path.read_text(encoding="utf-8")
+        for target in targets:
+            if target not in raw:
+                errors.append(f"{path.name}: missing required step {target}")
 
     for golden in sorted(goldens):
         if golden not in referenced_screens:

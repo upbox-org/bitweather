@@ -40,6 +40,59 @@ appId: org.upbox.weatherwidget
     timeout: 10000
 - runScript: settle_screen.js
 - takeScreenshot: widget_settings_home
+# Add a second widget from the launcher's own widget list: the launcher must
+# call WidgetConfigActivity silently and must never show ConfigActivity.
+- runScript:
+    file: launcher_add_mark.js
+    env:
+      NAME: "widget_settings_launcher_add"
+- longPressOn:
+    point: "50%, 78%"
+- tapOn: "Widgets"
+- tapOn: "Search"
+- inputText: "bitweather"
+- tapOn: "bitweather"
+- extendedWaitUntil:
+    visible: "Add"
+    timeout: 10000
+- tapOn: "Add"
+- runScript:
+    file: launcher_add_check.js
+    env:
+      NAME: "widget_settings_launcher_add"
+      WAIT: "15000"
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_launcher_front"
+      EXPECT: "app.lawnchair.upbox.debug/"
+      WAIT: "10000"
+- longPressOn:
+    id: "org.upbox.weatherwidget:id/widget_root"
+    index: 1
+- extendedWaitUntil:
+    visible: "Widget settings"
+    timeout: 10000
+- tapOn: "Widget settings"
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_launcher_open"
+      EXPECT: "org.upbox.weatherwidget/.ConfigActivity"
+      WAIT: "15000"
+- runScript: settle_screen.js
+- takeScreenshot: widget_settings_launcher_config
+- pressKey: BACK
+- runScript:
+    file: check_activity.js
+    env:
+      NAME: "widget_settings_launcher_back"
+      EXPECT: "app.lawnchair.upbox.debug/"
+      WAIT: "10000"
+- extendedWaitUntil:
+    visible:
+      id: "org.upbox.weatherwidget:id/widget_root"
+    timeout: 10000
 # Same after updating the installed app with adb install -r.
 - runScript: reinstall_app.js
 - runFlow: _home_widget.yaml

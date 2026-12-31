@@ -484,5 +484,114 @@ class CrashCheckTests(unittest.TestCase):
             self.assertIn(package, log)
 
 
+class IntentAndLauncherCheckTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.logs = Path(self.tmp.name)
+        self.old_config = dict(helper.CONFIG)
+        self.old_shell = helper._shell
+        helper.CONFIG.clear()
+        helper.CONFIG.update(serial="emulator-5556", adb="/fake/adb", log_dir=str(self.logs))
+        (self.logs / "flow-start-time.txt").write_text(f"{FIXED_EPOCH}\n", encoding="utf-8")
+
+    def tearDown(self) -> None:
+        helper.CONFIG.clear()
+        helper.CONFIG.update(self.old_config)
+        helper._shell = self.old_shell
+        self.tmp.cleanup()
+
+    def _fake(self, logcat: str = "", dumpsys: str = "", browser: bool = True,
+              widgets: int = 1) -> None:
+        def fake_shell(*args, timeout=30):
+            words = [str(a) for a in args]
+            if words[0] == "cmd":
+                body = "com.example.browser/.Browser\n" if browser else "No activity found\n"
+                return _completed(body.encode(), rc=0 if browser else 1)
+            if words[0] == "dumpsys" and words[1] == "activity":
+                return _completed(dumpsys.encode())
+            if words[0] == "dumpsys" and words[1] == "appwidget":
+                rows = "".join(
+                    f"  [{i}] id={i}\n    provider=ProviderId{{user:0, app:1, "
+                    "cmp=ComponentInfo{org.upbox.weatherwidget/org.upbox.weatherwidget.BitweatherWidgetProvider}}\n"
+                    for i in range(1, widgets + 1)
+                )
+                return _completed(f"Widgets:\n{rows}Hosts:\n".encode())
+            if words[0] == "logcat":
+                return _completed(logcat.encode())
+            if words[0] == "date":
+                return _completed(f"{FIXED_EPOCH}\n".encode())
+            return _completed(b"")
+
+        helper._shell = fake_shell  # type: ignore[assignment]
+
+    def test_intent_check_uses_full_link_in_dumpsys(self) -> None:
+        link = "https://maps.open-meteo.com/?time=2026-12-22T2200#8/52.52/13.41"
+        self._fake(dumpsys=f"Intent {{ act=android.intent.action.VIEW dat={link} }}\n")
+        self.assertIn("PASS", helper.intent_check("t", link, 0))
+        self.assertIn(link, (self.logs / "t.log").read_text())
+
+    def test_intent_check_falls_back_to_map_line_and_short_start(self) -> None:
+        link = "https://maps.open-meteo.com/#8/52.52/13.41"
+        logcat = (
+            f"{FIXED_EPOCH:.3f} 1 2 D bitweather: map tap: place\n"
+            f"{FIXED_EPOCH + 0.1:.3f} 1 2 I ActivityTaskManager: START u0 "
+            "{act=android.intent.action.VIEW dat=https://maps.open-meteo.com/... }}\n"
+        )
+        self._fake(logcat=logcat)
+        self.assertIn("map tap and shortened START", helper.intent_check("t", link, 0))
+
+    def test_intent_check_fails_for_wrong_day_or_variable(self) -> None:
+        actual = "https://maps.open-meteo.com/?time=2026-12-22T2200#8/52.52/13.41"
+        logcat = (
+            f"{FIXED_EPOCH:.3f} 1 2 D bitweather: map tap: time=2026-12-22T2200\n"
+            f"{FIXED_EPOCH + 0.1:.3f} 1 2 I ActivityTaskManager: START u0 "
+            "{act=android.intent.action.VIEW dat=https://maps.open-meteo.com/... }}\n"
+        )
+        self._fake(logcat=logcat, dumpsys=f"Intent {{ dat={actual} }}\n")
+        for wrong in (
+            "https://maps.open-meteo.com/?time=2026-12-23T1200#8/52.52/13.41",
+            "https://maps.open-meteo.com/?variable=precipitation#8/52.52/13.41",
+        ):
+            with self.assertRaises(RuntimeError):
+                helper.intent_check("t", wrong, 0)
+            self.assertIn("FAIL", (self.logs / "t.log").read_text())
+
+    def test_intent_check_without_browser_expects_toast_path(self) -> None:
+        link = "https://maps.open-meteo.com/#8/52.52/13.41"
+        logcat = f"{FIXED_EPOCH:.3f} 1 2 D bitweather: map tap: place\n"
+        self._fake(logcat=logcat, browser=False)
+        self.assertIn("toast path", helper.intent_check("t", link, 0))
+        log = (self.logs / "t.log").read_text()
+        self.assertIn("no browser", log)
+        self.assertIn("toast path", log)
+
+    def test_launcher_add_check_requires_widget_config_event_and_count(self) -> None:
+        events = (
+            f"{FIXED_EPOCH + 0.1:.3f} 1 2 I wm_create_activity: "
+            "[0,1,9,org.upbox.weatherwidget/.WidgetConfigActivity,NULL,NULL,NULL,268435456]\n"
+        )
+        self._fake(logcat=events, widgets=2)
+        helper.launcher_add_mark("step")
+        # The mark and the fake event timestamp are close enough; make the
+        # stored mark older than the event.
+        helper.CONFIG["launcher_add"]["step"]["mark"] = FIXED_EPOCH
+        helper.CONFIG["launcher_add"]["step"]["count"] = 1
+        self._fake(logcat=events, widgets=2)
+        self.assertIn("WidgetConfigActivity", helper.launcher_add_check("step", 0))
+        log = (self.logs / "step.log").read_text()
+        self.assertIn("PASS", log)
+        self.assertIn("WidgetConfigActivity", log)
+
+        bad_events = (
+            f"{FIXED_EPOCH + 0.1:.3f} 1 2 I wm_on_resume_called: "
+            "[0,org.upbox.weatherwidget/.ConfigActivity,RESUME_ACTIVITY,3]\n"
+        )
+        helper.CONFIG["launcher_add"]["step"] = {"mark": FIXED_EPOCH, "count": 1}
+        self._fake(logcat=bad_events, widgets=2)
+        with self.assertRaises(RuntimeError):
+            helper.launcher_add_check("step", 0)
+        self.assertIn("ConfigActivity appeared", (self.logs / "step.log").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()
