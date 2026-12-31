@@ -647,6 +647,9 @@ def launcher_add_check(name: str, wait_ms: int) -> str:
         raise RuntimeError(f"no launcher add mark for {safe_name}")
     path = log_dir() / f"{safe_name}.log"
     deadline = time.monotonic() + max(0, wait_ms) / 1000.0
+    front_event = re.compile(
+        r"wm_(?:create_activity|restart_activity|new_intent|on_resume_called|set_resumed_activity):"
+    )
     widget_config = re.compile(
         r"org\.upbox\.weatherwidget/(?:\.|org\.upbox\.weatherwidget\.)WidgetConfigActivity"
     )
@@ -655,7 +658,10 @@ def launcher_add_check(name: str, wait_ms: int) -> str:
     )
     while True:
         count = widget_count()
-        events = _events_since(float(state["mark"]))
+        events = [
+            line for line in _events_since(float(state["mark"]))
+            if front_event.search(line)
+        ]
         proof = next((line for line in events if widget_config.search(line)), None)
         config_line = next((line for line in events if config.search(line)), None)
         if config_line is not None:

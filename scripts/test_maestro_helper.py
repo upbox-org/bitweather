@@ -582,6 +582,16 @@ class IntentAndLauncherCheckTests(unittest.TestCase):
         self.assertIn("PASS", log)
         self.assertIn("WidgetConfigActivity", log)
 
+        late_events = events + (
+            f"{FIXED_EPOCH + 0.2:.3f} 1 2 I wm_on_stop_called: "
+            "[0,org.upbox.weatherwidget/.ConfigActivity,STOP_ACTIVITY,3]\n"
+            f"{FIXED_EPOCH + 0.3:.3f} 1 2 I wm_destroy_activity: "
+            "[0,1,9,org.upbox.weatherwidget/.ConfigActivity,NULL,NULL,NULL,0]\n"
+        )
+        helper.CONFIG["launcher_add"]["step"] = {"mark": FIXED_EPOCH, "count": 1}
+        self._fake(logcat=late_events, widgets=2)
+        self.assertIn("WidgetConfigActivity", helper.launcher_add_check("step", 0))
+
         bad_events = (
             f"{FIXED_EPOCH + 0.1:.3f} 1 2 I wm_on_resume_called: "
             "[0,org.upbox.weatherwidget/.ConfigActivity,RESUME_ACTIVITY,3]\n"
