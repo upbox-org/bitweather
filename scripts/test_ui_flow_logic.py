@@ -54,6 +54,16 @@ class UiFlowLogicTests(unittest.TestCase):
               "shell logcat -b all -d -v threadtime")
                 printf %s {logcat_lines!r} ;;
               *"getprop sys.boot_completed"*) echo 1 ;;
+              *"shell pm path org.upbox.weatherwidget"*)
+                if [ -f "{tmp}/installed" ]; then
+                  echo "package:/data/app/fake/base.apk"
+                fi ;;
+              "uninstall org.upbox.weatherwidget")
+                rm -f "{tmp}/installed"; echo Success ;;
+              "install "*)
+                touch "{tmp}/installed"; echo Success ;;
+              *"shell am wait-for-broadcast-idle"*)
+                echo "All broadcast queues are idle!" ;;
               *"resolve-activity --brief"*)
                 if [ "$(cat "{state}")" = launcher ]; then
                   echo "app.lawnchair.upbox.debug/.LawnchairLauncher"
@@ -61,13 +71,30 @@ class UiFlowLogicTests(unittest.TestCase):
                   echo "com.android.settings/.FallbackHome"
                 fi ;;
               *"shell am start -n org.breezyweather/.ui.main.MainActivity"*)
+                echo breezy > "{tmp}/breezy-state"
                 echo "Starting: Intent {{ cmp=org.breezyweather/.ui.main.MainActivity }}" ;;
+              *"shell input keyevent KEYCODE_HOME"*)
+                echo launcher > "{tmp}/breezy-state"
+                echo ok ;;
               *"dumpsys activity activities"*)
-                echo "      topResumedActivity=ActivityRecord{{a1 u0 org.breezyweather/.ui.main.MainActivity t1}}" ;;
-              *"dumpsys window windows"*)
-                printf '%s\\n' "  Window #1 Window{{f279abb u0 org.breezyweather/org.breezyweather.ui.main.MainActivity}}:" "    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false" "      Surface: shown=true      mDrawState=HAS_DRAWN       mLastHidden=false" ;;
+                if [ "$(cat "{tmp}/breezy-state" 2>/dev/null)" = breezy ]; then
+                  echo "      topResumedActivity=ActivityRecord{{a1 u0 org.breezyweather/.ui.main.MainActivity t1}}"
+                else
+                  echo "      topResumedActivity=ActivityRecord{{a1 u0 app.lawnchair.upbox.debug/.LawnchairLauncher t1}}"
+                fi ;;
               *"dumpsys window"*)
-                if [ "$(cat "{state}")" = launcher ]; then
+                polls=0
+                [ -f "{tmp}/breezy-window-polls" ] && polls=$(cat "{tmp}/breezy-window-polls")
+                polls=$((polls + 1))
+                echo "$polls" > "{tmp}/breezy-window-polls"
+                if [ "$(cat "{tmp}/breezy-state" 2>/dev/null)" = breezy ]; then
+                  focus="org.breezyweather/org.breezyweather.ui.main.MainActivity"
+                  if [ -n "${{FAKE_BREEZY_FOCUS_AFTER:-}}" ] && [ "$polls" -le "$FAKE_BREEZY_FOCUS_AFTER" ]; then
+                    focus="app.lawnchair.upbox.debug/app.lawnchair.LawnchairLauncher"
+                  fi
+                  echo "  mCurrentFocus=Window{{f279abb u0 $focus}}"
+                  printf '%s\\n' "  Window #1 Window{{f279abb u0 org.breezyweather/org.breezyweather.ui.main.MainActivity}}:" "    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false" "      Surface: shown=true      mDrawState=HAS_DRAWN       mLastHidden=false"
+                elif [ "$(cat "{tmp}/breezy-state" 2>/dev/null)" = launcher ] || [ "$(cat "{state}")" = launcher ]; then
                   echo "  mCurrentFocus=Window{{7ce5a77 u0 app.lawnchair.upbox.debug/app.lawnchair.LawnchairLauncher}}"
                 else
                   echo "  mCurrentFocus=Window{{39de3ee u0 com.android.settings/com.android.settings.FallbackHome}}"
@@ -302,6 +329,9 @@ echo "RC=$?"
             self.assertLess(broadcast_all, warm)
             self.assertLess(warm, logcat_clear)
             self.assertIn("shell input keyevent KEYCODE_HOME", calls[warm:logcat_clear])
+            idle = calls.index("shell am wait-for-broadcast-idle")
+            uninstall = calls.index("uninstall org.upbox.weatherwidget")
+            self.assertLess(idle, uninstall)
 
             (tmp / "adb-calls.log").write_text("")
             script = """
@@ -314,6 +344,33 @@ echo "RC=$?"
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             calls = (tmp / "adb-calls.log").read_text()
             self.assertNotIn("shell am start -n org.breezyweather", calls)
+
+    def test_warm_breezy_waits_for_focus_and_home_before_returning(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            env = self._setup_env(tmp, "")
+            env["FAKE_BREEZY_FOCUS_AFTER"] = "1"
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+warm_breezy
+echo "RC=$?"
+"""
+            proc = self._run_bash(env, script)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn("RC=0", proc.stdout)
+            calls = (tmp / "adb-calls.log").read_text().splitlines()
+            start = next(
+                i for i, line in enumerate(calls)
+                if line == "shell am start -n org.breezyweather/.ui.main.MainActivity"
+            )
+            home = next(
+                i for i, line in enumerate(calls)
+                if line == "shell input keyevent KEYCODE_HOME"
+            )
+            self.assertGreater(home, start)
+            polls = sum(1 for line in calls[start:home] if line == "shell dumpsys window")
+            self.assertGreaterEqual(polls, 2)
 
     def test_planted_last_error_fails_prepare_and_flow_check(self) -> None:
         with tempfile.TemporaryDirectory() as td:

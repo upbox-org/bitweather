@@ -222,6 +222,7 @@ def main() -> int:
         "widget_settings": (
             "widget_reconfigure_button",
             "widgets_search_bar_edit_text",
+            "widgets_list_header",
             "widget_preview_container",
             "widget_add_button",
         ),

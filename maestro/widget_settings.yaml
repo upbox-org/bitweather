@@ -83,6 +83,16 @@ appId: org.upbox.weatherwidget
 - tapOn:
     id: ".*:id/widgets_search_bar_edit_text"
 - inputText: "bitweather"
+- extendedWaitUntil:
+    visible:
+      id: ".*:id/widgets_list_header"
+    timeout: 10000
+- tapOn:
+    id: ".*:id/widgets_list_header"
+- extendedWaitUntil:
+    visible:
+      id: ".*:id/widget_preview_container"
+    timeout: 10000
 - tapOn:
     id: ".*:id/widget_preview_container"
 - extendedWaitUntil:
@@ -102,6 +112,8 @@ appId: org.upbox.weatherwidget
       NAME: "widget_settings_launcher_front"
       EXPECT: "app.lawnchair.upbox.debug/"
       WAIT: "10000"
+- runScript: settle_screen.js
+- takeScreenshot: widget_settings_launcher_home
 - longPressOn:
     id: "org.upbox.weatherwidget:id/widget_root"
     index: 1

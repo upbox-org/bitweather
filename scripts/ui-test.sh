@@ -463,7 +463,7 @@ PY
 }
 
 warm_breezy() {
-    local deadline top windows
+    local deadline top windows focus ready=0
     "$ADB" -s "$SERIAL" shell am start -n \
         "org.breezyweather/.ui.main.MainActivity" >/dev/null 2>&1 || true
     deadline=$((SECONDS + 60))
@@ -471,8 +471,14 @@ warm_breezy() {
         top=$("$ADB" -s "$SERIAL" shell dumpsys activity activities 2>/dev/null |
             tr -d '\r' | grep -E 'topResumedActivity=|ResumedActivity:' | head -n1 || true)
         if [[ $top == *"org.breezyweather"*"ui.main.MainActivity"* ]]; then
-            windows=$("$ADB" -s "$SERIAL" shell dumpsys window windows 2>/dev/null | tr -d '\r')
-            if awk '
+            windows=$("$ADB" -s "$SERIAL" shell dumpsys window 2>/dev/null | tr -d '\r')
+            focus=$(grep -m1 'mCurrentFocus=' <<<"$windows" || true)
+            # An old window record may still say HAS_DRAWN. Require the new
+            # Breezy MainActivity to be the current focus as well, or the flow
+            # could start while Breezy is still coming to the front.
+            if [[ $focus == *"org.breezyweather/org.breezyweather.ui.main.MainActivity"* ||
+                $focus == *"org.breezyweather/.ui.main.MainActivity"* ]] &&
+                awk '
                 /Window #[0-9]+ Window\{/ {
                     if (block && ready && drawn) ok = 1
                     block = 0; ready = 0; drawn = 0
@@ -482,15 +488,33 @@ warm_breezy() {
                 block && /mDrawState=HAS_DRAWN/ { drawn = 1 }
                 END { exit !(ok || (block && ready && drawn)) }
             ' <<<"$windows"; then
+                # Let the page settle before leaving it so the tap flow does
+                # not meet a still-starting Breezy.
                 sleep 1
-                "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
-                sleep 1
-                return 0
+                ready=1
+                break
             fi
         fi
         sleep 1
     done
     "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
+    if (( ! ready )); then
+        printf 'Breezy main page did not draw and become focused within 60 s\n' >&2
+        return 1
+    fi
+    deadline=$((SECONDS + 15))
+    while (( SECONDS < deadline )); do
+        top=$("$ADB" -s "$SERIAL" shell dumpsys activity activities 2>/dev/null |
+            tr -d '\r' | grep -E 'topResumedActivity=|ResumedActivity:' | head -n1 || true)
+        focus=$("$ADB" -s "$SERIAL" shell dumpsys window 2>/dev/null |
+            tr -d '\r' | grep 'mCurrentFocus=' | head -n1 || true)
+        if [[ $top == *"$LAUNCHER_PACKAGE/"* && $focus == *"$LAUNCHER_PACKAGE/"* ]]; then
+            return 0
+        fi
+        sleep 1
+    done
+    printf 'HOME did not return to %s within 15 s after Breezy warm-up\n' \
+        "$LAUNCHER_PACKAGE" >&2
     return 1
 }
 
@@ -501,6 +525,14 @@ prepare_flow() {
     [[ $flow == widget_taps || $flow == widget_tap_cold ]] && breezy_flow=true
     "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
     airplane_mode_off
+    # Boot and clock changes send broadcasts to the installed old copy (for
+    # example TIME_SET to BitweatherWidgetProvider). Drain them before
+    # replacing the package; a delayed delivery after reinstall can start a
+    # process with the old UID and crash inside the framework.
+    if ! out=$(timeout 120 "$ADB" -s "$SERIAL" shell am wait-for-broadcast-idle 2>&1); then
+        printf 'broadcast queue did not become idle: %s\n' "$out" >&2
+        return 1
+    fi
     if "$ADB" -s "$SERIAL" shell pm path "$PACKAGE" 2>/dev/null | grep -q '^package:'; then
         if ! out=$("$ADB" -s "$SERIAL" uninstall "$PACKAGE" 2>&1); then
             printf 'uninstall failed: %s\n' "$out" >&2
@@ -580,7 +612,7 @@ prepare_flow() {
         # Warm Breezy once before the crash window; its first cold start on a
         # busy host can take longer than the 5 s input dispatching limit.
         if ! warm_breezy; then
-            printf 'Breezy main page did not draw within 60 s during warm-up\n' >&2
+            printf 'Breezy warm-up failed\n' >&2
             return 1
         fi
         if ! check_stored_last_error "$flow" "after Breezy warm-up"; then
@@ -753,7 +785,8 @@ post_check() {
             ;;
         widget_settings)
             for line in widget_settings_config widget_settings_home \
-                widget_settings_launcher_config widget_settings_reinstall_config; do
+                widget_settings_launcher_home widget_settings_launcher_config \
+                widget_settings_reinstall_config; do
                 if [[ ! -f "$MAESTRO_OUT/screens/$flow/$line.png" ]]; then
                     POST_DETAIL="missing screenshot $line.png"
                     return 1
