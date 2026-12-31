@@ -13,13 +13,13 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECK = ROOT / "scripts" / "check_workflows.py"
 
 
-def workflow(step_lines: list[str]) -> str:
+def workflow(step_lines: list[str], runs_on: str = "ubuntu-26.04") -> str:
     return (
         "name: Test\n"
         "on: workflow_dispatch\n"
         "jobs:\n"
         "  test:\n"
-        "    runs-on: ubuntu-latest\n"
+        f"    runs-on: {runs_on}\n"
         "    steps:\n"
         + "\n".join(step_lines)
         + "\n"
@@ -62,6 +62,19 @@ def main() -> int:
         if rc != want_rc or needle not in out:
             raise AssertionError(f"{name}: rc={rc}, expected {want_rc}, output:\n{out}")
         print(f"PASS: check_workflows {name}")
+    with tempfile.TemporaryDirectory(prefix="bitweather-workflow-check-") as td:
+        root = Path(td)
+        (root / ".github" / "workflows").mkdir(parents=True)
+        (root / ".github" / "workflows" / "test.yml").write_text(
+            workflow([mirror, gradle], runs_on="ubuntu-latest"), encoding="utf-8"
+        )
+        proc = subprocess.run(
+            [sys.executable, str(CHECK), str(root)], capture_output=True, text=True, check=False
+        )
+        out = proc.stdout + proc.stderr
+        if proc.returncode == 0 or "uses a moving -latest image" not in out:
+            raise AssertionError(f"moving -latest image not rejected:\n{out}")
+        print("PASS: check_workflows rejects -latest runner image")
     rc, out = run_case(
         [mirror, gradle],
         extra_file=("settings.gradle.kts", 'maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }\n'),

@@ -107,6 +107,12 @@ def command_lines(run: str) -> list[str]:
 def check_workflow(path: Path, root: Path) -> list[str]:
     errors: list[str] = []
     rel = path.relative_to(root)
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        match = re.match(r"^\s*runs-on:\s*(.*)$", line)
+        if match and "-latest" in match.group(1):
+            errors.append(
+                f"{rel}:{lineno}: runs-on {match.group(1).strip()} uses a moving -latest image; pin it"
+            )
     for job, steps in parse_jobs(path):
         first_gradlew: int | None = None
         mirror_index: int | None = None

@@ -36,6 +36,13 @@ class UiFlowLogicTests(unittest.TestCase):
             '<map><string name="mode">OPEN_METEO_ONLY</string></map>\n',
             encoding="utf-8",
         )
+        jdk = tmp / "jdk"
+        (jdk / "bin").mkdir(parents=True, exist_ok=True)
+        (jdk / "bin/java").write_text(
+            '#!/bin/sh\nif [ "$1" = -version ]; then echo \'openjdk version "21.0.1" 2024-10-15\' >&2; exit 0; fi\nexit 0\n',
+            encoding="utf-8",
+        )
+        (jdk / "bin/java").chmod(0o755)
         fake_adb = sdk / "platform-tools/adb"
         fake_adb.write_text(textwrap.dedent(f"""\
             #!/usr/bin/env bash
@@ -112,6 +119,7 @@ exit "${{FAKE_MAESTRO_EXIT:-1}}"
         fake_ps.chmod(0o755)
         env = dict(os.environ)
         env.update(
+            JAVA_HOME=str(jdk),
             ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk),
             MAESTRO_BIN=str(fake_maestro), BITWEATHER_OUT_DIR=str(tmp / "out"),
             BITWEATHER_UI_LIB_ONLY="1", BITWEATHER_UI_SKIP_BUILD="1",
