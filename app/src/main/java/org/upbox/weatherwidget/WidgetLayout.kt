@@ -301,6 +301,12 @@ data class WidgetLayoutPlan(
  * cell at the right/bottom for a drop shadow.
  */
 object WidgetLayoutPlanner {
+    /**
+     * Compact rows keep at least 7 dp cap height: about a 10 sp text. The
+     * detail row's 5.1 dp general minimum is about 7 sp and read too small.
+     */
+    const val COMPACT_MIN_CAP_HEIGHT_DP = 7f
+
     private const val CURRENT_ICON_SIZE = 16
     private const val FORECAST_ICON_SIZE = 16
     private const val MAX_CURRENT_ICON_SCALE = 6
@@ -878,8 +884,6 @@ object WidgetLayoutPlanner {
         val minCap = (WidgetDetailRowPlanner.MIN_CAP_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
         val smallest = if (capCells > 0) (minCap + capCells - 1) / capCells else 1
         val minIconScale = ((minCap + 7) / 8).coerceIn(1, MAX_DETAIL_ICON_SCALE)
-        fun belowMinimumHeight(step: Int): Boolean =
-            capCells > 0 && capCells * step < WidgetDetailRowPlanner.MIN_CAP_HEIGHT_DP * density
 
         val basePad = max(4, (4f * density).roundToInt())
         val padX = basePad.coerceAtMost(max(0, (width - 1) / 2))
@@ -1202,6 +1206,8 @@ object WidgetLayoutPlanner {
         val baseDetailGeometry = standard.detailGeometryMultiple.takeIf { it > 0 }
             ?: standard.detailSlots.firstNotNullOfOrNull { it.text?.multiple }
             ?: prefsStandard.detail
+        val baseDetailText = standard.detailSlots.firstNotNullOfOrNull { it.text?.multiple }
+            ?: baseDetailGeometry
         val baseDetailIcon = standard.detailSlots.firstNotNullOfOrNull { it.icon?.scale }
             ?: minIconScale
         val baseDetailIconReference = standard.detailSlots.firstNotNullOfOrNull { it.icon?.decoration }
@@ -1216,40 +1222,25 @@ object WidgetLayoutPlanner {
                 capCells == 5 -> max(smallest, steps.matched)
                 else -> smallest
             }
-            fun legacyCompactFloor(slot: RowSlot): Int = when {
-                capCells == WidgetTextSteps.REFERENCE_CAP_CELLS -> when (slot) {
-                    RowSlot.CLOCK -> prefsCompact.clock
-                    RowSlot.DATE -> prefsCompact.row2
-                    RowSlot.DETAIL -> prefsCompact.detail
-                    RowSlot.FORECAST -> prefsCompact.forecast
+            fun keepLegibleCompact(proposed: Int, standardStep: Int): Int {
+                var step = proposed.coerceAtMost(standardStep)
+                while (
+                    step < standardStep &&
+                    capCells > 0 &&
+                    capCells * step < WidgetLayoutPlanner.COMPACT_MIN_CAP_HEIGHT_DP * density
+                ) {
+                    step++
                 }
-                capCells == 5 -> {
-                    val preferred = when (slot) {
-                        RowSlot.CLOCK -> prefsCompact.clock
-                        RowSlot.DATE -> prefsCompact.row2
-                        RowSlot.DETAIL -> prefsCompact.detail
-                        RowSlot.FORECAST -> prefsCompact.forecast
-                    }
-                    compactFloor(preferred, settingSteps(preferred))
-                }
-                else -> when (slot) {
-                    RowSlot.CLOCK -> prefsCompact.clock
-                    RowSlot.DATE -> prefsCompact.row2
-                    RowSlot.DETAIL -> prefsCompact.detail
-                    RowSlot.FORECAST -> prefsCompact.forecast
-                }
+                return step
             }
-            fun keepLegibleCompact(proposed: Int, standardStep: Int, slot: RowSlot): Int {
-                if (proposed >= standardStep || !belowMinimumHeight(proposed)) return proposed
-                return if (proposed >= legacyCompactFloor(slot)) proposed else standardStep
-            }
+            val clockCeiling = min(staleFreeClock, baseClock)
             if (clockRow) {
                 val steps = settingSteps(prefsCompact.clock)
                 val proposed = max(
                     compactFloor(prefsCompact.clock, steps),
                     min(staleFreeClock - 1, steps.largest),
                 ).coerceAtMost(staleFreeClock)
-                targets[RowSlot.CLOCK] = keepLegibleCompact(proposed, staleFreeClock, RowSlot.CLOCK)
+                targets[RowSlot.CLOCK] = keepLegibleCompact(proposed, clockCeiling)
             }
             if (dateRow) {
                 val steps = settingSteps(prefsCompact.row2)
@@ -1257,12 +1248,24 @@ object WidgetLayoutPlanner {
                     compactFloor(prefsCompact.row2, steps),
                     min(baseDate - 1, steps.largest),
                 ).coerceAtMost(baseDate)
-                targets[RowSlot.DATE] = keepLegibleCompact(proposed, baseDate, RowSlot.DATE)
+                targets[RowSlot.DATE] = keepLegibleCompact(proposed, baseDate)
             }
             if (detailEnabled) {
                 val upper = settingSteps(prefsCompact.detail).largest
-                val target = max(smallest, min(baseDetailGeometry, upper))
-                targets[RowSlot.DETAIL] = target
+                var proposed = max(smallest, min(baseDetailGeometry, upper))
+                while (
+                    capCells > 0 &&
+                    capCells * proposed < WidgetLayoutPlanner.COMPACT_MIN_CAP_HEIGHT_DP * density
+                ) {
+                    proposed++
+                }
+                val standardBelowMin = capCells > 0 &&
+                    capCells * baseDetailText < WidgetLayoutPlanner.COMPACT_MIN_CAP_HEIGHT_DP * density
+                targets[RowSlot.DETAIL] = if (standardBelowMin || proposed >= baseDetailText) {
+                    baseDetailGeometry
+                } else {
+                    proposed
+                }
             }
             if (forecastRow) {
                 val steps = settingSteps(prefsCompact.forecast)
@@ -1270,7 +1273,19 @@ object WidgetLayoutPlanner {
                     compactFloor(prefsCompact.forecast, steps),
                     min(baseForecast - 1, steps.largest),
                 ).coerceAtMost(baseForecast)
-                targets[RowSlot.FORECAST] = keepLegibleCompact(proposed, baseForecast, RowSlot.FORECAST)
+                targets[RowSlot.FORECAST] = keepLegibleCompact(proposed, baseForecast)
+            }
+            val compactDetail = targets[RowSlot.DETAIL]
+            val compactForecast = targets[RowSlot.FORECAST]
+            if (
+                compactDetail != null &&
+                compactForecast != null &&
+                baseForecast >= baseDetailText
+            ) {
+                val detailRequirement = if (compactDetail == baseDetailGeometry) baseDetailText else compactDetail
+                if (compactForecast < detailRequirement) {
+                    targets[RowSlot.FORECAST] = max(compactForecast, detailRequirement).coerceAtMost(baseForecast)
+                }
             }
             val detailTarget = targets[RowSlot.DETAIL]
             val forecastTarget = targets[RowSlot.FORECAST]

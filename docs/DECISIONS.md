@@ -654,9 +654,11 @@ Every role steps down by whole `nativePx` multiples until it fits the
 available width and height; ellipsis is only a last-resort fallback. These
 preferred values remain the Press Start 2P reference and the upper limits for
 Large; since 2026-12-30 Compact, Standard and Large choose their effective
-steps as described in "Text size changes the text" below. Standard
+steps as described in "Text size changes the text" below (Compact since
+2026-12-31 keeps at least 7 dp cap height). Standard
 bumps the detail row from the old 2x (16 px) launcher value to 3x (24 px) with
-24 px metric icons (scale 3 of 8x8); Compact prefers 16 px icons. How the
+24 px metric icons (scale 3 of 8x8); Compact icons follow their effective text
+steps and keep the Standard icon when the text step equals Standard. How the
 detail row gives way in narrow widgets, its minimum text size and the wording
 of the precipitation value are described in "Readable detail row" (2026-12-29).
 Current weather icon scale is at most 6 (96 px) and forecast icon scale at most
@@ -1722,9 +1724,9 @@ Press Start 2P Large 4x2 dropped its fifth detail value to make room.
 
 **Rules.** Standard keeps the old code path unchanged, so every Standard
 reference picture stays identical. Compact is anchored on the Standard plan:
-clock, date row and forecast take the largest whole step below Standard that
-keeps the old Compact letter-height floor (and the detail row keeps the
-5.1 dp minimum). Large starts at Standard and searches whole steps up to the
+clock, date row and forecast start from the old Compact whole steps and are
+raised to at least 7 dp cap height, never above Standard (and the detail row
+keeps the 5.1 dp minimum in general; see "Compact minimum" below). Large starts at Standard and searches whole steps up to the
 old Large letter-height upper, row by row, using the widget's free height;
 it may grow the detail row only when all its reference texts fit at that step,
 and never drops or truncates a value to gain room. Candidate checks use the
@@ -1741,17 +1743,18 @@ fixed targets; `WidgetLayoutPlan.detailGeometryMultiple` records the stable
 detail geometry for the anchor and weather stability.
 
 **Actual whole multiples (clock/date/detail/forecast), before -> after on
-4x2 (864x420) and 5x3 (1080x630), density 2.75:**
+4x2 (864x420) and 5x3 (1080x630), density 2.75 (Compact after values include
+the 2026-12-31 7 dp floor):**
 
 | Font | Setting | 4x2 before | 4x2 after | 5x3 before | 5x3 after |
 |---|---|---|---|---|---|
-| Press Start 2P | Compact | 5/3/2/2 | 5/3/2/2 | 5/3/2/2 | 5/3/2/2 |
+| Press Start 2P | Compact | 5/3/2/2 | 5/3/3/3 | 5/3/2/2 | 5/3/3/3 |
 | Press Start 2P | Standard | 6/4/3/3 | 6/4/3/3 | 6/4/3/3 | 6/4/3/3 |
 | Press Start 2P | Large | 8/4/4/3 | 8/4/3/3 | 8/5/4/4 | 8/5/3/4 |
-| Micro 5 | Compact | 7/4/3/3 | 7/4/3/3 | 7/4/3/3 | 7/4/3/3 |
+| Micro 5 | Compact | 7/4/3/3 | 7/4/4/4 | 7/4/3/3 | 7/4/4/4 |
 | Micro 5 | Standard | 8/6/4/4 | 8/6/4/4 | 8/6/4/4 | 8/6/4/4 |
 | Micro 5 | Large | 11/7/6/4 | 9/7/4/4 | 11/7/6/6 | 11/7/6/6 |
-| Jersey 15 | Compact | 4/2/1/1 | 3/1/1/1 | 5/3/2/2 | 5/3/2/1 |
+| Jersey 15 | Compact | 4/2/1/1 | 3/2/1/1 | 5/3/2/2 | 5/3/2/2 |
 | Jersey 15 | Standard | 4/2/1/1 | 4/2/1/1 | 6/4/3/2 | 6/4/3/2 |
 | Jersey 15 | Large | 4/2/2/2 | 5/3/1/1 | 6/4/3/2 | 7/4/3/2 |
 
@@ -1777,11 +1780,29 @@ Jersey 15 6/4/2/2 (Compact/Standard/Large before the balance: 8/5/3/4,
 11/7/5/6 and 8/4/2/3). On 4x2 the Large steps are 8/4/3/3 for Press Start 2P,
 9/7/4/4 for Micro 5 and 5/3/1/1 for Jersey 15.
 
-**Compact minimum.** A Compact step whose cap height is below the detail
-row's 5.1 dp readability minimum is only kept when Compact already used that
-step before this change (Press Start 2P 2x forecast, Micro 5 3x forecast);
-otherwise the row keeps the Standard step. Jersey 15 on the phone is therefore
-4/2/2/2 (not 4/2/2/1), and its forecast icons stay at the Standard scale.
+**Compact minimum.** Every Compact text row (clock, date and place, detail,
+forecast) keeps a cap height of at least 7 dp
+(`WidgetLayoutPlanner.COMPACT_MIN_CAP_HEIGHT_DP`, about a 10 sp text). The
+detail row's general 5.1 dp minimum stays, but 5.1 dp is only about a 7 sp
+text and read too small on the phone. Each row starts from its previous
+Compact proposal and steps up until it reaches 7 dp or the Standard step,
+never above Standard; if Standard itself is below 7 dp, the row equals
+Standard. The forecast text is never smaller than the detail text unless
+Standard already has it smaller. Icons follow their text as before: an equal
+step to Standard keeps the Standard icon scale. The old `legacyCompactFloor`
+exception is gone. The old test assumed density 3.0 for the phone and accepted
+Jersey 15 forecast 1x; at the real density 2.8125 that is 5.33 dp, and 7 dp
+gives Jersey 15 4/2/2/2. On the real phone (1029x562, density 2.8125) Compact
+is Press Start 2P 5/3/3/3, Micro 5 7/4/4/4 and Jersey 15 4/2/2/2; 4x2 is
+Press Start 2P 5/3/3/3, Micro 5 7/4/4/4 and Jersey 15 3/2/1/1. Before -> after
+this fix:
+
+| Font | Phone before | Phone after | 4x2 before | 4x2 after |
+|---|---|---|---|---|
+| Press Start 2P | 5/3/2/2 | 5/3/3/3 | 5/3/2/2 | 5/3/3/3 |
+| Micro 5 | 7/4/3/3 | 7/4/4/4 | 7/4/3/3 | 7/4/4/4 |
+| Jersey 15 | 4/2/2/1 | 4/2/2/2 | 3/1/1/1 | 3/2/1/1 |
+
 `WidgetDatePattern`'s progressively shorter dates must work in all three
 settings, including the Large growing step: `measureDate` and the row-2 choice
 use `dateFallbackTexts` and the row-2 minimum together.
@@ -1807,7 +1828,9 @@ steps.
 the 495x248 exception; `WidgetTextSizeBalanceTest` measures the visible gaps
 of all three fonts on the phone, 4x2, 5x2, 5x3 and 4x1 widgets (Large gaps
 against Standard, detail gaps above/below, clock and another row larger where
-possible), checks the Compact 5.1 dp rule and Jersey 15 phone 4/2/2/2, and runs
+possible), checks the Compact 7 dp rule on the phone across densities 2.55 to
+3.5 for all three fonts, the seven dp rule in the parity sweep and Jersey 15
+phone 4/2/2/2, and runs
 the 216-case matrix of three text sizes x six date formats x short/long place
 x three fonts x phone/4x2 for no cuts, overlaps or missing temperature.
 `WidgetDetailRowTest` (10,368 combinations), `WidgetFontSizingTest`,

@@ -27,8 +27,8 @@ import kotlin.math.roundToInt
 
 /**
  * Large balances its visible gaps against Standard and keeps its detail row
- * vertically centred; Compact may not step a row below the 5.1 dp readability
- * floor unless it already did so before. All numbers are measured on the
+ * vertically centred; Compact may not step a row below the 7 dp readability
+ * floor unless the row equals Standard. All numbers are measured on the
  * produced layout, not copied from the requested preferences.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -45,7 +45,7 @@ class WidgetTextSizeBalanceTest {
     private data class Size(val name: String, val width: Int, val height: Int, val density: Float)
 
     private val sizes = listOf(
-        Size("phone", 1029, 562, 3.0f),
+        Size("phone", 1029, 562, 2.8125f),
         Size("4x2", 864, 420, 2.75f),
         Size("5x2", 1080, 420, 2.75f),
         Size("5x3", 1080, 630, 2.75f),
@@ -141,6 +141,53 @@ class WidgetTextSizeBalanceTest {
     private fun forecastIcon(plan: WidgetLayoutPlan): Int =
         plan.forecastColumns.firstNotNullOfOrNull { it.icon?.scale } ?: 0
 
+    private fun detailIcon(plan: WidgetLayoutPlan): Int =
+        plan.detailSlots.firstNotNullOfOrNull { it.icon?.scale } ?: 0
+
+    private fun rowSteps(plan: WidgetLayoutPlan): List<Int> = listOf(
+        plan.clock.multiple,
+        plan.date.multiple,
+        detailMultiple(plan),
+        forecastMultiple(plan),
+    )
+
+    private fun assertCompactRule(
+        font: String,
+        size: Size,
+        compact: WidgetLayoutPlan,
+        standard: WidgetLayoutPlan,
+    ) {
+        val cells = capCells.getValue(font)
+        val rowsCompact = rowSteps(compact)
+        val rowsStandard = rowSteps(standard)
+        val names = listOf("clock", "date", "detail", "forecast")
+        for (i in rowsCompact.indices) {
+            val step = rowsCompact[i]
+            val standardStep = rowsStandard[i]
+            val label = "$font ${size.name} density ${size.density} Compact ${names[i]} step $step"
+            assertTrue(
+                "$label above Standard step $standardStep",
+                step <= standardStep,
+            )
+            if (step < standardStep) {
+                val cap = cells * step
+                val minimum = 7f * size.density
+                assertTrue(
+                    "$label cap $cap px below 7 dp (${minimum} px), Standard $standardStep",
+                    cap >= minimum,
+                )
+            }
+        }
+        if (rowsStandard[3] >= rowsStandard[2]) {
+            assertTrue(
+                "$font ${size.name} density ${size.density} Compact forecast " +
+                    "${rowsCompact[3]} smaller than detail ${rowsCompact[2]} " +
+                    "(Standard ${rowsStandard[3]}/${rowsStandard[2]})",
+                rowsCompact[3] >= rowsCompact[2],
+            )
+        }
+    }
+
     private fun assertNoOverlap(plan: WidgetLayoutPlan, label: String) {
         val whole = RectI(0, 0, plan.widthPx, plan.heightPx)
         val rows = listOfNotNull(plan.row1, plan.row2, plan.detailRow, plan.forecastRow)
@@ -216,61 +263,34 @@ class WidgetTextSizeBalanceTest {
     }
 
     @Test
-    fun `compact keeps the standard step when a smaller step would fall below five point one dp and was not used before`() {
-        // Jersey 15 on the phone: the old Compact forecast was 2x, so 1x (5.0 dp) is not allowed.
+    fun `compact keeps every row at seven dp cap height unless equal to standard`() {
+        // Jersey 15 on the real phone density: every row keeps 7 dp or Standard.
         val phone = sizes.first { it.name == "phone" }
         val jerseyCompact = plan("jersey15", phone, WidgetDisplaySettings(textSize = WidgetTextSize.COMPACT))
         val jerseyStandard = plan("jersey15", phone, WidgetDisplaySettings(textSize = WidgetTextSize.STANDARD))
         assertEquals(
             "Jersey 15 phone Compact steps",
             listOf(4, 2, 2, 2),
-            listOf(
-                jerseyCompact.clock.multiple,
-                jerseyCompact.date.multiple,
-                detailMultiple(jerseyCompact),
-                forecastMultiple(jerseyCompact),
-            ),
+            rowSteps(jerseyCompact),
         )
         assertEquals(
             "Jersey 15 phone Compact forecast icon stays Standard",
             forecastIcon(jerseyStandard),
             forecastIcon(jerseyCompact),
         )
+        assertCompactRule("jersey15", phone, jerseyCompact, jerseyStandard)
 
-        // Old Compact floors before this change, per row: clock/date/detail/forecast.
-        val oldCompactFloor = mapOf(
-            "press-start-2p" to listOf(5, 3, 2, 2),
-            "micro5" to listOf(7, 4, 3, 3),
-            "jersey15" to listOf(5, 3, 2, 2),
-        )
         for (size in sizes) for (font in fonts) {
             val standard = plan(font, size, WidgetDisplaySettings(textSize = WidgetTextSize.STANDARD))
             val compact = plan(font, size, WidgetDisplaySettings(textSize = WidgetTextSize.COMPACT))
             assertNoOverlap(compact, "$font ${size.name} compact")
-            val rowsCompact = listOf(
-                compact.clock.multiple,
-                compact.date.multiple,
-                detailMultiple(compact),
-                forecastMultiple(compact),
-            )
-            val rowsStandard = listOf(
-                standard.clock.multiple,
-                standard.date.multiple,
-                detailMultiple(standard),
-                forecastMultiple(standard),
-            )
-            val floor = oldCompactFloor.getValue(font)
-            val cells = capCells.getValue(font)
-            for (rowIndex in rowsCompact.indices) {
-                val step = rowsCompact[rowIndex]
-                val standardStep = rowsStandard[rowIndex]
-                val below = cells * step < WidgetDetailRowPlanner.MIN_CAP_HEIGHT_DP * size.density
-                if (step < standardStep && below && step < floor[rowIndex]) {
-                    assertTrue(
-                        "$font ${size.name} row $rowIndex Compact $step below 5.1 dp and below old floor ${floor[rowIndex]}",
-                        step == standardStep,
-                    )
-                }
+            assertCompactRule(font, size, compact, standard)
+            if (detailMultiple(compact) == detailMultiple(standard)) {
+                assertEquals(
+                    "$font ${size.name} detail icon follows equal detail text",
+                    detailIcon(standard),
+                    detailIcon(compact),
+                )
             }
             if (forecastMultiple(compact) == forecastMultiple(standard)) {
                 assertEquals(
@@ -279,6 +299,44 @@ class WidgetTextSizeBalanceTest {
                     forecastIcon(compact),
                 )
             }
+        }
+    }
+
+    @Test
+    fun `compact keeps seven dp on phone densities and forecast not below detail`() {
+        val densities = listOf(2.55f, 2.625f, 2.75f, 2.8125f, 2.94f, 3.0f, 3.5f)
+        for (density in densities) {
+            val size = Size("phone", 1029, 562, density)
+            for (font in listOf("jersey15", "press-start-2p", "micro5")) {
+                val standard = plan(font, size, WidgetDisplaySettings(textSize = WidgetTextSize.STANDARD))
+                val compact = plan(font, size, WidgetDisplaySettings(textSize = WidgetTextSize.COMPACT))
+                assertNoOverlap(compact, "$font ${size.name} density $density compact")
+                assertCompactRule(font, size, compact, standard)
+                if (forecastMultiple(compact) == forecastMultiple(standard)) {
+                    assertEquals(
+                        "$font density $density forecast icon follows equal forecast text",
+                        forecastIcon(standard),
+                        forecastIcon(compact),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `compact still differs from standard on the phone`() {
+        val phone = sizes.first { it.name == "phone" }
+        for (font in fonts) {
+            val standard = plan(font, phone, WidgetDisplaySettings(textSize = WidgetTextSize.STANDARD))
+            val compact = plan(font, phone, WidgetDisplaySettings(textSize = WidgetTextSize.COMPACT))
+            assertTrue(
+                "$font phone Compact clock ${compact.clock.multiple} < Standard ${standard.clock.multiple}",
+                compact.clock.multiple < standard.clock.multiple,
+            )
+            assertTrue(
+                "$font phone Compact date ${compact.date.multiple} < Standard ${standard.date.multiple}",
+                compact.date.multiple < standard.date.multiple,
+            )
         }
     }
 

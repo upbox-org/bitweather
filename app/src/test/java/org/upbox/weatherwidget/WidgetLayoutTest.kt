@@ -211,9 +211,9 @@ class WidgetLayoutTest {
 
         assertEquals(40, compact.clock.textPx)
         assertEquals(24, compact.date.textPx)
-        assertEquals(16, compact.detailSlots.firstNotNullOf { it.text }.textPx)
-        assertEquals(16, compact.detailSlots.firstNotNullOf { it.icon }.size)
-        assertEquals(16, compact.forecastColumns.first().label.textPx)
+        assertEquals(24, compact.detailSlots.firstNotNullOf { it.text }.textPx)
+        assertEquals(24, compact.detailSlots.firstNotNullOf { it.icon }.size)
+        assertEquals(24, compact.forecastColumns.first().label.textPx)
 
         assertEquals(48, standard.clock.textPx)
         assertEquals(32, standard.date.textPx)
@@ -230,7 +230,8 @@ class WidgetLayoutTest {
 
         assertTrue(compact.clock.textPx < standard.clock.textPx)
         assertTrue(standard.clock.textPx < large.clock.textPx)
-        assertTrue(compact.detailSlots.firstNotNullOf { it.text }.textPx <
+        assertTrue(compact.date.textPx < standard.date.textPx)
+        assertTrue(compact.detailSlots.firstNotNullOf { it.text }.textPx <=
             standard.detailSlots.firstNotNullOf { it.text }.textPx)
         assertTrue(standard.detailSlots.firstNotNullOf { it.text }.textPx <
             large.detailSlots.firstNotNullOf { it.text }.textPx)
