@@ -44,6 +44,7 @@ class WidgetTextSizeParityTest {
     private val berlin = ZoneId.of("Europe/Berlin")
     private val noon = Instant.parse("2026-12-30T11:59:00Z").toEpochMilli()
     private val fonts = listOf("press-start-2p", "micro5", "jersey15")
+    private val capCells = mapOf("press-start-2p" to 7, "micro5" to 5, "jersey15" to 15)
     private val allSlots = listOf(
         DetailMetric.FEELS_LIKE,
         DetailMetric.HUMIDITY,
@@ -500,6 +501,37 @@ class WidgetTextSizeParityTest {
         )
     }
 
+    private fun compactRuleProblems(
+        case: SweepCase,
+        standard: WidgetLayoutPlan,
+        compact: WidgetLayoutPlan,
+    ): List<String> {
+        val problems = ArrayList<String>()
+        val cells = capCells.getValue(case.fontId)
+        val compactSteps = stepsOf(compact)
+        val standardSteps = stepsOf(standard)
+        val compactDetailText = compact.detailSlots.firstNotNullOfOrNull { it.text?.multiple } ?: 0
+        val standardDetailText = standard.detailSlots.firstNotNullOfOrNull { it.text?.multiple } ?: 0
+        val rows = listOf(
+            "clock" to (compactSteps.clock to standardSteps.clock),
+            "date" to (compactSteps.date to standardSteps.date),
+            "detail" to (compactDetailText to standardDetailText),
+            "forecast" to (compactSteps.forecast to standardSteps.forecast),
+        )
+        for ((row, steps) in rows) {
+            val (step, standardStep) = steps
+            if (step > standardStep) {
+                problems += "$row Compact $step above Standard $standardStep"
+            } else if (step < standardStep && cells * step < 7f * case.density) {
+                problems += "$row Compact $step cap ${cells * step} px below 7 dp (${7f * case.density} px)"
+            }
+        }
+        if (standardSteps.forecast >= standardDetailText && compactSteps.forecast < compactDetailText) {
+            problems += "forecast ${compactSteps.forecast} below detail $compactDetailText"
+        }
+        return problems
+    }
+
     @Test
     fun `sweep never shows less than standard in compact or large`() {
         val full = System.getenv("BITWEATHER_FULL_SWEEP") == "1"
@@ -542,6 +574,13 @@ class WidgetTextSizeParityTest {
                 if (found.isNotEmpty()) {
                     problems += "${case} $textSize: ${found.joinToString("; ")}"
                     if (problems.size >= 30) break
+                }
+                if (textSize == WidgetTextSize.COMPACT) {
+                    val rule = compactRuleProblems(case, standard, adjusted)
+                    if (rule.isNotEmpty()) {
+                        problems += "${case} COMPACT 7 dp rule: ${rule.joinToString("; ")}"
+                        if (problems.size >= 30) break
+                    }
                 }
             }
             if (problems.size >= 30) break
