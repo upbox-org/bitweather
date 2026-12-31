@@ -10,6 +10,7 @@ import android.content.pm.PackageInfo
 import android.os.Looper
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -22,6 +23,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowPackageManager
 import org.robolectric.shadows.ShadowToast
 import org.upbox.weatherwidget.data.Condition
@@ -211,12 +213,51 @@ class WidgetTapResolverTest {
         val started = nextStarted()
         assertNotNull(started)
         assertEquals(Intent.ACTION_VIEW, started!!.action)
+        assertTrue(
+            "browser intent must start in its own task",
+            started.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0,
+        )
         assertEquals(
             "https://maps.open-meteo.com/?time=2026-12-23T1200#8/52.52/13.41",
             started.data.toString(),
         )
         assertNull("browser is opened once", nextStarted())
         assertTrue(tap.get().isFinishing)
+    }
+
+    @Test
+    fun `timeout map decision uses NEW_TASK and the same url`() {
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        val decision = WidgetTapResolver.timeoutDecision(context, WidgetTapAction.WEATHER_PLACE, null)
+        assertTrue(decision is WidgetTapDecision.Launch)
+        val launch = decision as WidgetTapDecision.Launch
+        assertEquals(Intent.ACTION_VIEW, launch.intent.action)
+        assertTrue(launch.intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertEquals("https://maps.open-meteo.com/#8/52.52/13.41", launch.intent.data.toString())
+    }
+
+    @Test
+    fun `opening sign is shown only for a Breezy target`() {
+        assertFalse(WidgetTapResolver.openingSignAllowed(WeatherTapTarget.OPEN_METEO_MAP))
+        assertTrue(WidgetTapResolver.openingSignAllowed(WeatherTapTarget.BREEZY))
+    }
+
+    @Test
+    fun `debug map tap log names only variable or time without coordinates`() {
+        settings.mode = SourceMode.OPEN_METEO_ONLY
+        FileWeatherCache.forContext(context).write(snapshot(WeatherSource.OPEN_METEO, 12.34, 56.78))
+        ShadowLog.clear()
+        var target: WeatherTapTarget? = null
+        val decision = WidgetTapResolver.resolve(context, WidgetTapAction.DETAIL, -1, null) {
+            target = it
+        }
+        assertTrue(target == WeatherTapTarget.OPEN_METEO_MAP)
+        assertTrue(decision is WidgetTapDecision.Launch)
+        val launch = decision as WidgetTapDecision.Launch
+        assertTrue(launch.intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        val logs = ShadowLog.getLogsForTag("bitweather").map { it.msg }
+        assertTrue(logs.contains("map tap: variable=precipitation"))
+        assertFalse(logs.any { it.contains("12.34") || it.contains("56.78") })
     }
 
     @Test

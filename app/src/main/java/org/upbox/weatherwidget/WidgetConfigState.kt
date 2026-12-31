@@ -62,17 +62,31 @@ class WidgetConfigState(context: Context) {
 
     /** Moves state from restored old widget ids to their new ids. */
     fun restore(oldIds: IntArray, newIds: IntArray) {
+        data class Restored(val newId: Int, val firstSeen: Long?, val silentDone: Boolean)
+
+        val restored = ArrayList<Restored>()
+        oldIds.forEachIndexed { index, oldId ->
+            val newId = newIds.getOrNull(index) ?: return@forEachIndexed
+            if (oldId <= 0 || newId <= 0) return@forEachIndexed
+            val firstSeen = if (prefs.contains(firstSeenKey(oldId))) {
+                prefs.getLong(firstSeenKey(oldId), 0L)
+            } else {
+                null
+            }
+            restored.add(Restored(newId, firstSeen, prefs.getBoolean(silentDoneKey(oldId), false)))
+        }
         val editor = prefs.edit()
-        oldIds.zip(newIds.toList()).forEach { (oldId, newId) ->
-            if (oldId <= 0 || newId <= 0 || oldId == newId) return@forEach
-            if (prefs.contains(firstSeenKey(oldId))) {
-                editor.putLong(firstSeenKey(newId), prefs.getLong(firstSeenKey(oldId), 0L))
+        oldIds.forEach { oldId ->
+            if (oldId > 0) {
+                editor.remove(firstSeenKey(oldId))
+                editor.remove(silentDoneKey(oldId))
             }
-            if (prefs.getBoolean(silentDoneKey(oldId), false)) {
-                editor.putBoolean(silentDoneKey(newId), true)
+        }
+        restored.forEach { state ->
+            state.firstSeen?.let { editor.putLong(firstSeenKey(state.newId), it) }
+            if (state.silentDone) {
+                editor.putBoolean(silentDoneKey(state.newId), true)
             }
-            editor.remove(firstSeenKey(oldId))
-            editor.remove(silentDoneKey(oldId))
         }
         editor.apply()
     }

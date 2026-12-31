@@ -1935,8 +1935,8 @@ and weather from Breezy or a mode other than Open-Meteo-only, it opens Breezy's
 main page at the widget's place, today's page for details, or the tapped day
 for a forecast column (a placeholder counts like the place), using the
 exported MainActivity actions and extras. Otherwise it opens the Open-Meteo
-map link in the browser (place, precipitation for details, noon local time in
-UTC for another day), or shows the short Breezy-missing toast in Breezy-only
+map link in the browser (place, precipitation for details, noon in the phone's
+time zone written in UTC for another day), or shows the short Breezy-missing toast in Breezy-only
 mode without Breezy. No target shows a short toast and nothing else; bitweather
 itself is never a tap target, and TalkBack descriptions name the real source.
 The widget is `reconfigurable` (not `configuration_optional`) and keeps a small

@@ -139,8 +139,8 @@ directly and does not depend on the provider.
   - Otherwise it opens the Open-Meteo map in the browser (`ACTION_VIEW` on
     `https://maps.open-meteo.com/` with `#8/LAT/LON` rounded to two decimals;
     `?variable=precipitation` for the detail row and
-    `?time=YYYY-MM-DDTHHMM` in UTC for a forecast day other than today, noon
-    local time of the widget's place). In Breezy-only mode without an installed
+    `?time=YYYY-MM-DDTHHMM` in UTC for a forecast day other than today, noon in
+    the phone's time zone). In Breezy-only mode without an installed
     Breezy build, a short toast says Breezy Weather is not installed and nothing
     opens.
   - A missing clock, calendar or browser target shows a short toast and nothing

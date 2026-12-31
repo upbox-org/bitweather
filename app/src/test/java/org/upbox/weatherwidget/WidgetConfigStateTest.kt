@@ -222,6 +222,15 @@ class WidgetConfigStateTest {
         state.markSeenIfAbsent(41, now)
         BitweatherWidgetProvider().onRestored(context, intArrayOf(41), intArrayOf(42))
         assertTrue("restored recent unseen call stays silent", state.shouldBeSilent(42, now + 1_000L))
+
+        state.markSeenIfAbsent(5, now - 1_000L)
+        state.markPlaced(5)
+        state.markSeenIfAbsent(6, now - 2_000L)
+        state.markPlaced(6)
+        BitweatherWidgetProvider().onRestored(context, intArrayOf(5, 6), intArrayOf(6, 7))
+        assertFalse("overlapping restore keeps new id 6", state.shouldBeSilent(6, now))
+        assertFalse("overlapping restore maps 6 to 7", state.shouldBeSilent(7, now))
+        assertTrue("old id 5 is removed", state.shouldBeSilent(5, now))
     }
 
     @Test

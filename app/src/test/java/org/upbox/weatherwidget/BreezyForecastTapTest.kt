@@ -738,6 +738,17 @@ class BreezyForecastTapTest {
     }
 
     @Test
+    fun `debug build logs detail taps as detail tap`() {
+        twoPlaces(city, here)
+        widgetShows(WeatherSource.BREEZY, 52.52, 13.41)
+        ShadowLog.clear()
+        tapAction(WidgetTapAction.DETAIL)
+        awaitLookup()
+        val logs = ShadowLog.getLogsForTag("bitweather").map { it.msg }
+        assertEquals(listOf("detail tap, index -1, place id sent"), logs)
+    }
+
+    @Test
     fun `forecast placeholder opens Breezy main page like place`() {
         twoPlaces(city, here)
         widgetShows(WeatherSource.BREEZY, 52.52, 13.41)

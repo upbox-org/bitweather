@@ -33,6 +33,8 @@ class BreezyForecastTapActivity : Activity() {
     private var inFront = false
     private var openWhenInFront: (() -> Unit)? = null
     private var openingToast: Toast? = null
+    @Volatile
+    private var openingSignAllowed = false
     private var action: WidgetTapAction? = null
     private var column = -1
     private var date: String? = null
@@ -76,7 +78,9 @@ class BreezyForecastTapActivity : Activity() {
         )
         main.postDelayed({ current.activity?.showOpening() }, SIGN_MILLIS)
         thread(isDaemon = true, name = "breezy-forecast-index") {
-            val decision = WidgetTapResolver.resolve(app, tapAction, column, date)
+            val decision = WidgetTapResolver.resolve(app, tapAction, column, date) { target ->
+                current.activity?.openingSignAllowed = WidgetTapResolver.openingSignAllowed(target)
+            }
             main.post { current.activity?.onAnswer(decision) }
         }
     }
@@ -107,7 +111,7 @@ class BreezyForecastTapActivity : Activity() {
     }
 
     private fun showOpening() {
-        if (!inFront) return
+        if (!inFront || !openingSignAllowed) return
         openingToast = makeToast(R.string.widget_breezy_opening).apply { show() }
     }
 

@@ -66,21 +66,28 @@ sealed interface WidgetTapDecision {
 object WidgetTapResolver {
     private const val TAG = "bitweather"
 
+    fun openingSignAllowed(target: WeatherTapTarget): Boolean =
+        target == WeatherTapTarget.BREEZY
+
     fun resolve(
         context: Context,
         action: WidgetTapAction,
         column: Int,
         date: String?,
+        onTarget: ((WeatherTapTarget) -> Unit)? = null,
     ): WidgetTapDecision {
         val app = context.applicationContext
         val snapshot = FileWeatherCache.forContext(app).read()
-        if (WeatherTapPolicy.target(app, snapshot) == WeatherTapTarget.OPEN_METEO_MAP) {
+        val target = WeatherTapPolicy.target(app, snapshot)
+        onTarget?.invoke(target)
+        if (target == WeatherTapTarget.OPEN_METEO_MAP) {
             if (WeatherTapPolicy.breezyMissing(app)) {
                 return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
             }
-            val url = browserUrl(app, action, date, snapshot)
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            return WidgetTapDecision.Launch(intent, R.string.widget_no_browser_found)
+            return WidgetTapDecision.Launch(
+                browserIntent(app, action, date, snapshot),
+                R.string.widget_no_browser_found,
+            )
         }
         val resolution = when (action) {
             WidgetTapAction.WEATHER_TOP,
@@ -111,9 +118,8 @@ object WidgetTapResolver {
             if (WeatherTapPolicy.breezyMissing(app)) {
                 return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
             }
-            val url = browserUrl(app, action, date, snapshot)
             return WidgetTapDecision.Launch(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+                browserIntent(app, action, date, snapshot),
                 R.string.widget_no_browser_found,
             )
         }
@@ -132,6 +138,28 @@ object WidgetTapResolver {
             -> null
         } ?: return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
         return WidgetTapDecision.Launch(breezyIntent(app, resolution))
+    }
+
+    private fun browserIntent(
+        context: Context,
+        action: WidgetTapAction,
+        date: String?,
+        snapshot: WeatherSnapshot?,
+    ): Intent {
+        val url = browserUrl(context, action, date, snapshot)
+        if (BuildConfig.DEBUG) Log.d(TAG, "map tap: ${mapTapDetail(url)}")
+        return Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    private fun mapTapDetail(url: String): String {
+        val query = url.substringAfter('?', "").substringBefore('#')
+        return when {
+            query.startsWith("variable=") -> query.substringBefore('&')
+            query.startsWith("time=") -> query.substringBefore('&')
+            else -> "place"
+        }
     }
 
     fun browserUrl(
@@ -186,10 +214,10 @@ object WidgetTapResolver {
         resolution: BreezyForecastResolution,
     ): String {
         val index = if (resolution.startPage) "none" else resolution.dailyIndex.toString()
-        val prefix = if (action == WidgetTapAction.FORECAST) {
-            "day tap: date ${date.orEmpty()}"
-        } else {
-            "place tap"
+        val prefix = when (action) {
+            WidgetTapAction.FORECAST -> "day tap: date ${date.orEmpty()}"
+            WidgetTapAction.DETAIL -> "detail tap"
+            else -> "place tap"
         }
         return "$prefix, index $index, place id " +
             if (resolution.locationId != null) "sent" else "none"
