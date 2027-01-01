@@ -49,6 +49,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -301,6 +302,14 @@ class BreezyForecastTapTest {
         FakeBreezyProvider.weatherJson = weatherJson(weekFromYesterday.map { localMidnight(it) })
         return CountDownLatch(1).also { FakeBreezyProvider.weatherGate = it }
     }
+
+    /**
+     * Waits until the lookup thread hangs in the query of [slowBreezy]. The thread runs in real
+     * time and decides on the way whether the opening toast is allowed, but [runMain] moves the
+     * test clock at once: without this the toast could be due before the thread got that far.
+     */
+    private fun awaitBreezyAsked() =
+        assertTrue("lookup asked Breezy", FakeBreezyProvider.weatherAsked.await(10, TimeUnit.SECONDS))
 
     private fun runMain(time: Duration = Duration.ZERO) =
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(time)
@@ -575,6 +584,7 @@ class BreezyForecastTapTest {
     fun `long wait shows a toast that disappears with the answer`() {
         val breezyStarted = slowBreezy()
         tap("2026-12-23")
+        awaitBreezyAsked()
         // Setting up the activity already moved the clock a little.
         runMain(Duration.ofMillis(500))
         assertEquals(0, openingToasts().size)
@@ -594,6 +604,7 @@ class BreezyForecastTapTest {
     fun `toast disappears when the user leaves`() {
         val breezyStarted = slowBreezy()
         val tap = tap("2026-12-23")
+        awaitBreezyAsked()
         runMain(Duration.ofSeconds(1))
         assertFalse(openingToasts().single().isCancelled)
         tap.pause().stop()
@@ -851,6 +862,7 @@ class FakeBreezyProvider : ContentProvider() {
             "weather" -> {
                 queriedWeatherSelections.add(selection)
                 if (weatherCursorNull) return null
+                weatherAsked.countDown()
                 weatherGate?.await()
                 if (weatherRowNull) return MatrixCursor(arrayOf("weather"))
                 MatrixCursor(arrayOf("weather")).apply {
@@ -881,6 +893,9 @@ class FakeBreezyProvider : ContentProvider() {
         /** The weather query blocks until this latch opens. */
         @Volatile
         var weatherGate: CountDownLatch? = null
+        /** Opens when the weather query has reached [weatherGate]. */
+        @Volatile
+        var weatherAsked = CountDownLatch(1)
         var weatherCursorNull = false
         var weatherRowNull = false
         var queryError: RuntimeException? = null
@@ -894,6 +909,7 @@ class FakeBreezyProvider : ContentProvider() {
             weatherJsonById = emptyMap()
             weatherGate?.countDown()
             weatherGate = null
+            weatherAsked = CountDownLatch(1)
             weatherCursorNull = false
             weatherRowNull = false
             queryError = null
