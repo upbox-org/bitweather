@@ -4,9 +4,12 @@ package org.upbox.weatherwidget
 
 import android.app.Activity
 import android.app.Application
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import org.junit.Assert.assertEquals
@@ -21,6 +24,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAppWidgetManager
+import org.robolectric.util.ReflectionHelpers
 import org.upbox.weatherwidget.data.BootReceiver
 import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
 import org.upbox.weatherwidget.data.SourceMode
@@ -178,29 +182,63 @@ class WidgetConfigStateTest {
         controller.pause().stop().destroy()
     }
 
-    @Test
-    fun `pin success callback marks the new id placed`() {
-        val callback = WidgetPinReceiver.successCallback(context, 0x4253)
-        val shadow = Shadows.shadowOf(callback)
-        assertTrue(shadow.isImmutable)
-        val callbackIntent = shadow.savedIntent
-        assertEquals(WidgetPinReceiver::class.java.name, callbackIntent.component?.className)
-        WidgetPinReceiver().onReceive(
-            context,
-            Intent(callbackIntent).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 88),
-        )
-        assertFalse(WidgetConfigState(context).shouldBeSilent(88))
-        val controller = configure(88)
-        assertEquals(
-            ConfigActivity::class.java.name,
-            drainStarted().single().component?.className,
-        )
-        controller.pause().stop().destroy()
+    private fun widgetOf(provider: Class<out AppWidgetProvider>): Int =
+        Shadows.shadowOf(AppWidgetManager.getInstance(context))
+            .createWidgets(provider, R.layout.widget_bitweather, 1).single()
 
-        WidgetPinReceiver().onReceive(
-            context,
-            Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID),
-        )
+    private fun placedIds(): Set<String> =
+        context.getSharedPreferences(WidgetConfigState.PREFS_NAME, Context.MODE_PRIVATE)
+            .all.keys.filter { it.startsWith("silent_done_") }.toSet()
+
+    /** Sends the callback like the system: the widget id is only in the fill-in intent. */
+    private fun pinThenOpenWidgetSettings(api: Int) {
+        val previous = Build.VERSION.SDK_INT
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", api)
+        try {
+            val id = widgetOf(BitweatherWidgetProvider::class.java)
+            WidgetConfigState(context).markSeenIfAbsent(id)
+            val callback = WidgetPinReceiver.successCallback(context, 0x4253)
+            callback.send(context, 0, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+            val sent = Shadows.shadowOf(app).broadcastIntents
+                .last { it.component?.className == WidgetPinReceiver::class.java.name }
+            WidgetPinReceiver().onReceive(context, sent)
+
+            assertEquals("API $api: the pinned widget is placed", setOf("silent_done_$id"), placedIds())
+            val controller = configure(id)
+            assertEquals(
+                "API $api: Widget settings opens at once",
+                ConfigActivity::class.java.name,
+                drainStarted().single().component?.className,
+            )
+            controller.pause().stop().destroy()
+
+            val flags = Shadows.shadowOf(callback).flags
+            val mutability = flags and (PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_IMMUTABLE)
+            assertEquals("API $api", if (api >= 31) PendingIntent.FLAG_MUTABLE else 0, mutability)
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", previous)
+        }
+    }
+
+    @Test
+    fun `pin callback learns the widget id from the system on Android 12 and newer`() =
+        pinThenOpenWidgetSettings(api = 35)
+
+    @Test
+    fun `pin callback learns the widget id from the system below Android 12`() =
+        pinThenOpenWidgetSettings(api = 30)
+
+    @Test
+    fun `pin callback ignores missing, zero, negative and foreign ids`() {
+        val other = widgetOf(OtherWidgetProvider::class.java)
+        WidgetPinReceiver().onReceive(context, Intent())
+        for (id in listOf(AppWidgetManager.INVALID_APPWIDGET_ID, -7, other, 987654)) {
+            WidgetPinReceiver().onReceive(
+                context,
+                Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+            )
+            assertEquals("id $id", emptySet<String>(), placedIds())
+        }
     }
 
     @Test
@@ -249,3 +287,6 @@ class WidgetConfigStateTest {
         BitweatherWidgetProvider().onDeleted(context, intArrayOf(0, -1, 987654))
     }
 }
+
+/** A widget provider that is not ours. */
+class OtherWidgetProvider : AppWidgetProvider()
