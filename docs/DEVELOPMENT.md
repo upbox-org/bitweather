@@ -48,8 +48,8 @@ directly and does not depend on the provider.
   vertical ink metrics; sizes stay whole multiples of `nativePx` and step down
   rather than clip. The planner also redistributes height when rows are turned
   off. With all rows off, one line shows `bitweather`. Standard keeps its old
-  plan; Compact steps one whole step below Standard in clock, date and forecast
-  where readable (below 5.1 dp only where it did before), and Large grows every
+  plan; Compact steps below Standard where capital letters stay at least 7 dp
+  high, otherwise the row keeps the Standard step, and Large grows every
   row it can with the free height without cutting, overlapping or dropping
   values. Large steps back in the order clock, date, forecast until its gaps
   stay at least two thirds of Standard's smallest gap and the detail row's gaps
