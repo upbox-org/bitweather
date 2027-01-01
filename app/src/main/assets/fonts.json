@@ -196,6 +196,10 @@
       "file": "fonts/scientifica.ttf",
       "licenseFile": "fonts/Scientifica-OFL.txt",
       "fallbacks": {
+        "Ĳ": "IJ",
+        "ĳ": "ij",
+        "Œ": "OE",
+        "œ": "oe",
         "ā": "a",
         "Ą": "A",
         "ą": "a",

@@ -2,6 +2,8 @@
 
 package org.upbox.weatherwidget.data
 
+import java.text.Normalizer
+
 /**
  * Replaces letters that a font cannot draw normally with base letters from the
  * same font before measuring and drawing. A font without a fallback list
@@ -9,24 +11,26 @@ package org.upbox.weatherwidget.data
  */
 object FontTextFallback {
     fun apply(text: String, font: FontEntry): String {
-        if (font.fallbacks.isEmpty() || text.isEmpty()) return text
+        val fallbacks = font.fallbacks ?: return text
+        val composed = Normalizer.normalize(text, Normalizer.Form.NFC)
+        if (fallbacks.isEmpty()) return composed
         var out: StringBuilder? = null
         var index = 0
-        while (index < text.length) {
-            val codePoint = text.codePointAt(index)
+        while (index < composed.length) {
+            val codePoint = composed.codePointAt(index)
             val charCount = Character.charCount(codePoint)
             val original = String(Character.toChars(codePoint))
-            val replacement = font.fallbacks[original]
+            val replacement = fallbacks[original]
             if (replacement != null) {
                 if (out == null) {
-                    out = StringBuilder(text.length).append(text, 0, index)
+                    out = StringBuilder(composed.length).append(composed, 0, index)
                 }
                 out.append(replacement)
             } else if (out != null) {
-                out.append(text, index, index + charCount)
+                out.append(composed, index, index + charCount)
             }
             index += charCount
         }
-        return out?.toString() ?: text
+        return out?.toString() ?: composed
     }
 }

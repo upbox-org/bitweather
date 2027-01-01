@@ -4,6 +4,8 @@ package org.upbox.weatherwidget
 
 import android.content.Context
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,16 +35,27 @@ class FontFallbackTest {
     @Test
     fun `fonts without fallback lists return the very same string object`() {
         val text = "Łódź Říčany Şanlıurfa 123"
-        for (id in listOf(
-            "press-start-2p", "micro5", "jersey15", "pixeloid-sans", "tiny5", "ark-pixel-10",
-        )) {
+        for (id in listOf("press-start-2p", "micro5", "jersey15")) {
             val font = catalog().resolve(id)
-            assertTrue("$id should have no fallback list", font.fallbacks.isEmpty())
+            assertNull("$id should have no fallback list", font.fallbacks)
             assertSame(text, FontTextFallback.apply(text, font))
         }
-        for (id in listOf("proggyclean", "monocraft", "scientifica")) {
-            assertTrue("$id should have a fallback list", catalog().resolve(id).fallbacks.isNotEmpty())
+        for (id in listOf(
+            "pixeloid-sans", "proggyclean", "monocraft", "scientifica", "tiny5", "ark-pixel-10",
+        )) {
+            assertNotNull("$id should have a fallback list", catalog().resolve(id).fallbacks)
         }
+    }
+
+    @Test
+    fun `decomposed unicode is composed first only for the six new fonts`() {
+        val decomposed = "Lo\u0301dz\u0301"
+        val old = catalog().resolve("press-start-2p")
+        assertSame(decomposed, FontTextFallback.apply(decomposed, old))
+        val pixeloid = catalog().resolve("pixeloid-sans")
+        assertEquals("Lódź", FontTextFallback.apply(decomposed, pixeloid))
+        val proggy = catalog().resolve("proggyclean")
+        assertEquals("Lódz", FontTextFallback.apply("Ło\u0301dz\u0301", proggy))
     }
 
     @Test

@@ -229,6 +229,7 @@ def _check_fallbacks(
     font_path: Path,
     grid_unit: int,
     raw_fallbacks: object,
+    is_monospace: bool,
 ) -> None:
     if not checker.check(
         isinstance(raw_fallbacks, dict),
@@ -290,8 +291,14 @@ def _check_fallbacks(
             if base is not None
             else normal_width
         )
-        if width > 1.5 * max(base_width, normal_width):
-            needed[char] = f"width {width:g} exceeds {1.5 * max(base_width, normal_width):g}"
+        too_wide = (
+            width != normal_width
+            if is_monospace
+            else width > 1.5 * max(base_width, normal_width)
+        )
+        if too_wide:
+            limit = normal_width if is_monospace else 1.5 * max(base_width, normal_width)
+            needed[char] = f"width {width:g} exceeds {limit:g}"
 
     missing_entries = sorted(set(needed) - set(fallbacks))
     unused_entries = sorted(set(fallbacks) - set(needed))
@@ -307,14 +314,20 @@ def _check_fallbacks(
     )
     bad_targets = []
     for source, target in sorted(fallbacks.items()):
+        expected = _fallback_base(source)
+        if expected is None or target != expected:
+            bad_targets.append(f"{source}->{target} expected {expected}")
+            continue
         for char in target:
             width = advance(char)
-            if width is None or width > 1.5 * normal_width:
+            if width is None or (is_monospace and width != normal_width) or (
+                not is_monospace and width > 1.5 * normal_width
+            ):
                 bad_targets.append(f"{source}->{target}")
                 break
     checker.check(
         not bad_targets,
-        f"{label}: every fallback target is drawn by the same font"
+        f"{label}: every fallback target is the right base letter in the same font"
         + (f" (bad targets: {', '.join(bad_targets)})" if bad_targets else ""),
     )
     print(
@@ -468,6 +481,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 font_path,
                 grid_unit,
                 entry.get("fallbacks", {}),
+                bool(monospace),
             )
             checker.check(
                 result["units_per_em"] == upm,

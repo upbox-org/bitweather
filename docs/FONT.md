@@ -682,7 +682,7 @@ Pixeloid Sans (9, 7), ProggyClean (16, 8), Monocraft (18, 14), Scientifica
 - **Tiny5** keeps its unchanged variable original; checks and Android draw
   the default instance (wght 400, other axes default). Its five-cell capitals
   make the 4x2 clock and detail row dense.
-- **Academic and wider letters** use the per-font fallback lists above so
+- **Accented and wider letters** use the per-font fallback lists above so
   every measured and drawn character comes from the same font; missing signs
   are not replaced and are listed there.
 - `WidgetLetterHeightTest`, `WidgetDetailRowTest` (31,104 combinations),
@@ -714,14 +714,14 @@ is the same string. The screen-reader description, settings, provider and
 stored snapshot keep the original spelling. Decomposition supplies most base
 letters; entries such as `Ł -> L`, `đ -> d`, `Œ -> OE` and `Ĳ -> IJ` are
 explicit, and two-letter replacements are used only where the font has no
-usable single glyph.
+usable single glyph or in a monospace font a letter is wider than one cell.
 
 | Font | Fallback entries | Examples |
 |---|---:|---|
 | Pixeloid Sans | 0 | no missing or too-wide letters |
 | ProggyClean | 101 | Latin Extended-A missing; `Ł -> L`, `Ř -> R`, `Ş -> S`, `Œ -> OE`, `Ĳ -> IJ` |
 | Monocraft | 12 | `Đ -> D`, `đ -> d`, `Ħ -> H`, `ħ -> h`, `Į -> I`, `į -> i`, `Ŋ -> N`, `ŋ -> n`, `Ŗ -> R`, `ŗ -> r`, `Ų -> U`, `ų -> u` |
-| Scientifica | 45 | double advance (11 instead of 5 cells) mapped to base letters; the two-letter ligatures `Œ`/`Ĳ` stay because the font has usable glyphs for them |
+| Scientifica | 49 | double advance (11 instead of 5 cells) mapped to base letters; also `Œ -> OE`, `œ -> oe`, `Ĳ -> IJ`, `ĳ -> ij` |
 | Tiny5 | 0 | no missing or too-wide letters |
 | Ark Pixel 10 | 0 | no missing or too-wide letters |
 
@@ -739,11 +739,12 @@ listed here:
 - Ark Pixel 10 (14): U+02C6, U+02C7, U+02D8, U+02D9, U+02DA, U+02DB, U+02DC,
   U+02DD, U+0300, U+0301, U+0326, U+2039, U+203A, U+20AC.
 
-`scripts/check_fonts.py` measures every letter in `DRAWABLE_RANGES`: it must
-be present at a normal width (at most 1.5 times the larger of its base width
-and the median ASCII letter width), or have exactly one needed fallback entry;
-a missing entry, an unneeded entry (including any sign entry), or a bad target
-fails. It also pins the SHA-256 of all nine font files.
+`scripts/check_fonts.py` measures every letter in `DRAWABLE_RANGES`: in a
+monospace font it must be exactly one cell wide, otherwise at most 1.5 times
+the larger of its base width and the median ASCII letter width, or have
+exactly one needed fallback entry. A missing entry, an unneeded entry
+(including any sign entry), or a target that is not the right base letter in
+the same font fails. It also pins the SHA-256 of all nine font files.
 
 ## Why the old font was replaced
 

@@ -137,26 +137,31 @@ class WidgetLetterHeightTest {
     }
 
     @Test
-    fun `other fonts keep date and forecast above the readable minimum`() {
+    fun `other fonts keep clock date and forecast above the readable minimum`() {
         val problems = ArrayList<String>()
         val setups = setups(capPerMultiple.keys.filter { it != "press-start-2p" })
+        // The unchanged 0.9.0 layout falls below 5.1 dp only for these exact
+        // forecast cases on the 4x2 fallback size. Pin the forecast digits to
+        // these values exactly, so a better or worse value is both noticed.
+        val pinnedForecast = mapOf(
+            Triple("pixeloid-sans", "4x2 fallback", 320) to 7,
+            Triple("proggyclean", "4x2 fallback", 320) to 8,
+            Triple("proggyclean", "4x2 fallback", 560) to 16,
+            Triple("monocraft", "4x2 fallback", 480) to 14,
+            Triple("scientifica", "4x2 fallback", 320) to 7,
+            Triple("ark-pixel-10", "4x2 fallback", 320) to 7,
+            Triple("ark-pixel-10", "4x2 fallback", 480) to 14,
+        )
         for (setup in setups) {
-            // The unchanged 0.9.0 layout falls below 5.1 dp only for these
-            // exact forecast cases on the 4x2 fallback size. Pin the values
-            // they still reach; every other case keeps the full minimum.
-            val minimum = when {
-                setup.size == "4x2 fallback" && setup.font == "pixeloid-sans" && setup.dpi == 320 -> 7
-                setup.size == "4x2 fallback" && setup.font == "proggyclean" && setup.dpi == 320 -> 8
-                setup.size == "4x2 fallback" && setup.font == "proggyclean" && setup.dpi == 560 -> 16
-                setup.size == "4x2 fallback" && setup.font == "monocraft" && setup.dpi == 480 -> 14
-                setup.size == "4x2 fallback" && setup.font == "scientifica" && setup.dpi == 320 -> 7
-                setup.size == "4x2 fallback" && setup.font == "ark-pixel-10" && setup.dpi == 320 -> 7
-                setup.size == "4x2 fallback" && setup.font == "ark-pixel-10" && setup.dpi == 480 -> 14
-                else -> (5.1f * setup.dpi / 160f).roundToInt()
-            }
+            val readable = (5.1f * setup.dpi / 160f).roundToInt()
+            val pinned = pinnedForecast[Triple(setup.font, setup.size, setup.dpi)]
             for ((row, multiple) in rows(plan(setup))) {
                 val cap = capPerMultiple.getValue(setup.font) * multiple
-                if (cap < minimum) problems += "$setup: $row digits $cap px, minimum $minimum px"
+                if (row == "forecast" && pinned != null) {
+                    if (cap != pinned) problems += "$setup: $row digits $cap px, pinned $pinned px"
+                } else if (cap < readable) {
+                    problems += "$setup: $row digits $cap px, minimum $readable px"
+                }
             }
         }
         report(setups.size, problems)
