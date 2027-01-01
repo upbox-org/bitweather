@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Draw the prototype pack with the 23x23 pixel icons by Syed Sarib.
+"""Draw the built-in pixel icon pack (format v2) with the 23x23 drawings by Syed Sarib.
 
 SUN and MOON_STAR are the pixels of "sun" and "moon-star" from "Sarib pixel art
 icons" by Syed Sarib, CC BY 4.0; only their darkest edge colours are a little
@@ -493,8 +493,9 @@ Changes: sun and moon with star have slightly lighter dark edges at 23x23. The c
 All other weather icons, all 16x16 versions and all 8x8 metric icons were drawn
 for bitweather.
 
-The shapes of the set trace Lucide icons (https://lucide.dev), ISC License; see
-LICENSE for both notices. The author does not endorse bitweather. The icons come
+The shapes of the set trace Lucide icons (https://lucide.dev), ISC License; the
+moon traces Lucide's Feather-derived moon icon under the MIT License; see
+LICENSE for all notices. The author does not endorse bitweather. The icons come
 without warranties, see section 5 of the licence.
 """
 LICENCE = """\
@@ -522,6 +523,31 @@ ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+The moon shape traces Lucide's moon icon, which Lucide lists as derived from
+the Feather project under the MIT License:
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 """
 PACK = {
     "format": "bitweather-iconpack",

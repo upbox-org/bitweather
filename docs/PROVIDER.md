@@ -198,10 +198,11 @@ and updates `font.id`, `font.monospace` and `font.nativePx` in the snapshot.
 ## Icons (`content://org.upbox.weatherwidget.data/v1/icon/...`)
 
 `openFile("r")` returns the active icon pack's PNG (MIME type `image/png`).
-The three built-in packs live in `app/src/main/assets/` (`iconpack/`,
-`iconpack-mono/`, `iconpack-dark/`); a user-installed pack is validated and
-copied into app-private storage (see [`ICONS.md`](ICONS.md)). URIs and the
-contract v1 variant rule are unchanged.
+The four built-in packs live in `app/src/main/assets/` (`iconpack/`,
+`iconpack-mono/`, `iconpack-dark/`, `iconpack-syed/`); a user-installed pack
+is validated and copied into app-private storage (see
+[`ICONS.md`](ICONS.md)). URIs and the contract v1 variant rule are unchanged;
+the larger format v2 drawings in `weather-large/` are never offered here.
 
 ### Weather icons (`.../v1/icon/<CONDITION>/<day|night>`)
 

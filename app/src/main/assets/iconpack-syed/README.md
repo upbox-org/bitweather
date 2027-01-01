@@ -10,6 +10,7 @@ Changes: sun and moon with star have slightly lighter dark edges at 23x23. The c
 All other weather icons, all 16x16 versions and all 8x8 metric icons were drawn
 for bitweather.
 
-The shapes of the set trace Lucide icons (https://lucide.dev), ISC License; see
-LICENSE for both notices. The author does not endorse bitweather. The icons come
+The shapes of the set trace Lucide icons (https://lucide.dev), ISC License; the
+moon traces Lucide's Feather-derived moon icon under the MIT License; see
+LICENSE for all notices. The author does not endorse bitweather. The icons come
 without warranties, see section 5 of the licence.

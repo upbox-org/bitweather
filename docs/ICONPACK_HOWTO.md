@@ -8,8 +8,8 @@ a small `pack.json` text file. It never contains code.
 
 ## What you need
 
-- A phone with bitweather 0.9.0 or newer installed (larger weather icons need
-  0.10.0 or newer).
+- A phone with bitweather 0.10.0 or newer installed for larger weather icons,
+  or 0.9.0 or newer for a version 1 pack.
 - A folder on your phone (or a way to move files to your phone).
 - An AI chat that can write files or make a zip, or a pixel-art editor if you
   prefer drawing yourself.
@@ -85,8 +85,8 @@ larger icons for the outline the widget adds: at 16x16 it is 3 px wide, at
 32x32 2 px, at 46x46 3 px, at 69x69 3 px and at 92x92 6 px. Keep few, large,
 solid shapes with round outer edges and leave gaps of 4 to 5 cells, so the
 outline does not close the details. A missing larger file falls back to the
-16x16 drawing of the same pack. Your pack keeps working in older versions:
-0.9.0 refuses a version 2 pack with a clear message and keeps the old pack.
+16x16 drawing of the same pack. Larger weather icons (version 2) need
+bitweather 0.10.0 or newer; a version 1 pack also works in 0.9.0.
 
 A small example `pack.json` for version 2:
 
@@ -151,7 +151,8 @@ it. Common messages:
   search subfolders.
 - **folder contains N files; an icon pack may have at most 1000 files** — the
   folder has too many files. Remove extra files; a pack only needs `pack.json`,
-  the 39 PNGs and optionally a readme and licence.
+  the 39 PNGs (65 with `weather-large/` in version 2) and optionally a readme
+  and licence.
 - **folder nesting is too deep (limit 8 levels)** — folders are nested too
   deeply. Keep `pack.json`, `weather/` and `metric/` at the top of the pack
   folder; at most 8 folder levels below the pack folder are allowed.
@@ -174,10 +175,11 @@ it. Common messages:
 - **file is ... bytes, which is not under 4 KB (4096 bytes)** — the PNG is too
   large. Simplify it, reduce colours and export without extra metadata.
 - **file is larger than the limit of 65536 bytes (64 KB)** — `pack.json`, the
-  readme or the licence is too large. Keep `pack.json` to the short five keys
-  and shorten the readme/licence file.
+  readme or the licence is too large. Keep `pack.json` to the short keys and
+  shorten the readme/licence file.
 - **pack.json is nested too deeply (more than 16 levels)** — remove nested
-  arrays/objects from `pack.json`; it only needs the five flat keys.
+  arrays/objects from `pack.json`; it only needs the short flat keys, plus
+  `largeWeatherSize` in version 2.
 - **PNG header has bit depth ... colour type ... requires 8-bit RGBA** — the
   PNG is not a normal RGBA image (for example it is indexed/palette or RGB
   without transparency). Export as 8-bit RGBA PNG, not interlaced.
@@ -199,13 +201,14 @@ it. Common messages:
 - **pack.json is not valid JSON** — fix the usual causes: a comma after the
   last entry, a missing quotation mark, or a comment. The Python validator
   prints the line and column. A valid `pack.json` uses double quotes around
-  the five keys and has no extra commas or comments.
+  its keys and has no extra commas or comments.
 - **format is ... / version is ... / name or author is missing / license ...
   is not a single SPDX identifier / name has ... characters; the maximum is 60
   / contains a line break or control character** — fix `pack.json` using the
   example in the prompt: `"format": "bitweather-iconpack"`, `"version": 1`,
   non-empty name/author and one licence id without spaces, each at most 60
-  characters on one line.
+  characters on one line; version 2 also needs integer `largeWeatherSize`
+  from 20 to 32.
 - The app shows at most 10 problems and then "and N more"; the Python validator
   prints every problem. Long file names and values are shortened with `…` at
   80 characters.

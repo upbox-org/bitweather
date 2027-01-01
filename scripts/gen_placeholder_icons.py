@@ -8,7 +8,7 @@ pack uses the approved colour art maps and palette; the white mono, dark mono
 and example packs use the older placeholder maps and carry a PNG Comment chunk
 marking them as placeholders.
 
-With no arguments it writes all three built-in packs:
+With no arguments it writes the three placeholder-based built-in packs:
 - default colour pack: app/src/main/assets/iconpack/
 - white one-colour mono pack: app/src/main/assets/iconpack-mono/
 - outline-free dark one-colour mono pack: app/src/main/assets/iconpack-dark/
@@ -1279,7 +1279,7 @@ def main() -> None:
         "--out-dir",
         type=Path,
         default=None,
-        help="Output icon pack folder (default: all three built-in asset packs)",
+        help="Output icon pack folder (default: all three placeholder-based built-in asset packs)",
     )
     parser.add_argument(
         "--pack-name",
