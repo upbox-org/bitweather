@@ -10,7 +10,7 @@ A free and open-source Android home-screen widget with clock and weather in pixe
 
 - Shows the clock, the date, the current weather, a row of details and a forecast for 3 to 5 days in one widget.
 - Takes the weather from Breezy Weather if you use it, otherwise from Open-Meteo. You need no account.
-- A tap on the clock opens your alarm, a tap on the date your calendar. A tap on the weather opens Breezy Weather at the right place or day. Without Breezy Weather it opens the weather map of Open-Meteo in your browser.
+- A tap on the clock opens your alarm, a tap on the date your calendar. A tap on the weather opens Breezy Weather at the right place or day. Without Breezy Weather, or with the source set to **Open-Meteo only**, it opens the weather map of Open-Meteo in your browser.
 - Speaks English and German and works with screen readers.
 
 ## Make it yours
@@ -79,7 +79,7 @@ There is no account, no ads, no trackers and no Google services. The app asks fo
 |---|---|---|
 | Place coordinates | On refresh when Open-Meteo is used | `api.open-meteo.com` |
 | Typed city name and device language | When you tap **Search** or press Enter | `geocoding-api.open-meteo.com` |
-| Weather map section and chosen day | When you tap the weather without Breezy Weather | `maps.open-meteo.com` and the servers that page uses |
+| Weather map section and chosen day | When you tap the weather without Breezy Weather or with the source **Open-Meteo only** | `maps.open-meteo.com` and the servers that page uses |
 
 As with every web request, the server also sees your IP address. With Breezy Weather as the only source, the app sends no weather requests; only the city search sends anything, and only when you tap **Search** or press Enter.
 
