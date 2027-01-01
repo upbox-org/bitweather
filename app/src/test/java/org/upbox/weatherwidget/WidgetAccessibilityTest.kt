@@ -20,6 +20,8 @@ import org.upbox.weatherwidget.data.Daily
 import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.Place
 import org.upbox.weatherwidget.data.PrecipWindow
+import org.upbox.weatherwidget.data.SharedPrefsWeatherSettings
+import org.upbox.weatherwidget.data.SourceMode
 import org.upbox.weatherwidget.data.TemperatureUnit
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WeatherSource
@@ -182,6 +184,35 @@ class WidgetAccessibilityTest {
         assertTrue(english.getValue(R.id.tap_detail_d).endsWith("Open Breezy Weather"))
         assertTrue(english.getValue(R.id.tap_forecast_d0).endsWith("Open Breezy Weather"))
     }
+
+    /** "Breezy Weather only" without Breezy: a tap shows only this sentence, no map. */
+    private fun assertBreezyMissingIsSpoken(sentence: String) {
+        val context = RuntimeEnvironment.getApplication()
+        SharedPrefsWeatherSettings(context).mode = SourceMode.BREEZY_ONLY
+        val tap = WidgetTapResolver.resolve(context, WidgetTapAction.DETAIL, -1, null)
+        assertEquals(sentence, context.getString((tap as WidgetTapDecision.Toast).messageRes))
+
+        val descriptions = assertAllTapZonesDescribed(
+            context,
+            detailEnabled = true,
+            tapTarget = WeatherTapPolicy.target(context, snapshot()),
+        )
+        for (id in tapZoneIds) {
+            val name = context.resources.getResourceEntryName(id)
+            if (name.startsWith("tap_clock") || name.startsWith("tap_date")) continue
+            val spoken = descriptions.getValue(id)
+            assertTrue("$name says: $spoken", spoken.endsWith(". $sentence"))
+        }
+    }
+
+    @Test
+    fun `missing Breezy Weather is spoken in English when it is the only source`() =
+        assertBreezyMissingIsSpoken("Breezy Weather is not installed")
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `missing Breezy Weather is spoken in German when it is the only source`() =
+        assertBreezyMissingIsSpoken("Breezy Weather ist nicht installiert")
 
     @Test
     @Config(qualifiers = "de")

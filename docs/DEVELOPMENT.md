@@ -151,8 +151,8 @@ directly and does not depend on the provider.
     (`widgetFeatures="reconfigurable"`, with the silent first configure call
     distinguished from a later settings call in `WidgetConfigState`, marked
     placed by the pin callback and on app update).
-  TalkBack descriptions name the real target (`Open Breezy Weather` /
-  `Open weather map`).
+  TalkBack descriptions name what the tap does (`Open Breezy Weather`,
+  `Open weather map` or `Breezy Weather is not installed`).
 - **Clock freshness and battery:** immediate updates on `TIME_SET`,
   `TIMEZONE_CHANGED`, `DATE_CHANGED`, `LOCALE_CHANGED`, `SCREEN_ON`, resize and
   every settings/pack/font/refresh change. For the full minute

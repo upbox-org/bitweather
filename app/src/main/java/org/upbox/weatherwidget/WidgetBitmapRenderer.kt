@@ -164,6 +164,7 @@ object WidgetStringsFactory {
             tapDate = context.getString(R.string.tap_date_description),
             tapBreezy = context.getString(R.string.tap_breezy_description),
             tapMap = context.getString(R.string.tap_map_description),
+            tapBreezyMissing = context.getString(R.string.widget_breezy_missing),
             placeholder = WidgetLabels.PLACEHOLDER,
         )
     }
@@ -773,6 +774,7 @@ object WidgetBitmapRenderer {
         val tapTarget = when (state.tapTarget) {
             WeatherTapTarget.BREEZY -> strings.tapBreezy
             WeatherTapTarget.OPEN_METEO_MAP -> strings.tapMap
+            WeatherTapTarget.BREEZY_MISSING -> strings.tapBreezyMissing
         }
         return AccessibilityResult(
             root = root,

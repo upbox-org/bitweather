@@ -46,6 +46,7 @@ data class WidgetStrings(
     val tapDate: String,
     val tapBreezy: String,
     val tapMap: String,
+    val tapBreezyMissing: String,
     val placeholder: String = "--",
 ) {
     fun conditionLabel(condition: Condition): String =

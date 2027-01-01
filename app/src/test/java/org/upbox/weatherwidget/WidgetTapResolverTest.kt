@@ -121,7 +121,7 @@ class WidgetTapResolverTest {
         val cases = listOf(
             Triple(false, SourceMode.AUTO, WeatherSource.OPEN_METEO) to WeatherTapTarget.OPEN_METEO_MAP,
             Triple(false, SourceMode.AUTO, WeatherSource.BREEZY) to WeatherTapTarget.OPEN_METEO_MAP,
-            Triple(false, SourceMode.BREEZY_ONLY, WeatherSource.BREEZY) to WeatherTapTarget.OPEN_METEO_MAP,
+            Triple(false, SourceMode.BREEZY_ONLY, WeatherSource.BREEZY) to WeatherTapTarget.BREEZY_MISSING,
             Triple(true, SourceMode.AUTO, WeatherSource.OPEN_METEO) to WeatherTapTarget.BREEZY,
             Triple(true, SourceMode.BREEZY_ONLY, WeatherSource.OPEN_METEO) to WeatherTapTarget.BREEZY,
             Triple(true, SourceMode.OPEN_METEO_ONLY, WeatherSource.BREEZY) to WeatherTapTarget.BREEZY,

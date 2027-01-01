@@ -102,6 +102,7 @@ class WidgetFontSizingTest {
             tapDate = "Kalender öffnen",
             tapBreezy = "Breezy Weather öffnen",
             tapMap = "Wetterkarte öffnen",
+            tapBreezyMissing = "Breezy Weather ist nicht installiert",
         )
     } else {
         WidgetStrings(
@@ -127,6 +128,7 @@ class WidgetFontSizingTest {
             tapDate = "Open calendar",
             tapBreezy = "Open Breezy Weather",
             tapMap = "Open weather map",
+            tapBreezyMissing = "Breezy Weather is not installed",
         )
     }
 

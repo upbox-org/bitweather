@@ -32,6 +32,9 @@ enum class WidgetTapAction {
 enum class WeatherTapTarget {
     BREEZY,
     OPEN_METEO_MAP,
+
+    /** Breezy Weather is the only source but not installed: a tap only says so. */
+    BREEZY_MISSING,
 }
 
 /** Shared source rule for widget taps, used by intents, resolver and descriptions. */
@@ -42,17 +45,11 @@ object WeatherTapPolicy {
         val settings = SharedPrefsWeatherSettings(app)
         val breezy = snapshot?.source == WeatherSource.BREEZY ||
             settings.mode != SourceMode.OPEN_METEO_ONLY
-        return if (installed && breezy) {
-            WeatherTapTarget.BREEZY
-        } else {
-            WeatherTapTarget.OPEN_METEO_MAP
+        return when {
+            installed && breezy -> WeatherTapTarget.BREEZY
+            !installed && settings.mode == SourceMode.BREEZY_ONLY -> WeatherTapTarget.BREEZY_MISSING
+            else -> WeatherTapTarget.OPEN_METEO_MAP
         }
-    }
-
-    fun breezyMissing(context: Context): Boolean {
-        val app = context.applicationContext
-        return SharedPrefsWeatherSettings(app).mode == SourceMode.BREEZY_ONLY &&
-            BreezyAccess.firstInstalled(app) == null
     }
 }
 
@@ -80,10 +77,10 @@ object WidgetTapResolver {
         val snapshot = FileWeatherCache.forContext(app).read()
         val target = WeatherTapPolicy.target(app, snapshot)
         onTarget?.invoke(target)
+        if (target == WeatherTapTarget.BREEZY_MISSING) {
+            return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
+        }
         if (target == WeatherTapTarget.OPEN_METEO_MAP) {
-            if (WeatherTapPolicy.breezyMissing(app)) {
-                return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
-            }
             return WidgetTapDecision.Launch(
                 browserIntent(app, action, date, snapshot),
                 R.string.widget_no_browser_found,
@@ -114,10 +111,11 @@ object WidgetTapResolver {
     ): WidgetTapDecision {
         val app = context.applicationContext
         val snapshot = FileWeatherCache.forContext(app).read()
-        if (WeatherTapPolicy.target(app, snapshot) == WeatherTapTarget.OPEN_METEO_MAP) {
-            if (WeatherTapPolicy.breezyMissing(app)) {
-                return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
-            }
+        val target = WeatherTapPolicy.target(app, snapshot)
+        if (target == WeatherTapTarget.BREEZY_MISSING) {
+            return WidgetTapDecision.Toast(R.string.widget_breezy_missing)
+        }
+        if (target == WeatherTapTarget.OPEN_METEO_MAP) {
             return WidgetTapDecision.Launch(
                 browserIntent(app, action, date, snapshot),
                 R.string.widget_no_browser_found,
