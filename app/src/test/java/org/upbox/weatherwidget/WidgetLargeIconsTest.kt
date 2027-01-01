@@ -22,6 +22,7 @@ import org.upbox.weatherwidget.data.FontCatalog
 import org.upbox.weatherwidget.data.IconPackStore
 import org.upbox.weatherwidget.data.PackTestSupport
 import org.upbox.weatherwidget.data.TemperatureUnit
+import org.upbox.weatherwidget.data.TestPng
 import org.upbox.weatherwidget.data.WeatherSnapshot
 import org.upbox.weatherwidget.data.WidgetDisplaySettings
 import org.upbox.weatherwidget.data.WidgetTextSize
@@ -208,5 +209,100 @@ class WidgetLargeIconsTest {
             smallForecast,
             damagedForecast.forecastColumns.first().icon!!.size,
         )
+    }
+
+    @Test
+    fun `stale mark next to the current icon keeps 16x16`() {
+        val size = Size("2 px per dp", 628, 420, 2f, "press-start-2p")
+        val snapshot = weather(Look(Condition.RAIN), List(5) { Condition.SNOW })
+        select(today)
+        val real = WidgetBitmapRenderer.plan(
+            localized, state(snapshot, size.font, WidgetDisplaySettings.defaults()), size.width, size.height, size.density,
+        )
+        val plan = real.copy(currentIcon = real.currentIcon!!.let { it.copy(x = it.x + it.size - 64, size = 64, scale = 4) })
+        val large = WidgetLargeIcons.apply(plan, 23) { "large" }.currentIcon!!
+        assertEquals(69, large.size)
+        val stale = plan.clock.copy(text = "stale", x = large.bounds.left - 20, width = 20)
+        val guarded = WidgetLargeIcons.apply(plan.copy(stale = stale), 23) { "large" }
+        assertEquals(64, guarded.currentIcon!!.size)
+    }
+
+    @Test
+    fun `forecast changes all days together or none when only some drawings are there`() {
+        val size = Size("4x2", 864, 420, 2.75f, "press-start-2p")
+        val snapshot = weather(
+            Look(Condition.RAIN),
+            listOf(Condition.CLEAR, Condition.RAIN, Condition.SNOW, Condition.FOG, Condition.CLOUDY),
+        )
+        select(today)
+        val plan = WidgetBitmapRenderer.plan(
+            localized, state(snapshot, size.font, WidgetDisplaySettings.defaults()), size.width, size.height, size.density,
+        )
+        val before = plan.forecastColumns.mapNotNull { it.icon }
+        assertTrue(before.isNotEmpty())
+        assertTrue(WidgetLargeIcons.factor(before.first().size, 23) > 0)
+        val some = WidgetLargeIcons.apply(plan, 23) { key ->
+            if (key == "weather/SNOW_day.png") null else "large"
+        }
+        val after = some.forecastColumns.mapNotNull { it.icon }
+        assertEquals(before.map { it.size }, after.map { it.size })
+        assertEquals(before.map { it.key }, after.map { it.key })
+    }
+
+    @Test
+    fun `narrow forecast column keeps 16x16 even with enough height`() {
+        val size = Size("4x2", 864, 420, 2.75f, "press-start-2p")
+        val snapshot = weather(Look(Condition.RAIN), List(5) { Condition.SNOW })
+        select(today)
+        val real = WidgetBitmapRenderer.plan(
+            localized, state(snapshot, size.font, WidgetDisplaySettings.defaults()), size.width, size.height, size.density,
+        )
+        val plan = real.copy(
+            heightPx = real.heightPx + 200,
+            forecastColumns = real.forecastColumns.map { column ->
+                column.copy(icon = column.icon?.copy(size = 64, scale = 4))
+            },
+        )
+        assertEquals(69, WidgetLargeIcons.apply(plan, 23) { "large" }.forecastColumns.first().icon!!.size)
+        val icon = plan.forecastColumns.first().icon!!
+        val outline = icon.bounds.width - icon.size
+        val largeWidth = 3 * 23 + outline
+        val narrow = plan.copy(
+            forecastColumns = plan.forecastColumns.mapIndexed { index, column ->
+                if (index == 0) {
+                    column.copy(bounds = column.bounds.copy(right = column.bounds.left + largeWidth))
+                } else {
+                    column
+                }
+            },
+        )
+        val guarded = WidgetLargeIcons.apply(narrow, 23) { "large" }
+        assertEquals(
+            plan.forecastColumns.mapNotNull { it.icon }.map { it.size },
+            guarded.forecastColumns.mapNotNull { it.icon }.map { it.size },
+        )
+    }
+
+    @Test
+    fun `a larger file of the wrong size falls back to the 16x16 drawing`() {
+        val size = Size("4x2", 864, 420, 2.75f, "press-start-2p")
+        val snapshot = weather(Look(Condition.RAIN), List(5) { Condition.SNOW })
+        val state = state(snapshot, size.font, WidgetDisplaySettings.defaults())
+        fun plan(): WidgetLayoutPlan =
+            WidgetBitmapRenderer.plan(localized, state, size.width, size.height, size.density)
+        select(today)
+        val small = plan()
+        val smallCurrent = small.currentIcon!!.size
+        val largeForecast = WidgetLargeIcons.factor(small.forecastColumns.first().icon!!.size, 23)
+            .let { if (it > 0) it * 23 else small.forecastColumns.first().icon!!.size }
+
+        installManualPack { File(it, "weather-large/RAIN_day.png").writeBytes(TestPng.solid(22, 22, 10, 20, 30)) }
+        val wrongCurrent = plan()
+        assertEquals(smallCurrent, wrongCurrent.currentIcon!!.size)
+        assertEquals(largeForecast, wrongCurrent.forecastColumns.first().icon!!.size)
+
+        installManualPack { File(it, "weather-large/SNOW_day.png").writeBytes(TestPng.solid(22, 22, 10, 20, 30)) }
+        val wrongForecast = plan()
+        assertEquals(small.forecastColumns.first().icon!!.size, wrongForecast.forecastColumns.first().icon!!.size)
     }
 }
