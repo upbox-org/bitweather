@@ -156,6 +156,23 @@ class WidgetTapIntentsTest {
         assertEquals("2026-12-21", saved.getStringExtra(WidgetTapIntents.EXTRA_DATE))
     }
 
+    /** Launchers keep taps of the installed version: see "Widget resource numbers" in docs/DEVELOPMENT.md. */
+    @Test
+    fun `tap action names stay the same for every update`() {
+        val released = listOf(
+            "WEATHER_TOP", "WEATHER_PLACE", "DETAIL", "FORECAST", "CLOCK_MISSING", "CALENDAR_MISSING",
+        )
+        assertEquals(emptyList<String>(), released - WidgetTapAction.entries.map { it.name }.toSet())
+    }
+
+    @Test
+    fun `tap extra keys stay the same for every update`() {
+        assertEquals(
+            listOf("action", "column", "date"),
+            listOf(WidgetTapIntents.EXTRA_ACTION, WidgetTapIntents.EXTRA_COLUMN, WidgetTapIntents.EXTRA_DATE),
+        )
+    }
+
     @Test
     fun `forecast placeholder column still uses resolver without a date`() {
         val pending = WidgetTapIntents.weatherPendingIntent(

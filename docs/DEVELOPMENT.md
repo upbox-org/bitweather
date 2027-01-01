@@ -213,6 +213,12 @@ see whether a view kept its meaning.
 **Do not rename** the classes in `FIXED_CLASSES` of that script: placed widgets,
 icons on home screens and taps of the old version know them by name.
 
+**Do not rename** the actions in `WidgetTapAction` or the values of `EXTRA_ACTION`,
+`EXTRA_COLUMN` and `EXTRA_DATE` in `WidgetTapIntents`, from 0.9.0 on. After an app
+update launchers keep the taps of the old version until the next redraw, and the
+tap activity of the new version must still understand them. New actions may be
+added; `WidgetTapIntentsTest` is red when a released name or key changes.
+
 `check_static.sh` checks the files, `check.sh` and the release workflow also the
 numbers in the finished APK.
 
