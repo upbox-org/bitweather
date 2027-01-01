@@ -211,7 +211,8 @@ def main() -> int:
     required_scripts = {
         "widget_taps": ("check_intent.js", "breezy_enabled.js"),
         "widget_settings": (
-            "_pin_widget.yaml",
+            "_add_widget.yaml",
+            "first_settings_call.js",
             "drag_widget_settings.js",
             "launcher_add_mark.js",
             "launcher_add_check.js",

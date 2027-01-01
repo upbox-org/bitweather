@@ -1038,6 +1038,45 @@ class IntentAndLauncherCheckTests(unittest.TestCase):
             helper.launcher_add_check("step", 0)
         self.assertIn("ConfigActivity appeared", (self.logs / "step.log").read_text())
 
+    def test_first_settings_call_must_be_within_the_silent_window(self) -> None:
+        def run(call: float | None, now: float, starts: int = 1) -> str:
+            def event(seconds: float, activity: str) -> str:
+                return (
+                    f"{FIXED_EPOCH + seconds:.3f} 1 2 I wm_create_activity: "
+                    f"[0,1,9,org.upbox.weatherwidget/.{activity},NULL,NULL,NULL,0]\n"
+                )
+
+            # An earlier run of the same flow is still in the buffer.
+            events = event(-30.0, "MainActivity") + event(25.0, "WidgetConfigActivity")
+            events += event(-20.0, "MainActivity")
+            events += "" if call is None else event(call, "WidgetConfigActivity") * starts
+
+            def fake_shell(*args, timeout=30):
+                words = [str(a) for a in args]
+                if words[0] == "cat":
+                    seen = int(FIXED_EPOCH * 1000)
+                    return _completed(
+                        f'<map><long name="first_seen_21" value="{seen}" /></map>'.encode()
+                    )
+                if words[0] == "date":
+                    return _completed(f"{FIXED_EPOCH + now:.3f}\n".encode())
+                return _completed(events.encode())
+
+            helper._shell = fake_shell  # type: ignore[assignment]
+            return helper.first_settings_call("call", 0)
+
+        self.assertIn("PASS: first settings call 20.0 s", run(call=20.0, now=22.0))
+        for message, arguments in (
+            # The old flow: added at 21:02:44, clock set back, called at 21:02:13.
+            ("clock was set back", {"call": -31.0, "now": 5.0}),
+            ("too late", {"call": 59.0, "now": 60.0}),
+            ("found 0", {"call": None, "now": 20.0}),
+            ("found 2", {"call": 20.0, "now": 22.0, "starts": 2}),
+        ):
+            with self.assertRaisesRegex(RuntimeError, message):
+                run(**arguments)
+            self.assertIn("FAIL", (self.logs / "call.log").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

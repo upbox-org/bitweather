@@ -58,6 +58,8 @@ FIXED_DATE = dt.date(2026, 12, 21)
 EXPECTED_BREEZY_YESTERDAY = FIXED_DATE - dt.timedelta(days=1)
 SETTLE_INTERVAL = 0.3
 SETTLE_TIMEOUT = 45.0
+# WidgetConfigState.SILENT_WINDOW_MILLIS in seconds.
+SILENT_WINDOW = 60.0
 
 
 def _adb_prefix() -> list[str]:
@@ -1048,6 +1050,50 @@ def launcher_add_check(name: str, wait_ms: int) -> str:
         time.sleep(0.3)
 
 
+def first_settings_call(name: str, wait_ms: int) -> str:
+    """Prove that the first "Widget settings" call came within the silent 60 s.
+
+    Compares the same two times as the app: first_seen in its state file and the
+    start of WidgetConfigActivity. Only then does an opened ConfigActivity prove
+    that the pin callback marked the widget as placed. A clock set back or a slow
+    run fails here, because the app then opens the settings without the callback.
+    """
+    safe_name = "".join(ch for ch in name if ch.isalnum() or ch in "._-") or "settings_call"
+    path = log_dir() / f"{safe_name}.log"
+
+    def fail(message: str) -> None:
+        path.write_text(f"FAIL: {message}\n", encoding="utf-8")
+        raise RuntimeError(message)
+
+    state = _text(_shell("cat", f"/data/data/{PACKAGE}/shared_prefs/widget_config_state.xml"))
+    seen = re.findall(r'name="first_seen_(\d+)" value="(\d+)"', state)
+    if len(seen) != 1:
+        fail(f"expected one first_seen entry, found {len(seen)}: {state.strip()}")
+    first_seen = int(seen[0][1]) / 1000.0
+    call = re.compile(r"wm_create_activity:.*org\.upbox\.weatherwidget/\S*\.WidgetConfigActivity")
+    app_start = re.compile(r"wm_create_activity:.*org\.upbox\.weatherwidget/\S*\.MainActivity")
+    deadline = time.monotonic() + max(0, wait_ms) / 1000.0
+    while True:
+        # The events buffer also holds earlier runs of the flow: count from the last app start.
+        events = _events_since(0.0)
+        starts = [index for index, line in enumerate(events) if app_start.search(line)]
+        calls = [line for line in events[starts[-1]:] if call.search(line)] if starts else []
+        if calls or time.monotonic() >= deadline:
+            break
+        time.sleep(0.3)
+    if len(calls) != 1:
+        fail(f"expected one WidgetConfigActivity start, found {len(calls)}")
+    called = float(calls[0].split()[0])
+    now = _device_time()
+    if called < first_seen:
+        fail(f"clock was set back: call {called:.3f} before first seen {first_seen:.3f}")
+    if now - first_seen >= SILENT_WINDOW:
+        fail(f"{now - first_seen:.1f} s after the widget was added, too late to prove anything")
+    message = f"PASS: first settings call {called - first_seen:.1f} s after the widget was added"
+    path.write_text(message + "\n" + calls[0] + "\n", encoding="utf-8")
+    return message
+
+
 def breezy_permission(mode: str) -> str:
     if mode not in ("grant", "revoke"):
         raise RuntimeError(f"unknown permission mode: {mode}")
@@ -1324,6 +1370,11 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/drag-widget-settings":
                 name = (query.get("name") or ["drag"])[0]
                 self.send_text(200, drag_widget_settings(name))
+                return
+            if url.path == "/first-settings-call":
+                name = (query.get("name") or ["settings_call"])[0]
+                wait_ms = int((query.get("wait") or ["15000"])[0] or "15000")
+                self.send_text(200, first_settings_call(name, wait_ms))
                 return
             if url.path == "/launcher-add-mark":
                 name = (query.get("name") or ["launcher_add"])[0]

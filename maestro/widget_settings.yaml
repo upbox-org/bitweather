@@ -2,7 +2,14 @@ appId: org.upbox.weatherwidget
 ---
 # Adding a widget must stay silent; touch and hold then tap the pencil opens
 # bitweather's Settings, and Back leads home again.
-- runFlow: _pin_widget.yaml
+# No _home_widget.yaml here: it sets the clock back, and then the app opens the
+# settings even when the pin callback never marked the widget as placed.
+- runFlow: _add_widget.yaml
+- pressKey: HOME
+- extendedWaitUntil:
+    visible:
+      id: "org.upbox.weatherwidget:id/widget_root"
+    timeout: 20000
 - runScript:
     file: check_activity.js
     env:
@@ -17,6 +24,11 @@ appId: org.upbox.weatherwidget
     timeout: 10000
 - tapOn:
     id: ".*:id/widget_reconfigure_button"
+- runScript:
+    file: first_settings_call.js
+    env:
+      NAME: "widget_settings_first_call"
+      WAIT: "15000"
 - runScript:
     file: check_activity.js
     env:
