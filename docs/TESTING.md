@@ -440,7 +440,7 @@ six 0.10.0 fonts to `BITWEATHER_FONT_PROOF_DIR`; without that variable it
 writes nothing in the normal gate. Roborazzi 1.82.0 and Robolectric are `testImplementation`
 dependencies only and are not on the release runtime classpath.
 
-The committed goldens live in `screenshots/roborazzi/` (126 small PNGs plus
+The committed goldens live in `screenshots/roborazzi/` (132 PNGs plus
 `readability_manifest.json` with layout-plan bounds and foreground ink masks).
 Widget goldens use a fixed snapshot, fixed clock `2026-12-20 21:02` in
 `Europe/Berlin`, fixed locale (`en` or `de`), canonical widget sizes
@@ -462,6 +462,9 @@ solid background. Files are named by their parameters:
   over black (`#000000`), white (`#FFFFFF`) and mid-grey (`#808080`)
   backgrounds: 54 files.
 - ConfigActivity settings screen in English and German: 2 files.
+- The built-in Pixel icons pack with its 23x23 larger drawings at 4x2, 5x3 and
+  phone, each on dark and light background: 6 files. They also pass the edge
+  readability gate and contain the readability metadata.
 
 ### How to run
 

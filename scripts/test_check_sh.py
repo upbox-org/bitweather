@@ -128,8 +128,10 @@ EXPECTED_PYTHON_CALLS = [
     "scripts/validate_iconpack.py app/src/main/assets/iconpack",
     "scripts/validate_iconpack.py app/src/main/assets/iconpack-mono",
     "scripts/validate_iconpack.py app/src/main/assets/iconpack-dark",
+    "scripts/validate_iconpack.py app/src/main/assets/iconpack-syed",
     "scripts/validate_iconpack.py docs/examples/iconpack-example",
     "scripts/test_validate_iconpack.py",
+    "scripts/gen_symbols23.py --check",
     "scripts/test_icon_packs.py",
     "scripts/build_readme_images.py --check",
     "scripts/check_fonts.py",
@@ -293,6 +295,7 @@ def main() -> int:
         for script in (
             "scripts/validate_iconpack.py",
             "scripts/test_validate_iconpack.py",
+            "scripts/gen_symbols23.py",
             "scripts/test_icon_packs.py",
             "scripts/build_readme_images.py",
             "scripts/check_fonts.py",

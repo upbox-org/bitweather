@@ -21,6 +21,7 @@ object BuiltinIconPacks {
         BuiltinIconPack(DEFAULT_ID, "iconpack"),
         BuiltinIconPack("mono", "iconpack-mono"),
         BuiltinIconPack("dark", "iconpack-dark"),
+        BuiltinIconPack("syed", "iconpack-syed"),
     )
 
     fun byId(id: String?): BuiltinIconPack? = ALL.firstOrNull { it.id == id }
@@ -108,6 +109,38 @@ class IconPackStore(context: Context) {
         return readBoundedAsset("$assetDir/$relativePath", relativePath)
     }
 
+    /** Edge length of the larger weather drawings of [selection], 0 without them. */
+    fun largeWeatherSize(selection: String): Int {
+        val metadata = if (selection == ACTIVE_CUSTOM) {
+            if (hasInstalledPack()) installedMetadata() else null
+        } else {
+            builtinMetadata(selection)
+        } ?: return 0
+        if (metadata.version != IconPackFormat.VERSION_LARGE) return 0
+        return metadata.largeWeatherSize ?: 0
+    }
+
+    /** The larger drawing for a weather/ file of [selection]. */
+    fun readLargeWeatherForSelection(selection: String, weatherPath: String): ByteArray? {
+        if (!IconPackFormat.isPngPath(weatherPath)) return null
+        if (largeWeatherSize(selection) <= 0) return null
+        val name = weatherPath.removePrefix("${IconPackFormat.WEATHER_DIR}/")
+        val largePath = "${IconPackFormat.LARGE_WEATHER_DIR}/$name"
+        if (largePath !in IconPackFormat.LARGE_WEATHER_FILES) return null
+        if (selection == ACTIVE_CUSTOM) {
+            return readBoundedFile(File(customDir, largePath), largePath)
+        }
+        val assetDir = BuiltinIconPacks.byId(selection)?.assetDir ?: return null
+        return readBoundedAsset("$assetDir/$largePath", largePath)
+    }
+
+    /** Edge length of the larger weather drawings of the active pack, 0 without them. */
+    fun activeLargeWeatherSize(): Int = largeWeatherSize(activeSelection())
+
+    /** The larger drawing for a weather/ file of the active pack. */
+    fun readActiveLargeWeather(weatherPath: String): ByteArray? =
+        readLargeWeatherForSelection(activeSelection(), weatherPath)
+
     /** Reads an allowed file from a specific selection without changing the active pack. */
     fun readFileForSelection(selection: String, relativePath: String): ByteArray? {
         if (!IconPackFormat.isAllowedPath(relativePath)) return null
@@ -122,7 +155,7 @@ class IconPackStore(context: Context) {
         if (!file.isFile) return null
         return try {
             file.inputStream().use { input ->
-                val png = IconPackFormat.isPngPath(relativePath)
+                val png = IconPackFormat.isPngPathForAnyVersion(relativePath)
                 val result = BoundedRead.read(
                     input,
                     if (png) IconPackFormat.MAX_PNG_BYTES else IconPackFormat.MAX_TEXT_BYTES,
@@ -138,7 +171,7 @@ class IconPackStore(context: Context) {
     private fun readBoundedAsset(assetPath: String, relativePath: String): ByteArray? {
         return try {
             appContext.assets.open(assetPath).use { input ->
-                val png = IconPackFormat.isPngPath(relativePath)
+                val png = IconPackFormat.isPngPathForAnyVersion(relativePath)
                 val result = BoundedRead.read(
                     input,
                     if (png) IconPackFormat.MAX_PNG_BYTES else IconPackFormat.MAX_TEXT_BYTES,
@@ -257,7 +290,14 @@ class IconPackStore(context: Context) {
             if (temp.exists()) temp.deleteRecursively()
             if (!temp.mkdirs()) throw IOException("cannot create a temporary icon pack folder")
             for ((relativePath, bytes) in files) {
-                if (!IconPackFormat.isAllowedPath(relativePath)) continue
+                if (!IconPackFormat.isAllowedPath(
+                        relativePath,
+                        metadata.version,
+                        metadata.largeWeatherSize,
+                    )
+                ) {
+                    continue
+                }
                 val target = File(temp, relativePath)
                 target.parentFile?.mkdirs()
                 target.writeBytes(bytes)
@@ -337,7 +377,7 @@ class IconPackStore(context: Context) {
                 documentUri: Uri,
                 relativePath: String,
             ) {
-                val png = IconPackFormat.isPngPath(relativePath)
+                val png = IconPackFormat.isPngPathForAnyVersion(relativePath)
                 val result = resolver.openInputStream(documentUri)?.use { input ->
                     BoundedRead.read(
                         input,
@@ -374,7 +414,9 @@ class IconPackStore(context: Context) {
                             tooMany = true
                             continue
                         }
-                        if (IconPackFormat.isAllowedPath(relativePath)) {
+                        if (IconPackFormat.isAllowedPath(relativePath) ||
+                            IconPackFormat.isPngPathForAnyVersion(relativePath)
+                        ) {
                             val documentUri =
                                 DocumentsContract.buildDocumentUriUsingTree(treeUri, child.id)
                             readAllowed(documentUri, relativePath)

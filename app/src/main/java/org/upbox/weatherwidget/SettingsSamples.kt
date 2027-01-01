@@ -84,8 +84,14 @@ class IconPackSampleDrawable(
         targetHeight = dp(32, density),
         maxScale = 4,
     )
-    private val scaled = bitmaps.map { PixelScaling.upscaleNearest(it, scale) }
-    private val scaledSize = iconPx * scale
+    private val sourceSize = bitmaps.firstOrNull()?.width?.takeIf { it > 0 } ?: iconPx
+    private val drawScale = if (sourceSize == iconPx) {
+        scale
+    } else {
+        WidgetLargeIcons.factor(iconPx * scale, sourceSize).let { if (it > 0) it else 1 }
+    }
+    private val scaled = bitmaps.map { PixelScaling.upscaleNearest(it, drawScale) }
+    private val scaledSize = sourceSize * drawScale
     private val gap = dp(4, density)
     private val platePadding = if (lightPlate) dp(4, density) else 0
     private val paint = Paint().apply {

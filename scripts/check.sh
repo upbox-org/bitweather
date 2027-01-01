@@ -52,7 +52,7 @@ if ! "$PYTHON_BIN" -c "import PIL" >/dev/null 2>&1; then
     exit 1
 fi
 
-for pack in app/src/main/assets/iconpack app/src/main/assets/iconpack-mono app/src/main/assets/iconpack-dark docs/examples/iconpack-example; do
+for pack in app/src/main/assets/iconpack app/src/main/assets/iconpack-mono app/src/main/assets/iconpack-dark app/src/main/assets/iconpack-syed docs/examples/iconpack-example; do
     if ! "$PYTHON_BIN" scripts/validate_iconpack.py "$pack"; then
         echo "FAIL"
         exit 1
@@ -60,6 +60,12 @@ for pack in app/src/main/assets/iconpack app/src/main/assets/iconpack-mono app/s
 done
 
 if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/test_validate_iconpack.py"; then
+    echo "FAIL"
+    exit 1
+fi
+
+# The committed pixel icon pack equals its generator output.
+if ! "$PYTHON_BIN" "$ROOT_DIR/scripts/gen_symbols23.py" --check; then
     echo "FAIL"
     exit 1
 fi

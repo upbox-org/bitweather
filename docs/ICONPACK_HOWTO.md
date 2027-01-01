@@ -8,7 +8,8 @@ a small `pack.json` text file. It never contains code.
 
 ## What you need
 
-- A phone with bitweather 0.9.0 or newer installed.
+- A phone with bitweather 0.9.0 or newer installed (larger weather icons need
+  0.10.0 or newer).
 - A folder on your phone (or a way to move files to your phone).
 - An AI chat that can write files or make a zip, or a pixel-art editor if you
   prefer drawing yourself.
@@ -62,6 +63,43 @@ Give me the finished folder or zip with all 39 PNG files and pack.json.
 If the AI cannot make a zip, ask it to create every file one by one with the
 exact names above. Do not accept a single combined image or a contact sheet:
 bitweather needs separate PNG files in `weather/` and `metric/`.
+
+## Larger weather icons (optional, version 2, from 0.10.0)
+
+A version 1 pack works as it is and is drawn unchanged. If you want more
+detail in bigger widgets, you can add larger weather drawings as version 2.
+Keep the 39 files of version 1 exactly as they are (`weather/` at 16x16 and
+`metric/` at 8x8) and add a folder `weather-large/` with the same 26 weather
+names (`CLEAR_day.png`, `CLEAR_night.png`, and so on for all 13 conditions).
+Every file in `weather-large/` must be the same square size from 20 to 32
+pixels, for example 23x23. In `pack.json` write `"version": 2` and
+`"largeWeatherSize": 23` (an integer, not text). Either all 26 larger files
+are there or the pack is refused. They follow the same rules as all PNGs:
+8-bit RGBA, hard alpha 0 or 255, at most 32 opaque colours, under 4096 bytes.
+`metric/` stays 8x8 in version 2.
+
+The widget still plans its layout for 16x16 icons and only uses a larger
+drawing where it fits: 23x23 gives 46 px in a 48 px box, 69 px in a 64 or
+80 px box and 92 px in a 96 px box, otherwise the 16x16 file stays. Draw the
+larger icons for the outline the widget adds: at 16x16 it is 3 px wide, at
+32x32 2 px, at 46x46 3 px, at 69x69 3 px and at 92x92 6 px. Keep few, large,
+solid shapes with round outer edges and leave gaps of 4 to 5 cells, so the
+outline does not close the details. A missing larger file falls back to the
+16x16 drawing of the same pack. Your pack keeps working in older versions:
+0.9.0 refuses a version 2 pack with a clear message and keeps the old pack.
+
+A small example `pack.json` for version 2:
+
+```json
+{
+  "format": "bitweather-iconpack",
+  "version": 2,
+  "name": "My Pixel Weather",
+  "author": "My name",
+  "license": "CC-BY-4.0",
+  "largeWeatherSize": 23
+}
+```
 
 ## How to get the files onto your phone
 
@@ -119,9 +157,15 @@ it. Common messages:
   folder; at most 8 folder levels below the pack folder are allowed.
 - **required file is missing** — a file is missing. Check the exact file names
   (capital letters matter: `CLEAR_day.png`, not `clear_day.png`).
-- **image is 32x32, expected exactly 16x16** (or **8x8**) — the picture was
-  made or exported at the wrong size. Resize/re-export it at exactly 16×16
-  (weather) or 8×8 (metric) pixels.
+- **largeWeatherSize is missing or not an integer / largeWeatherSize is N
+  (expected an integer from 20 to 32)** — version 2 needs the integer edge
+  length of the larger PNGs from 20 to 32 in `pack.json`. Use version 1 if
+  you have no `weather-large/` files.
+- **required file is missing** in `weather-large/` — all 26 larger files are
+  needed, or none. Add the named file at exactly `largeWeatherSize` pixels.
+- **image is 32x32, expected exactly 16x16** (or **8x8**, or `largeWeatherSize` x `largeWeatherSize` for `weather-large/`) - the picture was
+  made or exported at the wrong size. Resize/re-export it at exactly the
+  required size.
 - **has semi-transparent pixel(s)... alpha must be only 0 or 255** — the
   picture has soft/anti-aliased edges. Turn off anti-aliasing/shadows/glow and
   export again with hard transparent or opaque pixels.

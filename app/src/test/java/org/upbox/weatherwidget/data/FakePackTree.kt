@@ -111,9 +111,9 @@ class FakePackTree {
     companion object {
         const val AUTHORITY = "test.packfolders"
 
-        fun fromAssetPack(context: Context): FakePackTree {
+        fun fromAssetPack(context: Context, root: String = IconPackStore.ASSET_PACK_DIR): FakePackTree {
             val tree = FakePackTree()
-            for ((path, bytes) in PackTestSupport.loadAssetPack(context)) {
+            for ((path, bytes) in PackTestSupport.loadAssetPack(context, root)) {
                 tree.file(path, bytes)
             }
             return tree

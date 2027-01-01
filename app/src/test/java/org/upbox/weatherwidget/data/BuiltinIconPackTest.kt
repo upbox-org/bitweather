@@ -35,23 +35,27 @@ class BuiltinIconPackTest {
     }
 
     @Test
-    fun `all three built-in packs validate against format v1`() {
+    fun `all four built-in packs validate with their author and licence`() {
+        data class Expected(val name: String, val author: String, val license: String, val version: Int, val large: Int?)
         val expectedMetadata = mapOf(
-            "default" to ("bitweather default" to "upbox-org, based on art by Riclmbr"),
-            "mono" to ("bitweather mono" to "upbox-org"),
-            "dark" to ("bitweather dark mono" to "upbox-org"),
+            "default" to Expected("bitweather default", "upbox-org, based on art by Riclmbr", "GPL-3.0-or-later", 1, null),
+            "mono" to Expected("bitweather mono", "upbox-org", "GPL-3.0-or-later", 1, null),
+            "dark" to Expected("bitweather dark mono", "upbox-org", "GPL-3.0-or-later", 1, null),
+            "syed" to Expected("Pixel icons, based on Syed Sarib", "upbox-org, based on art by Syed Sarib", "CC-BY-4.0", 2, 23),
         )
-        assertEquals(listOf("default", "mono", "dark"), BuiltinIconPacks.ALL.map { it.id })
+        assertEquals(listOf("default", "mono", "dark", "syed"), BuiltinIconPacks.ALL.map { it.id })
         for (builtin in BuiltinIconPacks.ALL) {
             val files = PackTestSupport.loadAssetPack(context, builtin.assetDir)
             assertTrue("assets missing for ${builtin.id}", files.isNotEmpty())
             val result = IconPackValidator.validate(files)
             assertTrue("${builtin.id}: ${result.issues}", result.valid)
             assertNotNull(result.metadata)
-            val (name, author) = expectedMetadata.getValue(builtin.id)
-            assertEquals(name, result.metadata!!.name)
-            assertEquals(author, result.metadata!!.author)
-            assertEquals("GPL-3.0-or-later", result.metadata!!.license)
+            val expected = expectedMetadata.getValue(builtin.id)
+            assertEquals(expected.name, result.metadata!!.name)
+            assertEquals(expected.author, result.metadata!!.author)
+            assertEquals(expected.license, result.metadata!!.license)
+            assertEquals(expected.version, result.metadata!!.version)
+            assertEquals(expected.large, result.metadata!!.largeWeatherSize)
         }
     }
 

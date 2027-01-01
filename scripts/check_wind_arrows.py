@@ -25,6 +25,7 @@ DEFAULT_PACKS = (
     ROOT / "app/src/main/assets/iconpack",
     ROOT / "app/src/main/assets/iconpack-mono",
     ROOT / "app/src/main/assets/iconpack-dark",
+    ROOT / "app/src/main/assets/iconpack-syed",
     ROOT / "docs/examples/iconpack-example",
 )
 

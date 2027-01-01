@@ -177,6 +177,9 @@ object WidgetBitmapRenderer {
     const val STALE_COLOR = 0xFFFFD166.toInt()
     const val BRAND_TEXT = "bitweather"
 
+    /** Marks the larger drawing of a weather/ file in an icon key. */
+    private const val LARGE_KEY = "large:"
+
     private const val CURRENT_ICON_PLACEHOLDER = "weather/UNKNOWN_day.png"
 
     private val typefaceCache = ConcurrentHashMap<String, Typeface>()
@@ -193,6 +196,7 @@ object WidgetBitmapRenderer {
         val today: LocalDate,
         val forecastSlots: List<WidgetForecastSlot?>,
         val forecastLabels: List<String>,
+        val largeIcons: Map<String, Bitmap>,
     )
 
     /** The layout [render] draws, without drawing it. */
@@ -350,9 +354,27 @@ object WidgetBitmapRenderer {
         } else {
             CURRENT_ICON_PLACEHOLDER
         }
-        val plan = basePlan.copy(
+        val smallPlan = basePlan.copy(
             currentIcon = basePlan.currentIcon?.copy(key = currentKey),
         )
+        val largeSize = store.activeLargeWeatherSize()
+        val largeCache = HashMap<String, Bitmap?>()
+        fun largeKey(key: String): String? {
+            val bitmap = if (largeCache.containsKey(key)) {
+                largeCache[key]
+            } else {
+                readLargeIcon(store, key, largeSize).also { largeCache[key] = it }
+            }
+            return if (bitmap != null) LARGE_KEY + key else null
+        }
+        val plan = if (largeSize == 0) {
+            smallPlan
+        } else {
+            WidgetLargeIcons.apply(smallPlan, largeSize, ::largeKey)
+        }
+        val largeIcons = largeCache.entries.mapNotNull { (key, bitmap) ->
+            bitmap?.let { key to it }
+        }.toMap()
         return Prepared(
             plan = plan,
             typeface = typeface,
@@ -364,11 +386,11 @@ object WidgetBitmapRenderer {
             today = today,
             forecastSlots = forecastSlots,
             forecastLabels = forecastInputs.map { it.label },
+            largeIcons = largeIcons,
         )
     }
 
-    private fun readIcon(store: IconPackStore, key: String): Bitmap? {
-        val bytes = store.readActiveFile(key) ?: return null
+    private fun decodeIcon(bytes: ByteArray): Bitmap? {
         val options = BitmapFactory.Options().apply {
             inScaled = false
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -376,6 +398,19 @@ object WidgetBitmapRenderer {
         return runCatching {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         }.getOrNull()
+    }
+
+    private fun readIcon(store: IconPackStore, key: String): Bitmap? {
+        val bytes = store.readActiveFile(key) ?: return null
+        return decodeIcon(bytes)
+    }
+
+    /** A missing, damaged or wrongly sized larger drawing falls back to the 16x16 icon. */
+    private fun readLargeIcon(store: IconPackStore, key: String, expectedSize: Int): Bitmap? {
+        val bytes = store.readActiveLargeWeather(key) ?: return null
+        val bitmap = decodeIcon(bytes) ?: return null
+        if (bitmap.width != expectedSize || bitmap.height != expectedSize) return null
+        return bitmap
     }
 
     /** Fully transparent columns at the right edge of [icon]; 0 for a missing or empty icon. */
@@ -499,7 +534,12 @@ object WidgetBitmapRenderer {
         fun loadIcon(key: String?): Bitmap? {
             if (key == null) return null
             if (iconCache.containsKey(key)) return iconCache[key]
-            return readIcon(store, key).also { iconCache[key] = it }
+            val bitmap = if (key.startsWith(LARGE_KEY)) {
+                prepared.largeIcons[key.removePrefix(LARGE_KEY)]
+            } else {
+                readIcon(store, key)
+            }
+            return bitmap.also { iconCache[key] = it }
         }
 
         fun tintIfNeeded(key: String, scaled: Bitmap): Bitmap {

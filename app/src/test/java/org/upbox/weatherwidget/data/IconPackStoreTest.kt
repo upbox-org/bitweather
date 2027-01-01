@@ -371,6 +371,130 @@ class IconPackStoreTest {
     }
 
     @Test
+    fun `version 2 pack is installed with its larger weather drawings and served to the widget`() {
+        val files = PackTestSupport.loadAssetPack(context, "iconpack-syed")
+        val result = store.install(files)
+        assertTrue("install failed: $result", result is IconPackInstallResult.Success)
+        assertTrue(store.isCustomActive())
+        assertEquals("Pixel icons, based on Syed Sarib", store.activeMetadata()?.name)
+        assertEquals(2, store.activeMetadata()?.version)
+        assertEquals(23, store.activeLargeWeatherSize())
+        assertEquals(23, store.largeWeatherSize("custom"))
+        assertTrue(File(context.filesDir, "iconpacks/custom/weather-large/CLEAR_day.png").isFile)
+        assertTrue(
+            store.readActiveLargeWeather("weather/CLEAR_day.png")!!
+                .contentEquals(files.getValue("weather-large/CLEAR_day.png")),
+        )
+        // Provider contract v1 keeps serving the 16x16 and 8x8 files only.
+        val servedSmall = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.CLEAR, "day"), "r"),
+        )
+        assertTrue(servedSmall.contentEquals(files.getValue("weather/CLEAR_day.png")))
+        val servedMetric = readAll(
+            provider.openFile(WeatherDataContract.metricIconUri("feels"), "r"),
+        )
+        assertTrue(servedMetric.contentEquals(files.getValue("metric/feels.png")))
+        assertFalse(store.readActiveFile("weather-large/CLEAR_day.png") != null)
+    }
+
+    @Test
+    fun `version 2 pack is copied from a picked folder tree`() {
+        val tree = FakePackTree.fromAssetPack(context, "iconpack-syed")
+        val result = store.installFromTree(tree.install(context))
+        assertTrue("install failed: $result", result is IconPackInstallResult.Success)
+        assertEquals(23, store.activeLargeWeatherSize())
+        assertTrue(File(context.filesDir, "iconpacks/custom/weather-large/SNOW_night.png").isFile)
+        assertTrue(
+            store.readActiveLargeWeather("weather/SNOW_night.png")!!
+                .contentEquals(
+                    context.assets.open("iconpack-syed/weather-large/SNOW_night.png")
+                        .use { it.readBytes() },
+                ),
+        )
+    }
+
+    @Test
+    fun `replacing a version 2 pack by a version 1 pack leaves no larger files behind`() {
+        val v2 = PackTestSupport.loadAssetPack(context, "iconpack-syed")
+        assertTrue(store.install(v2) is IconPackInstallResult.Success)
+        assertEquals(23, store.activeLargeWeatherSize())
+        assertTrue(File(context.filesDir, "iconpacks/custom/weather-large").isDirectory)
+
+        val v1 = customPack("Back To V1")
+        assertTrue(store.install(v1) is IconPackInstallResult.Success)
+        assertEquals("Back To V1", store.activeMetadata()?.name)
+        assertEquals(1, store.activeMetadata()?.version)
+        assertEquals(0, store.activeLargeWeatherSize())
+        assertFalse(File(context.filesDir, "iconpacks/custom/weather-large").exists())
+        assertTrue(
+            File(context.filesDir, "iconpacks/custom").walkTopDown()
+                .none { it.path.contains("weather-large") },
+        )
+        assertEquals(null, store.readActiveLargeWeather("weather/CLEAR_day.png"))
+        val served = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
+        )
+        assertTrue(served.contentEquals(v1.getValue("weather/RAIN_day.png")))
+    }
+
+    @Test
+    fun `an installed version 1 pack from 0_9_0 survives the update`() {
+        val v1 = PackTestSupport.loadAssetPack(context)
+        val custom = File(context.filesDir, "iconpacks/custom")
+        for ((path, bytes) in v1) {
+            val target = File(custom, path)
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+        context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("active", "custom").commit()
+
+        val updated = IconPackStore(context)
+        assertEquals("custom", updated.activeSelection())
+        assertTrue(updated.hasInstalledPack())
+        assertEquals("bitweather default", updated.activeMetadata()?.name)
+        assertEquals(1, updated.activeMetadata()?.version)
+        assertEquals(0, updated.activeLargeWeatherSize())
+        assertEquals(null, updated.readActiveLargeWeather("weather/CLEAR_day.png"))
+        assertTrue(
+            updated.readActiveFile("weather/CLEAR_day.png")!!
+                .contentEquals(v1.getValue("weather/CLEAR_day.png")),
+        )
+        val served = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.CLEAR, "day"), "r"),
+        )
+        assertTrue(served.contentEquals(v1.getValue("weather/CLEAR_day.png")))
+    }
+
+    @Test
+    fun `broken missing and oversized larger files refuse the version 2 pack`() {
+        val cases = listOf(
+            "weather-large/CLEAR_day.png" to "required file is missing.",
+            "weather-large/SNOW_day.png" to "PNG chunk IHDR has a damaged CRC checksum.",
+            "weather-large/WIND_day.png" to "file is 4096 bytes, which is not under 4 KB (4096 bytes).",
+        )
+        for ((path, expectedMessage) in cases) {
+            val files = PackTestSupport.loadAssetPack(context, "iconpack-syed")
+            when {
+                path.endsWith("CLEAR_day.png") -> files.remove(path)
+                path.endsWith("SNOW_day.png") -> {
+                    files[path] = TestPng.corruptChunkCrc(files.getValue(path), "IHDR")
+                }
+                else -> {
+                    val png = files.getValue(path)
+                    files[path] = png + ByteArray(4096 - png.size)
+                }
+            }
+            val result = store.install(files)
+            assertTrue("$path should be refused", result is IconPackInstallResult.Failure)
+            val issue = (result as IconPackInstallResult.Failure).issues.singleOrNull { it.path == path }
+            assertNotNull("$path issue missing: ${result.issues}", issue)
+            assertEquals(path, expectedMessage, issue!!.message)
+            assertFalse(store.isCustomActive())
+        }
+    }
+
+    @Test
     fun `stored default custom and unknown pack selections keep working`() {
         val prefs = context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString("active", "default").commit()

@@ -97,6 +97,7 @@
     <string name="config_icon_pack_builtin_default">Farbig</string>
     <string name="config_icon_pack_builtin_mono">Hell, einfarbig</string>
     <string name="config_icon_pack_builtin_dark">Dunkel, einfarbig</string>
+    <string name="config_icon_pack_builtin_syed">Pixelsymbole nach Syed Sarib</string>
     <string name="config_icon_pack_installed_details">Installiertes Paket: %1$s, %2$s, %3$s</string>
     <string name="config_icon_pack_unknown">Das Symbolpaket konnte nicht gelesen werden.</string>
     <string name="config_icon_pack_installed_broken">Das installierte Symbolpaket verstößt gegen eine Regel. Das Widget zeigt die eingebauten Symbole.</string>
@@ -140,6 +141,7 @@
     <string name="licences_item_tiny5">Tiny5 (SIL OFL 1.1)</string>
     <string name="licences_item_ark_pixel_10">Ark Pixel 10 (SIL OFL 1.1)</string>
     <string name="licences_item_weather_icons">Wettersymbole nach Grafiken von Riclmbr (CC0 1.0)</string>
+    <string name="licences_item_syed">Pixelsymbole von Syed Sarib (CC BY 4.0), verändert</string>
     <string name="licences_item_libraries">Bibliotheken (Apache 2.0, MPL 2.0)</string>
     <string name="licences_state_collapsed">eingeklappt</string>
     <string name="licences_state_expanded">ausgeklappt</string>

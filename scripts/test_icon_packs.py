@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import gen_placeholder_icons as gen  # noqa: E402
+import gen_symbols23  # noqa: E402
 
 PACKS = (
     (
@@ -100,12 +101,28 @@ def main() -> int:
                     failures.append(f"{relative}/{path}: extra file")
                 elif expected[path] != actual[path]:
                     failures.append(f"{relative}/{path}: differs from generator output")
+    syed_dir = ROOT / "app/src/main/assets/iconpack-syed"
+    syed_expected = gen_symbols23.pack_files()
+    syed_actual = files(syed_dir) if syed_dir.is_dir() else {}
+    for path in sorted(set(syed_expected) | set(syed_actual)):
+        if path not in syed_actual:
+            failures.append(f"app/src/main/assets/iconpack-syed/{path}: missing")
+        elif path not in syed_expected:
+            failures.append(f"app/src/main/assets/iconpack-syed/{path}: extra file")
+        elif syed_expected[path] != syed_actual[path]:
+            failures.append(
+                f"app/src/main/assets/iconpack-syed/{path}: differs from generator output"
+            )
     if failures:
         for failure in failures:
             print(f"FAIL: {failure}")
-        print(f"FAIL: {len(failures)} pack file(s) differ from scripts/gen_placeholder_icons.py")
+        print(
+            f"FAIL: {len(failures)} pack file(s) differ from the icon pack generators"
+        )
         return 1
-    print(f"PASS: all {len(PACKS)} icon packs equal scripts/gen_placeholder_icons.py output")
+    print(
+        f"PASS: all {len(PACKS) + 1} icon packs equal the icon pack generator output"
+    )
     return 0
 
 

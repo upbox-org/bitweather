@@ -22,6 +22,7 @@ PACK_DIRS = {
     "default": ASSETS / "iconpack",
     "mono": ASSETS / "iconpack-mono",
     "dark": ASSETS / "iconpack-dark",
+    "syed": ASSETS / "iconpack-syed",
 }
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
@@ -169,6 +170,8 @@ def state_palette(
         pack = "mono"
     elif "_pack_dark" in filename:
         pack = "dark"
+    elif "_pack_syed" in filename:
+        pack = "syed"
     else:
         pack = "default"
     wallpaper = max(colors.items(), key=lambda item: (item[1], item[0]))[0]

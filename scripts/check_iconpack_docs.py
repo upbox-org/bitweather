@@ -119,7 +119,33 @@ def main() -> int:
     if listed_metrics != set(expected_metric_stems):
         fail(f"{ICONS_DOC.relative_to(ROOT)} metric icon list differs from example pack")
 
+    v2_section_start = text.find("### Larger weather icons:")
+    if v2_section_start < 0:
+        fail(f"{DOC.relative_to(ROOT)} has no larger weather icons section")
+    else:
+        v2_section = text[v2_section_start:].split("\n## ", 1)[0]
+        v2_conditions = set(re.findall(r"`([A-Z][A-Z0-9_]+)`", v2_section))
+        if not set(expected_conditions) <= v2_conditions:
+            fail(
+                f"{DOC.relative_to(ROOT)} larger weather icons section does not list all conditions"
+            )
+        for token in ("largeWeatherSize", "weather-large/", "version 2"):
+            if token not in v2_section:
+                fail(
+                    f"{DOC.relative_to(ROOT)} larger weather icons section omits {token}"
+                )
+
     howto_text = HOWTO_DOC.read_text(encoding="utf-8")
+    howto_v2_start = howto_text.find("## Larger weather icons (optional, version 2, from 0.10.0)")
+    if howto_v2_start < 0:
+        fail(f"{HOWTO_DOC.relative_to(ROOT)} has no larger weather icons section")
+    else:
+        howto_v2 = howto_text[howto_v2_start:].split("\n## ", 1)[0]
+        for token in ("weather-large/", "largeWeatherSize", '"version": 2'):
+            if token not in howto_v2:
+                fail(
+                    f"{HOWTO_DOC.relative_to(ROOT)} larger weather icons section omits {token}"
+                )
     prompt = code_block_after(howto_text, "## Copy-and-paste prompt")
     if prompt is None:
         fail(f"{HOWTO_DOC.relative_to(ROOT)} has no prompt block")

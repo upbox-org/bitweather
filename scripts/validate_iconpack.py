@@ -35,7 +35,9 @@ except ImportError as exc:  # pragma: no cover - help text for humans
 
 PACK_FORMAT = "bitweather-iconpack"
 PACK_VERSION = 1
+PACK_VERSION_LARGE = 2
 PACK_JSON = "pack.json"
+LARGE_WEATHER_DIR = "weather-large"
 
 CONDITIONS = (
     "CLEAR",
@@ -71,6 +73,8 @@ METRIC_NAMES = (
 
 WEATHER_SIZE = 16
 METRIC_SIZE = 8
+LARGE_WEATHER_MIN_SIZE = 20
+LARGE_WEATHER_MAX_SIZE = 32
 MAX_COLOURS = 32
 MAX_FILE_BYTES = 4096  # "under 4 KB" means strictly less than 4096 bytes
 MAX_TEXT_BYTES = 65536  # inclusive
@@ -191,7 +195,18 @@ def check_text_field(
     return cleaned
 
 
-def required_files() -> Dict[str, int]:
+def large_weather_paths() -> List[str]:
+    return [
+        f"{LARGE_WEATHER_DIR}/{condition}_{variant}.png"
+        for condition in CONDITIONS
+        for variant in ("day", "night")
+    ]
+
+
+def required_files(
+    version: int = PACK_VERSION,
+    large_weather_size: int | None = None,
+) -> Dict[str, int]:
     """Relative path -> expected edge length in pixels."""
     files: Dict[str, int] = {PACK_JSON: 0}
     for condition in CONDITIONS:
@@ -199,7 +214,51 @@ def required_files() -> Dict[str, int]:
         files[f"weather/{condition}_night.png"] = WEATHER_SIZE
     for name in METRIC_NAMES:
         files[f"metric/{name}.png"] = METRIC_SIZE
+    if (
+        version == PACK_VERSION_LARGE
+        and large_weather_size is not None
+        and LARGE_WEATHER_MIN_SIZE <= large_weather_size <= LARGE_WEATHER_MAX_SIZE
+    ):
+        for path in large_weather_paths():
+            files[path] = large_weather_size
     return files
+
+
+def is_allowed_path(path: str, version: int, large_weather_size: int | None) -> bool:
+    if path == PACK_JSON or is_optional_root_file(path):
+        return True
+    if path in required_files(version, large_weather_size):
+        return True
+    if version == PACK_VERSION_LARGE and path in large_weather_paths():
+        return True
+    return False
+
+
+def detect_pack_shape(folder: Path) -> Tuple[int, int | None]:
+    """Read version and largeWeatherSize from pack.json without reporting."""
+    try:
+        path = folder / PACK_JSON
+        if path.stat().st_size > MAX_TEXT_BYTES:
+            return PACK_VERSION, None
+        data = path.read_bytes()
+        raw = data[len(UTF8_BOM):] if data.startswith(UTF8_BOM) else data
+        text = raw.decode("utf-8")
+        if json_exceeds_max_depth(text):
+            return PACK_VERSION, None
+        parsed = json.loads(text)
+    except Exception:
+        return PACK_VERSION, None
+    if not isinstance(parsed, dict):
+        return PACK_VERSION, None
+    version = parsed.get("version")
+    if type(version) is not int or version not in (PACK_VERSION, PACK_VERSION_LARGE):
+        return PACK_VERSION, None
+    if version != PACK_VERSION_LARGE:
+        return PACK_VERSION, None
+    size = parsed.get("largeWeatherSize")
+    if type(size) is int and LARGE_WEATHER_MIN_SIZE <= size <= LARGE_WEATHER_MAX_SIZE:
+        return PACK_VERSION_LARGE, size
+    return PACK_VERSION_LARGE, None
 
 
 class Reporter:
@@ -391,17 +450,53 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
     )
 
     version = parsed.get("version")
-    version_ok = type(version) is int and version == PACK_VERSION
+    version_int = type(version) is int
+    version_ok = version_int and version in (PACK_VERSION, PACK_VERSION_LARGE)
+    if version_ok:
+        version_message = f"version is {version}."
+    elif not version_int:
+        version_message = "version is missing or not an integer."
+    else:
+        version_message = (
+            f"version is {shorten_for_message(str(version))} "
+            "(expected integer 1 or 2)."
+        )
     reporter.check(
         version_ok,
         "pack.json",
         path,
-        "version is " + repr(shorten_for_message(str(version))) +
-        f" (expected integer {PACK_VERSION})."
-        if not version_ok
-        else f"version is {PACK_VERSION}.",
-        'set "version" to the integer 1 (not a string).',
+        version_message,
+        'set "version" to the integer 1 (not a string), or 2 for a pack '
+        "with larger weather icons.",
     )
+
+    if version_ok and version == PACK_VERSION_LARGE:
+        large = parsed.get("largeWeatherSize")
+        if type(large) is not int:
+            reporter.check(
+                False,
+                "pack.json",
+                path,
+                "largeWeatherSize is missing or not an integer.",
+                'for version 2 add "largeWeatherSize" as an integer from 20 to 32, '
+                "for example 23; a pack without larger weather icons uses version 1.",
+            )
+        elif not (LARGE_WEATHER_MIN_SIZE <= large <= LARGE_WEATHER_MAX_SIZE):
+            reporter.check(
+                False,
+                "pack.json",
+                path,
+                f"largeWeatherSize is {large} (expected an integer from 20 to 32).",
+                'set "largeWeatherSize" to the edge length of the square PNGs in '
+                "weather-large/, from 20 to 32.",
+            )
+        else:
+            reporter.check(
+                True,
+                "pack.json",
+                path,
+                f"largeWeatherSize is {large}.",
+            )
 
     for key in ("name", "author"):
         check_text_field(reporter, key, parsed.get(key))
@@ -710,11 +805,12 @@ def validate_folder(folder: Path) -> int:
         print("FAIL")
         return 1
 
-    required = required_files()
+    version, large_weather_size = detect_pack_shape(folder)
+    required = required_files(version, large_weather_size)
 
     extra = [
         path for path in actual_files
-        if path not in required and not is_optional_root_file(path)
+        if not is_allowed_path(path, version, large_weather_size)
     ]
     for path in extra:
         reporter.check(
@@ -723,8 +819,8 @@ def validate_folder(folder: Path) -> int:
             path,
             "unexpected file in icon pack.",
             "remove it; an icon pack may contain only pack.json, the required "
-            "weather/ and metric/ PNGs, and optional README/LICENSE files "
-            "(pure data, no code or extra assets).",
+            "weather/ and metric/ PNGs, optional weather-large/ PNGs in version 2, "
+            "and optional README/LICENSE files (pure data, no code or extra assets).",
         )
     if not extra:
         reporter.check(

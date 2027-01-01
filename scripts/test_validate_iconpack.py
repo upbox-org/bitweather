@@ -451,6 +451,143 @@ def main() -> int:
         lambda folder: set_pack_json(folder, format="A" * 200),
         forbidden_text="A" * 81,
     )
+
+    from PIL import Image
+
+    def make_v2(folder: Path, size: int = 23, pack_overrides: dict | None = None) -> None:
+        shutil.copytree(EXAMPLE, folder, dirs_exist_ok=True)
+        data = json.loads((folder / "pack.json").read_text(encoding="utf-8"))
+        data["version"] = 2
+        data["license"] = "CC-BY-4.0"
+        data["largeWeatherSize"] = size
+        if pack_overrides:
+            data.update(pack_overrides)
+        (folder / "pack.json").write_text(json.dumps(data), encoding="utf-8")
+        large = folder / "weather-large"
+        large.mkdir()
+        for condition in (
+            "CLEAR", "PARTLY_CLOUDY", "CLOUDY", "FOG", "DRIZZLE", "RAIN",
+            "HEAVY_RAIN", "SNOW", "SLEET", "HAIL", "THUNDER", "WIND", "UNKNOWN",
+        ):
+            for variant in ("day", "night"):
+                Image.new("RGBA", (size, size), (10, 20, 30, 255)).save(
+                    large / f"{condition}_{variant}.png"
+                )
+
+    for size in (20, 23, 32):
+        run_custom_folder(
+            f"v2_valid_{size}",
+            0,
+            "PASS",
+            lambda folder, size=size: make_v2(folder, size),
+        )
+    for size in (19, 33):
+        run_custom_folder(
+            f"v2_size_{size}_refused",
+            1,
+            f"largeWeatherSize is {size} (expected an integer from 20 to 32).",
+            lambda folder, size=size: make_v2(folder, size),
+        )
+    def v2_size_missing(folder: Path) -> None:
+        make_v2(folder, 23)
+        (folder / "pack.json").write_text(
+            json.dumps({
+                "format": "bitweather-iconpack", "version": 2, "name": "Test",
+                "author": "Author", "license": "CC-BY-4.0",
+            }),
+            encoding="utf-8",
+        )
+
+    run_custom_folder(
+        "v2_size_missing_refused",
+        1,
+        "largeWeatherSize is missing or not an integer.",
+        v2_size_missing,
+    )
+    run_custom_folder(
+        "v2_size_string_refused",
+        1,
+        "largeWeatherSize is missing or not an integer.",
+        lambda folder: make_v2(folder, pack_overrides={"largeWeatherSize": "23"}),
+    )
+
+    def v2_missing_large(folder: Path) -> None:
+        make_v2(folder, 23)
+        (folder / "weather-large/CLEAR_day.png").unlink()
+
+    run_custom_folder(
+        "v2_missing_large_file",
+        1,
+        "weather-large/CLEAR_day.png: required file is missing. Fix: add weather-large/CLEAR_day.png",
+        v2_missing_large,
+    )
+
+    def v2_wrong_size_large(folder: Path) -> None:
+        make_v2(folder, 23)
+        Image.new("RGBA", (22, 22), (10, 20, 30, 255)).save(folder / "weather-large/RAIN_day.png")
+
+    run_custom_folder(
+        "v2_wrong_size_large_file",
+        1,
+        "weather-large/RAIN_day.png: image is 22x22, expected exactly 23x23.",
+        v2_wrong_size_large,
+    )
+
+    def v2_soft_alpha_large(folder: Path) -> None:
+        make_v2(folder, 23)
+        image = Image.new("RGBA", (23, 23), (0, 0, 0, 0))
+        image.putpixel((0, 0), (10, 20, 30, 128))
+        image.save(folder / "weather-large/SNOW_day.png")
+
+    run_custom_folder(
+        "v2_soft_alpha_large_file",
+        1,
+        "weather-large/SNOW_day.png: has 1 semi-transparent pixel(s), first at (0, 0) "
+        "with alpha 128; alpha must be only 0 or 255 (no anti-aliasing).",
+        v2_soft_alpha_large,
+    )
+
+    def v2_damaged_crc(folder: Path) -> None:
+        make_v2(folder, 23)
+        corrupt_crc(folder, "weather-large/CLOUDY_day.png", "IHDR")
+
+    run_custom_folder(
+        "v2_damaged_large_file",
+        1,
+        "weather-large/CLOUDY_day.png: PNG chunk IHDR has a damaged CRC checksum.",
+        v2_damaged_crc,
+    )
+
+    def v2_oversized_large(folder: Path) -> None:
+        make_v2(folder, 23)
+        png = folder / "weather-large/WIND_day.png"
+        png.write_bytes(png.read_bytes() + b"\0" * (4096 - png.stat().st_size))
+
+    run_custom_folder(
+        "v2_oversized_large_file",
+        1,
+        "weather-large/WIND_day.png: file is 4096 bytes, which is not under 4 KB (4096 bytes).",
+        v2_oversized_large,
+    )
+
+    def v1_with_large(folder: Path) -> None:
+        shutil.copytree(EXAMPLE, folder, dirs_exist_ok=True)
+        (folder / "weather-large").mkdir()
+        Image.new("RGBA", (23, 23), (10, 20, 30, 255)).save(folder / "weather-large/CLEAR_day.png")
+
+    run_custom_folder(
+        "v1_with_weather_large",
+        1,
+        "weather-large/CLEAR_day.png: unexpected file in icon pack.",
+        v1_with_large,
+    )
+
+    run_case(
+        "version_3_refused",
+        1,
+        "version is 3 (expected integer 1 or 2).",
+        lambda folder: set_pack_json(folder, version=3),
+    )
     print("PASS all icon pack validator tests")
     return 0
 

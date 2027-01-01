@@ -10,15 +10,19 @@ import java.io.InputStream
 import java.util.zip.CRC32
 import java.util.zip.Inflater
 
-/** Icon pack format v1 constants shared by the validator, store and provider. */
+/** Icon pack format constants shared by the validator, store and provider. */
 object IconPackFormat {
     const val FORMAT = "bitweather-iconpack"
     const val VERSION = 1
+    const val VERSION_LARGE = 2
     const val PACK_JSON = "pack.json"
     const val WEATHER_DIR = "weather"
+    const val LARGE_WEATHER_DIR = "weather-large"
     const val METRIC_DIR = "metric"
     const val WEATHER_SIZE = 16
     const val METRIC_SIZE = 8
+    const val LARGE_WEATHER_MIN_SIZE = 20
+    const val LARGE_WEATHER_MAX_SIZE = 32
     const val MAX_COLOURS = 32
     const val MAX_PNG_BYTES = 4096 // must be strictly less than 4096
     const val MAX_FILE_BYTES = MAX_PNG_BYTES
@@ -46,7 +50,7 @@ object IconPackFormat {
 
     private val OPTIONAL_ROOT_FILE = Regex("(?i)^(readme|licen[cs]e)(\\.(md|txt))?$")
 
-    /** Required relative path -> expected square edge length in pixels. */
+    /** Required relative path -> expected square edge length in pixels (format v1). */
     val REQUIRED_FILES: Map<String, Int> = buildMap {
         put(PACK_JSON, 0)
         Condition.entries.forEach { condition ->
@@ -58,15 +62,55 @@ object IconPackFormat {
         }
     }
 
+    /** The 26 optional larger drawings of format v2. */
+    val LARGE_WEATHER_FILES: Set<String> = Condition.entries.flatMap { condition ->
+        listOf(largeWeatherFile(condition, "day"), largeWeatherFile(condition, "night"))
+    }.toSet()
+
     fun weatherFile(condition: Condition, variant: String): String =
         "$WEATHER_DIR/${condition.name}_$variant.png"
 
+    fun largeWeatherFile(condition: Condition, variant: String): String =
+        "$LARGE_WEATHER_DIR/${condition.name}_$variant.png"
+
     fun metricFile(name: String): String = "$METRIC_DIR/$name.png"
 
+    /**
+     * Required paths of a format version and larger-icon size. Version 1 and
+     * a missing or invalid larger size need the 39 v1 PNGs and pack.json.
+     */
+    fun requiredFiles(version: Int, largeWeatherSize: Int? = null): Map<String, Int> {
+        if (version != VERSION_LARGE ||
+            largeWeatherSize == null ||
+            largeWeatherSize !in LARGE_WEATHER_MIN_SIZE..LARGE_WEATHER_MAX_SIZE
+        ) {
+            return REQUIRED_FILES
+        }
+        return buildMap {
+            putAll(REQUIRED_FILES)
+            LARGE_WEATHER_FILES.forEach { path -> put(path, largeWeatherSize) }
+        }
+    }
+
+    /** Version 1 allowed paths: unchanged so v1 packs behave as before. */
     fun isAllowedPath(path: String): Boolean =
         path == PACK_JSON || path in REQUIRED_FILES || isOptionalRootFile(path)
 
+    fun isAllowedPath(path: String, version: Int, largeWeatherSize: Int?): Boolean =
+        path == PACK_JSON ||
+            path in requiredFiles(version, largeWeatherSize) ||
+            (version == VERSION_LARGE && path in LARGE_WEATHER_FILES) ||
+            isOptionalRootFile(path)
+
+    /** Version 1 PNG paths: unchanged for the provider contract v1. */
     fun isPngPath(path: String): Boolean = path in REQUIRED_FILES && path != PACK_JSON
+
+    fun isPngPath(path: String, version: Int, largeWeatherSize: Int?): Boolean =
+        path != PACK_JSON && path in requiredFiles(version, largeWeatherSize)
+
+    /** True for any PNG path a pack could contain, used while reading a folder. */
+    fun isPngPathForAnyVersion(path: String): Boolean =
+        isPngPath(path) || path in LARGE_WEATHER_FILES
 
     fun isOptionalRootFile(path: String): Boolean =
         !path.contains('/') && OPTIONAL_ROOT_FILE.matches(path)
@@ -126,6 +170,7 @@ data class IconPackMetadata(
     val author: String,
     val license: String,
     val version: Int = IconPackFormat.VERSION,
+    val largeWeatherSize: Int? = null,
 )
 
 data class IconPackIssue(
@@ -379,23 +424,45 @@ object IconPackValidator {
     fun validate(files: Map<String, ByteArray>): IconPackValidation =
         validate(files, emptySet())
 
+    internal data class PackJsonInfo(
+        val metadata: IconPackMetadata?,
+        val issues: List<IconPackIssue>,
+        val version: Int,
+        val largeWeatherSize: Int?,
+    )
+
     internal fun validate(
         files: Map<String, ByteArray>,
         oversized: Set<String>,
     ): IconPackValidation {
         val issues = mutableListOf<IconPackIssue>()
-        val required = IconPackFormat.REQUIRED_FILES
+        val packBytes = files[IconPackFormat.PACK_JSON]
+        val packOversized = IconPackFormat.PACK_JSON in oversized
+        val packInfo = when {
+            packBytes == null -> null
+            packOversized -> PackJsonInfo(
+                metadata = null,
+                issues = listOf(oversizedTextIssue(IconPackFormat.PACK_JSON)),
+                version = IconPackFormat.VERSION,
+                largeWeatherSize = null,
+            )
+            else -> parsePackJson(packBytes)
+        }
+        val version = packInfo?.version ?: IconPackFormat.VERSION
+        val largeSize = packInfo?.largeWeatherSize
+        val required = IconPackFormat.requiredFiles(version, largeSize)
 
         files.keys.sorted().forEach { path ->
             if (IconPackFormat.isIgnoredPath(path)) return@forEach
-            if (!IconPackFormat.isAllowedPath(path)) {
+            if (!IconPackFormat.isAllowedPath(path, version, largeSize)) {
                 issues += IconPackIssue(
                     path = path,
                     rule = "files",
                     message = "unexpected file in icon pack.",
                     fix = "remove it; an icon pack may contain only pack.json, the " +
-                        "required weather/ and metric/ PNGs, and optional README/LICENSE " +
-                        "files (pure data, no code or extra assets).",
+                        "required weather/ and metric/ PNGs, optional weather-large/ " +
+                        "PNGs in version 2, and optional README/LICENSE files " +
+                        "(pure data, no code or extra assets).",
                 )
             }
         }
@@ -425,17 +492,8 @@ object IconPackValidator {
             }
         }
 
-        var metadata: IconPackMetadata? = null
-        files[IconPackFormat.PACK_JSON]?.let { bytes ->
-            if (IconPackFormat.PACK_JSON in oversized ||
-                bytes.size > IconPackFormat.MAX_TEXT_BYTES
-            ) {
-                issues += oversizedTextIssue(IconPackFormat.PACK_JSON)
-            } else {
-                val result = validatePackJson(bytes)
-                metadata = result.first
-                issues += result.second
-            }
+        packInfo?.let { info ->
+            issues += info.issues
         }
 
         required.forEach { (path, expectedSize) ->
@@ -451,7 +509,7 @@ object IconPackValidator {
         return IconPackValidation(
             valid = issues.isEmpty(),
             issues = issues,
-            metadata = metadata,
+            metadata = packInfo?.metadata,
         )
     }
 
@@ -490,15 +548,22 @@ object IconPackValidator {
         }
 
     fun validatePackJson(bytes: ByteArray): Pair<IconPackMetadata?, List<IconPackIssue>> {
+        val info = parsePackJson(bytes)
+        return info.metadata to info.issues
+    }
+
+    private fun parsePackJson(bytes: ByteArray): PackJsonInfo {
         val issues = mutableListOf<IconPackIssue>()
         val path = IconPackFormat.PACK_JSON
         fun fail(message: String, fix: String) {
             issues += IconPackIssue(path, "pack.json", message, fix)
         }
+        fun failed(version: Int = IconPackFormat.VERSION, largeSize: Int? = null) =
+            PackJsonInfo(null, issues, version, largeSize)
 
         if (bytes.size > IconPackFormat.MAX_TEXT_BYTES) {
             issues += oversizedTextIssue(path)
-            return null to issues
+            return failed()
         }
         val offset = if (bytes.size >= 3 &&
             bytes[0] == 0xEF.toByte() &&
@@ -517,7 +582,7 @@ object IconPackValidator {
                 "keep pack.json flat with only the keys format, version, name, author " +
                     "and license.",
             )
-            return null to issues
+            return failed()
         }
         val element = try {
             json.parseToJsonElement(text)
@@ -528,7 +593,7 @@ object IconPackValidator {
                     "quotation mark, or a comment. A valid pack.json needs the five " +
                     "keys in double quotes.",
             )
-            return null to issues
+            return failed()
         }
         if (element !is JsonObject) {
             fail(
@@ -536,7 +601,7 @@ object IconPackValidator {
                 "use { \"format\": \"bitweather-iconpack\", \"version\": 1, " +
                     "\"name\": \"...\", \"author\": \"...\", \"license\": \"MIT\" }.",
             )
-            return null to issues
+            return failed()
         }
 
         val format = element["format"]
@@ -553,17 +618,52 @@ object IconPackValidator {
             )
         }
 
-        val version = element["version"]
-        val versionValue = (version as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull()
-        if (versionValue != IconPackFormat.VERSION) {
+        val versionElement = element["version"]
+        val versionValue = (versionElement as? JsonPrimitive)
+            ?.takeIf { !it.isString }
+            ?.content
+            ?.toIntOrNull()
+        val versionValid = versionValue == IconPackFormat.VERSION ||
+            versionValue == IconPackFormat.VERSION_LARGE
+        if (!versionValid) {
             fail(
                 if (versionValue == null) {
                     "version is missing or not an integer."
                 } else {
-                    "version is $versionValue (expected integer ${IconPackFormat.VERSION})."
+                    "version is $versionValue (expected integer 1 or 2)."
                 },
-                "set \"version\" to the integer 1 (not a string).",
+                "set \"version\" to the integer 1 (not a string), or 2 for a pack " +
+                    "with larger weather icons.",
             )
+        }
+        val effectiveVersion =
+            if (versionValue == IconPackFormat.VERSION_LARGE) {
+                IconPackFormat.VERSION_LARGE
+            } else {
+                IconPackFormat.VERSION
+            }
+
+        var largeSize: Int? = null
+        if (versionValue == IconPackFormat.VERSION_LARGE) {
+            val largeElement = element["largeWeatherSize"]
+            val largeValue = (largeElement as? JsonPrimitive)
+                ?.takeIf { !it.isString }
+                ?.content
+                ?.toIntOrNull()
+            when {
+                largeValue == null -> fail(
+                    "largeWeatherSize is missing or not an integer.",
+                    "for version 2 add \"largeWeatherSize\" as an integer from 20 to 32, " +
+                        "for example 23; a pack without larger weather icons uses version 1.",
+                )
+                largeValue !in IconPackFormat.LARGE_WEATHER_MIN_SIZE..
+                    IconPackFormat.LARGE_WEATHER_MAX_SIZE -> fail(
+                    "largeWeatherSize is $largeValue (expected an integer from 20 to 32).",
+                    "set \"largeWeatherSize\" to the edge length of the square PNGs in " +
+                        "weather-large/, from 20 to 32.",
+                )
+                else -> largeSize = largeValue
+            }
         }
 
         fun stringField(key: String, checkSpdx: Boolean = false): String? {
@@ -611,12 +711,19 @@ object IconPackValidator {
         val author = stringField("author")
         val license = stringField("license", checkSpdx = true)
 
-        if (issues.isNotEmpty()) return null to issues
-        return IconPackMetadata(
-            name = name!!,
-            author = author!!,
-            license = license!!,
-        ) to issues
+        if (issues.isNotEmpty()) return failed(effectiveVersion, largeSize)
+        return PackJsonInfo(
+            metadata = IconPackMetadata(
+                name = name!!,
+                author = author!!,
+                license = license!!,
+                version = effectiveVersion,
+                largeWeatherSize = largeSize,
+            ),
+            issues = issues,
+            version = effectiveVersion,
+            largeWeatherSize = largeSize,
+        )
     }
 
     private fun validatePng(

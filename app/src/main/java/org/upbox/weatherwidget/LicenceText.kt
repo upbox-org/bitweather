@@ -118,6 +118,13 @@ object LicenceText {
                 ),
             ),
             entry(
+                key = "syed-icons",
+                titleRes = R.string.licences_item_syed,
+                documents = listOf(
+                    document("licenses/THIRD-PARTY-NOTICES.txt", R.string.licences_doc_third_party),
+                ),
+            ),
+            entry(
                 key = "libraries",
                 titleRes = R.string.licences_item_libraries,
                 documents = listOf(

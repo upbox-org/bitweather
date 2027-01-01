@@ -206,3 +206,33 @@ GPL-3.0-or-later `LICENSE` file and `pack.json`. Documentation screenshots and
 rendered widget goldens are part of the GPL-3.0-or-later repository; the
 screenshots that render bundled fonts carry those fonts under their licences
 (OFL-1.1, and MIT for ProggyClean).
+
+## Pixel icons by Syed Sarib
+
+Pixel icons by Syed Sarib (syedsarib.com)
+The built-in pack assets/iconpack-syed is based on "Sarib pixel art icons",
+pixel set (c) Syed Sarib, https://syedsarib.com/libraries/pixel-icons,
+licensed under Creative Commons Attribution 4.0 International (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/. Provided without warranties,
+see section 5 of the licence.
+
+Changes: sun and moon with star have slightly lighter dark edges. The cloud
+silhouette, the colours and the shading come from the set. All other weather
+icons, all 16x16 versions and all 8x8 metric icons were drawn for bitweather.
+The changes are under CC BY 4.0 as well. The author does not endorse
+bitweather.
+
+The shapes of the set trace Lucide icons, https://lucide.dev, ISC License,
+Copyright (c) 2026 Lucide Icons and Contributors.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

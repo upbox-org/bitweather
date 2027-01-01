@@ -180,7 +180,7 @@ class SettingsScreenTest {
         )
 
         val packGroup = activity.findViewById<RadioGroup>(R.id.icon_pack_group)
-        assertEquals(3, packGroup.childCount)
+        assertEquals(4, packGroup.childCount)
         val samples = (0 until packGroup.childCount).map { index ->
             val radio = packGroup.getChildAt(index) as RadioButton
             assertNotNull("missing icon pack sample for ${radio.text}", radio.compoundDrawablesRelative[2])

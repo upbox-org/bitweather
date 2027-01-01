@@ -397,4 +397,122 @@ class IconPackValidatorTest {
         assertTrue(result.issues.any { it.path == "install.sh" && it.rule == "files" })
         assertTrue(result.issues.any { it.path == "weather/extra.png" && it.rule == "files" })
     }
+
+    private fun v2Pack(
+        size: Int = 23,
+        rawJson: String = "{\"format\":\"bitweather-iconpack\",\"version\":2," +
+            "\"name\":\"Test\",\"author\":\"Author\",\"license\":\"CC-BY-4.0\"," +
+            "\"largeWeatherSize\":$size}",
+    ): MutableMap<String, ByteArray> {
+        val files = defaultPack()
+        files["pack.json"] = rawJson.toByteArray(Charsets.UTF_8)
+        for (path in IconPackFormat.LARGE_WEATHER_FILES) {
+            files[path] = TestPng.solid(size, size, 10, 20, 30)
+        }
+        return files
+    }
+
+    @Test
+    fun `version 2 packs with larger weather drawings are valid at 20 23 and 32`() {
+        assertTrue(IconPackValidator.validate(defaultPack()).valid)
+        assertEquals(1, IconPackValidator.validate(defaultPack()).metadata!!.version)
+        assertEquals(null, IconPackValidator.validate(defaultPack()).metadata!!.largeWeatherSize)
+        for (size in listOf(20, 23, 32)) {
+            val result = IconPackValidator.validate(v2Pack(size))
+            assertTrue("size $size: ${result.issues}", result.valid)
+            assertEquals(2, result.metadata!!.version)
+            assertEquals(size, result.metadata!!.largeWeatherSize)
+        }
+    }
+
+    @Test
+    fun `version 2 large size must be an integer from 20 to 32`() {
+        for (size in listOf(19, 33)) {
+            val result = IconPackValidator.validate(v2Pack(size))
+            assertFalse(result.valid)
+            val issue = result.issues.singleOrNull { it.rule == "pack.json" }
+            assertNotNull(issue)
+            assertEquals(
+                "largeWeatherSize is $size (expected an integer from 20 to 32).",
+                issue!!.message,
+            )
+        }
+        val missing = v2Pack(rawJson = """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT"}""")
+        val missingIssue = IconPackValidator.validate(missing).issues.singleOrNull { it.rule == "pack.json" }
+        assertEquals("largeWeatherSize is missing or not an integer.", missingIssue!!.message)
+        val asString = v2Pack(rawJson = """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":"23"}""")
+        val stringIssue = IconPackValidator.validate(asString).issues.singleOrNull { it.rule == "pack.json" }
+        assertEquals("largeWeatherSize is missing or not an integer.", stringIssue!!.message)
+    }
+
+    @Test
+    fun `version 2 requires all larger files and checks their size and alpha`() {
+        val missing = v2Pack()
+        missing.remove("weather-large/CLEAR_day.png")
+        val missingResult = IconPackValidator.validate(missing)
+        assertFalse(missingResult.valid)
+        val missingIssue = missingResult.issues.singleOrNull { it.path == "weather-large/CLEAR_day.png" }
+        assertNotNull(missingIssue)
+        assertEquals("required file is missing.", missingIssue!!.message)
+        assertTrue(missingIssue.fix.contains("It must be 23x23 RGBA PNG with hard alpha."))
+
+        val wrongSize = v2Pack()
+        wrongSize["weather-large/RAIN_day.png"] = TestPng.solid(22, 22, 10, 20, 30)
+        val sizeResult = IconPackValidator.validate(wrongSize)
+        val sizeIssue = sizeResult.issues.singleOrNull { it.path == "weather-large/RAIN_day.png" }
+        assertNotNull(sizeIssue)
+        assertEquals("image is 22x22, expected exactly 23x23.", sizeIssue!!.message)
+
+        val soft = v2Pack()
+        soft["weather-large/SNOW_day.png"] = TestPng.rgba(23, 23) { x, y ->
+            if (x == 0 && y == 0) intArrayOf(10, 20, 30, 128) else intArrayOf(0, 0, 0, 0)
+        }
+        val softResult = IconPackValidator.validate(soft)
+        val softIssue = softResult.issues.singleOrNull { it.path == "weather-large/SNOW_day.png" }
+        assertNotNull(softIssue)
+        assertEquals(
+            "has 1 semi-transparent pixel(s), first at (0, 0) with alpha 128; " +
+                "alpha must be only 0 or 255 (no anti-aliasing).",
+            softIssue!!.message,
+        )
+
+        val damaged = v2Pack()
+        damaged["weather-large/CLOUDY_day.png"] = TestPng.corruptChunkCrc(
+            damaged.getValue("weather-large/CLOUDY_day.png"),
+            "IHDR",
+        )
+        val damagedIssue = IconPackValidator.validate(damaged).issues
+            .singleOrNull { it.path == "weather-large/CLOUDY_day.png" }
+        assertNotNull(damagedIssue)
+        assertEquals("PNG chunk IHDR has a damaged CRC checksum.", damagedIssue!!.message)
+
+        val oversized = v2Pack()
+        val png = oversized.getValue("weather-large/WIND_day.png")
+        oversized["weather-large/WIND_day.png"] = png + ByteArray(4096 - png.size)
+        val oversizedIssue = IconPackValidator.validate(oversized).issues
+            .singleOrNull { it.path == "weather-large/WIND_day.png" }
+        assertNotNull(oversizedIssue)
+        assertEquals(
+            "file is 4096 bytes, which is not under 4 KB (4096 bytes).",
+            oversizedIssue!!.message,
+        )
+    }
+
+    @Test
+    fun `version 1 refuses weather-large files and unknown versions`() {
+        val files = defaultPack()
+        files["weather-large/CLEAR_day.png"] = TestPng.solid(23, 23, 10, 20, 30)
+        val result = IconPackValidator.validate(files)
+        assertFalse(result.valid)
+        val issue = result.issues.singleOrNull { it.path == "weather-large/CLEAR_day.png" }
+        assertNotNull(issue)
+        assertEquals("unexpected file in icon pack.", issue!!.message)
+
+        val v3 = defaultPack().also {
+            it["pack.json"] = packJsonWith("version", "3")
+        }
+        val v3Result = IconPackValidator.validate(v3)
+        val v3Issue = v3Result.issues.singleOrNull { it.rule == "pack.json" }
+        assertEquals("version is 3 (expected integer 1 or 2).", v3Issue!!.message)
+    }
 }

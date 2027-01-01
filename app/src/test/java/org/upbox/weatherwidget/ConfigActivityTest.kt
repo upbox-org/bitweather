@@ -141,12 +141,16 @@ class ConfigActivityTest {
         assertEquals(View.GONE, activity.findViewById<TextView>(R.id.icon_pack_errors).visibility)
         assertNotNull(activity.findViewById<Button>(R.id.choose_icon_pack_button))
         val iconPackGroup = activity.findViewById<RadioGroup>(R.id.icon_pack_group)
-        assertEquals(3, iconPackGroup.childCount)
+        assertEquals(4, iconPackGroup.childCount)
         val monoOption = iconPackGroup.getChildAt(1) as RadioButton
         assertEquals("Light, one colour", monoOption.text.toString())
         assertNotNull("icon pack sample missing", monoOption.compoundDrawablesRelative[2])
         assertEquals("Colour", (iconPackGroup.getChildAt(0) as RadioButton).text.toString())
         assertEquals("Dark, one colour", (iconPackGroup.getChildAt(2) as RadioButton).text.toString())
+        assertEquals(
+            "Pixel icons, based on Syed Sarib",
+            (iconPackGroup.getChildAt(3) as RadioButton).text.toString(),
+        )
         assertEquals("Slot 1", activity.findViewById<TextView>(R.id.widget_slot_label_1).text.toString())
         assertEquals(
             "Slot 5, only if there is room",
@@ -239,11 +243,17 @@ class ConfigActivityTest {
         assertTrue(statusView.text.toString().contains("upbox-org"))
         assertTrue(statusView.text.toString().contains("GPL-3.0-or-later"))
         val group = activity.findViewById<RadioGroup>(R.id.icon_pack_group)
-        assertEquals(4, group.childCount)
+        assertEquals(5, group.childCount)
         val labels = (0 until group.childCount)
             .map { (group.getChildAt(it) as RadioButton).text.toString() }
         assertEquals(
-            listOf("Colour", "Light, one colour", "Dark, one colour", "Example Pack"),
+            listOf(
+                "Colour",
+                "Light, one colour",
+                "Dark, one colour",
+                "Pixel icons, based on Syed Sarib",
+                "Example Pack",
+            ),
             labels,
         )
 
@@ -260,6 +270,31 @@ class ConfigActivityTest {
         installed.performClick()
         assertTrue(activity.findViewById<TextView>(R.id.icon_pack_status).text.toString().contains("Example Pack"))
         assertEquals("custom", store.activeSelection())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `icon pack preview samples use the larger drawings and fall back together`() {
+        val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
+        val activity = controller.get()
+        val v1 = activity.loadIconPackSamples("default")
+        assertEquals(4, v1.size)
+        assertTrue(v1.all { it.width == 16 && it.height == 16 })
+        val large = activity.loadIconPackSamples("syed")
+        assertEquals(4, large.size)
+        assertTrue(large.all { it.width == 23 && it.height == 23 })
+
+        val files = PackTestSupport.loadAssetPack(context, "iconpack-syed")
+        files.remove("weather-large/RAIN_day.png")
+        val custom = File(context.filesDir, "iconpacks/custom")
+        for ((path, bytes) in files) {
+            val target = File(custom, path)
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+        val fallback = activity.loadIconPackSamples("custom")
+        assertEquals(4, fallback.size)
+        assertTrue("one missing larger file must fall back for all four", fallback.all { it.width == 16 && it.height == 16 })
         controller.pause().stop().destroy()
     }
 

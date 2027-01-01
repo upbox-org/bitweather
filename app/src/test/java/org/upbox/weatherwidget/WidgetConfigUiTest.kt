@@ -236,7 +236,10 @@ class WidgetConfigUiTest {
         val packGroup = activity.findViewById<RadioGroup>(R.id.icon_pack_group)
         val packLabels = (0 until packGroup.childCount)
             .map { (packGroup.getChildAt(it) as RadioButton).text.toString() }
-        assertEquals(listOf("Farbig", "Hell, einfarbig", "Dunkel, einfarbig"), packLabels)
+        assertEquals(
+            listOf("Farbig", "Hell, einfarbig", "Dunkel, einfarbig", "Pixelsymbole nach Syed Sarib"),
+            packLabels,
+        )
         controller.pause().stop().destroy()
     }
 }

@@ -65,13 +65,17 @@ class LicenceTextTest {
             listOf(
                 "app", "press-start-2p", "micro5", "jersey15", "pixeloid-sans",
                 "proggyclean", "monocraft", "scientifica", "tiny5", "ark-pixel-10",
-                "weather-icons", "libraries",
+                "weather-icons", "syed-icons", "libraries",
             ),
             entries.map { it.key },
         )
         assertEquals(
             "Weather icons based on art by Riclmbr (CC0 1.0)",
             entries.first { it.key == "weather-icons" }.title,
+        )
+        assertEquals(
+            "Pixel icons by Syed Sarib (CC BY 4.0), modified",
+            entries.first { it.key == "syed-icons" }.title,
         )
         val paths = entries.flatMap { entry -> entry.documents.map { it.assetPath } }.toSet()
         assertEquals(
@@ -110,7 +114,7 @@ class LicenceTextTest {
         val controller = Robolectric.buildActivity(LicencesActivity::class.java).setup()
         val activity = controller.get()
         val sections = activity.findViewById<LinearLayout>(R.id.licences_sections)
-        assertEquals(24, sections.childCount)
+        assertEquals(26, sections.childCount)
         val density = context.resources.displayMetrics.density
         for (index in 0 until sections.childCount step 2) {
             val row = sections.getChildAt(index) as TextView
@@ -153,7 +157,7 @@ class LicenceTextTest {
         val controller = Robolectric.buildActivity(LicencesActivity::class.java).setup()
         val activity = controller.get()
         val sections = activity.findViewById<LinearLayout>(R.id.licences_sections)
-        assertEquals(24, sections.childCount)
+        assertEquals(26, sections.childCount)
         val titles = (0 until sections.childCount step 2)
             .map { (sections.getChildAt(it) as TextView).text.toString() }
         assertTrue(titles.any { it.contains("Wettersymbole nach Grafiken von Riclmbr (CC0 1.0)") })

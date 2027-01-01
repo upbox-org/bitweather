@@ -964,6 +964,7 @@ class ConfigActivity : Activity() {
                     "default" -> R.id.icon_pack_default
                     "mono" -> R.id.icon_pack_mono
                     "dark" -> R.id.icon_pack_dark
+                    "syed" -> R.id.icon_pack_syed
                     "custom" -> R.id.icon_pack_custom
                     else -> View.generateViewId()
                 }
@@ -997,6 +998,7 @@ class ConfigActivity : Activity() {
                 "default" -> getString(R.string.config_icon_pack_builtin_default)
                 "mono" -> getString(R.string.config_icon_pack_builtin_mono)
                 "dark" -> getString(R.string.config_icon_pack_builtin_dark)
+                "syed" -> getString(R.string.config_icon_pack_builtin_syed)
                 else -> builtin.id
             }
             addOption(builtin.id, label, selection == builtin.id)
@@ -1009,20 +1011,37 @@ class ConfigActivity : Activity() {
         chooseIconPackButton.isEnabled = true
     }
 
-    private fun loadIconPackSamples(selection: String): List<Bitmap> {
+    private fun decodePackSample(bytes: ByteArray): Bitmap? {
+        val options = BitmapFactory.Options().apply {
+            inScaled = false
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return runCatching {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        }.getOrNull()
+    }
+
+    internal fun loadIconPackSamples(selection: String): List<Bitmap> {
         val conditions = listOf(Condition.CLEAR, Condition.CLOUDY, Condition.RAIN, Condition.SNOW)
+        val largeSize = iconPackStore.largeWeatherSize(selection)
+        if (largeSize > 0) {
+            val large = conditions.map { condition ->
+                val bytes = iconPackStore.readLargeWeatherForSelection(
+                    selection,
+                    WeatherIcons.dailyFile(condition),
+                ) ?: return@map null
+                decodePackSample(bytes)?.takeIf {
+                    it.width == largeSize && it.height == largeSize
+                }
+            }
+            if (large.all { it != null }) return large.filterNotNull()
+        }
         return conditions.mapNotNull { condition ->
             val bytes = iconPackStore.readFileForSelection(
                 selection,
                 WeatherIcons.dailyFile(condition),
             ) ?: return@mapNotNull null
-            val options = BitmapFactory.Options().apply {
-                inScaled = false
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            runCatching {
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            }.getOrNull()
+            decodePackSample(bytes)
         }
     }
 

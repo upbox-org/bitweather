@@ -12,5 +12,6 @@
     <item name="icon_pack_default" type="id" />
     <item name="icon_pack_mono" type="id" />
     <item name="icon_pack_dark" type="id" />
+    <item name="icon_pack_syed" type="id" />
     <item name="icon_pack_custom" type="id" />
 </resources>
