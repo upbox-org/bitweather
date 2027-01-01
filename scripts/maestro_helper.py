@@ -1133,8 +1133,9 @@ def _logcat_oldest_reaches(buffer: str, start: float) -> None:
 
     Each buffer is queried separately: one can wrap while the other is old, and
     the crash buffer is never evidence that main or system kept the whole flow.
-    ui-test.sh writes a start marker into main and system after clearing them,
-    so an intentionally cleared buffer still has a line at or before the start.
+    ui-test.sh clears main and system, then waits until each holds a line after
+    the clear before taking the start time, so a cleared buffer still reaches
+    the start.
     """
     args = [*_adb_prefix(), "shell", "logcat", "-d", "-b", buffer, "-v", "epoch"]
     try:
@@ -1152,7 +1153,7 @@ def _logcat_oldest_reaches(buffer: str, start: float) -> None:
     if not timed:
         raise RuntimeError(
             f"logcat buffer {buffer} does not reach back to flow start "
-            f"(cleared without a start marker?): start={start:.3f} no lines"
+            f"(cleared without a line?): start={start:.3f} no lines"
         )
     oldest = min(value for value, _line in timed)
     if oldest > start:

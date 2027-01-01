@@ -51,46 +51,17 @@ class UiFlowLogicTests(unittest.TestCase):
             case "$*" in
               *"logcat -d -s LoaderTask"*)
                 echo "12-21 21:01:50.000  1575  1580 I LoaderTask: loading workspace complete" ;;
-              "shell log --help")
-                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ]; then
-                  echo "usage: log [-p PRI] [-t TAG] [MESSAGE...]"
-                else
-                  echo "usage: log [-b BUFFER] [-p PRI] [-t TAG] [MESSAGE...]"
-                fi ;;
-              *"shell log -b main -t BitweatherFlowStart "*)
-                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ]; then
-                  echo "log: unknown option -b" >&2; exit 1
-                fi
-                if [ "${{FAKE_DROP_MARKER:-}}" != main ]; then
-                  printf '1797883320.500000 100 200 I BitweatherFlowStart: %s\\n' "$*" >> "{tmp}/log-main"
-                fi ;;
-              *"shell log -b system -t BitweatherFlowStart "*)
-                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ]; then
-                  echo "log: unknown option -b" >&2; exit 1
-                fi
-                if [ "${{FAKE_DROP_MARKER:-}}" != system ]; then
-                  printf '1797883320.500000 100 200 I BitweatherFlowStart: %s\\n' "$*" >> "{tmp}/log-system"
-                fi ;;
               "shell logcat -d -b main -v time")
-                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ]; then
-                  echo "--------- beginning of main"
-                  if [ "${{FAKE_FALLBACK_DROP:-}}" != main ]; then
-                    echo "12-21 21:02:01.000 100 200 I ActivityManager: main line after clear"
-                  fi
-                else
-                  cat "{tmp}/log-main" 2>/dev/null || true
+                echo "--------- beginning of main"
+                if [ "${{FAKE_LOG_DROP:-}}" != main ]; then
+                  echo "12-21 21:02:01.000 100 200 I ActivityManager: main line after clear"
                 fi ;;
               "shell logcat -d -b system -v time")
-                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ]; then
-                  echo "--------- beginning of system"
-                  if [ "${{FAKE_FALLBACK_DROP:-}}" != system ]; then
-                    echo "12-21 21:02:01.000 100 200 I ActivityManager: system line after clear"
-                  fi
-                else
-                  cat "{tmp}/log-system" 2>/dev/null || true
+                echo "--------- beginning of system"
+                if [ "${{FAKE_LOG_DROP:-}}" != system ]; then
+                  echo "12-21 21:02:01.000 100 200 I ActivityManager: system line after clear"
                 fi ;;
-              "logcat -c")
-                rm -f "{tmp}/log-main" "{tmp}/log-system"; : ;;
+              "logcat -c") : ;;
               "shell logcat -b all -d -v threadtime")
                 printf %s {logcat_lines!r} ;;
               *"getprop sys.boot_completed"*) echo 1 ;;
@@ -369,16 +340,14 @@ echo "RC=$?"
             self.assertLess(broadcast_all, warm)
             self.assertLess(warm, logcat_clear)
             self.assertIn("shell input keyevent KEYCODE_HOME", calls[warm:logcat_clear])
-            marker_main = calls.index(
-                "shell log -b main -t BitweatherFlowStart flow=widget_taps start-marker"
-            )
-            marker_system = calls.index(
-                "shell log -b system -t BitweatherFlowStart flow=widget_taps start-marker"
-            )
-            flow_start = calls.index("shell date +%s.%N", marker_system)
-            self.assertLess(logcat_clear, marker_main)
-            self.assertLess(marker_main, marker_system)
-            self.assertLess(marker_system, flow_start)
+            buffer_main = calls.index("shell logcat -d -b main -v time", logcat_clear)
+            buffer_system = calls.index("shell logcat -d -b system -v time", buffer_main)
+            flow_start = calls.index("shell date +%s.%N")
+            self.assertLess(logcat_clear, buffer_main)
+            self.assertLess(buffer_main, buffer_system)
+            self.assertLess(buffer_system, flow_start)
+            self.assertNotIn("shell log -b", calls)
+            self.assertNotIn("shell log --help", calls)
             idle = calls.index("shell am wait-for-broadcast-idle")
             uninstall = calls.index("uninstall org.upbox.weatherwidget")
             self.assertLess(idle, uninstall)
@@ -395,31 +364,10 @@ echo "RC=$?"
             calls = (tmp / "adb-calls.log").read_text()
             self.assertNotIn("shell am start -n org.breezyweather", calls)
 
-    def test_prepare_flow_fails_when_a_start_marker_is_missing(self) -> None:
-        for missing in ("main", "system"):
-            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as td:
-                tmp = Path(td)
-                env = self._setup_env(tmp, "")
-                env["FAKE_DROP_MARKER"] = missing
-                script = """
-source scripts/ui-test.sh
-trap - EXIT
-prepare_flow widget_pin
-echo "RC=$?"
-"""
-                proc = self._run_bash(env, script)
-                out = proc.stdout + proc.stderr
-                self.assertNotEqual(proc.returncode, 0, out)
-                self.assertNotIn("RC=0", out)
-                self.assertIn("BitweatherFlowStart marker missing in", out)
-                self.assertIn(missing, out)
-                self.assertFalse((tmp / "out" / "maestro" / "logs" / "flow-start-time.txt").exists())
-
-    def test_prepare_flow_without_log_b_waits_for_both_buffers(self) -> None:
+    def test_prepare_flow_waits_for_both_log_buffers_before_start_time(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             env = self._setup_env(tmp, "")
-            env["FAKE_LOG_NO_B"] = "1"
             script = """
 source scripts/ui-test.sh
 trap - EXIT
@@ -431,25 +379,18 @@ echo "RC=$?"
             self.assertEqual(proc.returncode, 0, out)
             self.assertIn("RC=0", out)
             calls = (tmp / "adb-calls.log").read_text()
-            self.assertNotIn("shell log -b main -t BitweatherFlowStart", calls)
-            self.assertNotIn("shell log -b system -t BitweatherFlowStart", calls)
+            self.assertNotIn("shell log -b", calls)
+            self.assertNotIn("shell log --help", calls)
             logs = tmp / "out" / "maestro" / "logs"
-            self.assertIn(
-                "main line after clear",
-                (logs / "flow-start-first-main.log").read_text(),
-            )
-            self.assertIn(
-                "system line after clear",
-                (logs / "flow-start-first-system.log").read_text(),
-            )
             self.assertTrue((logs / "flow-start-time.txt").is_file())
+            self.assertFalse(list(logs.glob("flow-start-first-*")))
+            self.assertFalse(list(logs.glob("flow-start-marker-*")))
 
-    def test_prepare_flow_without_log_b_times_out_when_a_buffer_stays_empty(self) -> None:
+    def test_prepare_flow_times_out_when_a_log_buffer_stays_empty(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             env = self._setup_env(tmp, "")
-            env["FAKE_LOG_NO_B"] = "1"
-            env["FAKE_FALLBACK_DROP"] = "system"
+            env["FAKE_LOG_DROP"] = "system"
             script = """
 source scripts/ui-test.sh
 trap - EXIT
