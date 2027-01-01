@@ -42,7 +42,17 @@ class WidgetDetailRowTest {
     private fun requiredCap(dpi: Int): Int = (requiredCapDp * dpi / 160f).roundToInt()
 
     /** Height of digits and capitals per text multiple, counted in the font files. */
-    private val capPerMultiple = mapOf("press-start-2p" to 7, "micro5" to 5, "jersey15" to 15)
+    private val capPerMultiple = mapOf(
+        "press-start-2p" to 7,
+        "micro5" to 5,
+        "jersey15" to 15,
+        "pixeloid-sans" to 7,
+        "proggyclean" to 8,
+        "monocraft" to 14,
+        "scientifica" to 7,
+        "tiny5" to 5,
+        "ark-pixel-10" to 7,
+    )
 
     private val day = "2026-12-20"
     private val next = "2026-12-21"
@@ -107,11 +117,19 @@ class WidgetDetailRowTest {
     )
 
     private val contexts = HashMap<String, Context>()
+    private val catalogs = HashMap<String, FontCatalog>()
+    private val strings = HashMap<String, WidgetStrings>()
 
     private fun context(language: String): Context = contexts.getOrPut(language) {
         ScreenshotSupport.localizedContext(RuntimeEnvironment.getApplication(), language)
             .also { IconPackStore(it).selectBuiltin("default") }
     }
+
+    private fun catalog(language: String): FontCatalog =
+        catalogs.getOrPut(language) { FontCatalog.load(context(language)) }
+
+    private fun strings(language: String): WidgetStrings =
+        strings.getOrPut(language) { WidgetStringsFactory.fromContext(context(language)) }
 
     private fun snapshot(window: PrecipWindow, extreme: Boolean): WeatherSnapshot {
         val base = ScreenshotSupport.snapshot().copy(precip = window)
@@ -136,8 +154,8 @@ class WidgetDetailRowTest {
                 nowMillis = ScreenshotSupport.FIXED_NOW_MILLIS,
                 temperatureUnit = TemperatureUnit.CELSIUS,
                 display = setup.display,
-                font = FontCatalog.load(context).resolve(setup.font),
-                strings = WidgetStringsFactory.fromContext(context),
+                font = catalog(setup.language).resolve(setup.font),
+                strings = strings(setup.language),
                 locale = ScreenshotSupport.localeFor(setup.language),
                 zoneId = ScreenshotSupport.FIXED_ZONE,
                 is24Hour = setup.is24Hour,
@@ -215,7 +233,7 @@ class WidgetDetailRowTest {
                 }
             }
         }
-        assertEquals(10_368, checked)
+        assertEquals(31_104, checked)
         assertNoProblems(checked, found)
     }
 
@@ -409,7 +427,7 @@ class WidgetDetailRowTest {
         )
         file.resolveSibling("widget-detail-icons.tsv")
             .writeText(icons.entries.joinToString("\n", "font\tsize\tdpi\ticonPx\n") { "${it.key}\t${it.value}" })
-        assertEquals(3 * sizesDp.size * 5 * 4, smallest.size)
+        assertEquals(capPerMultiple.size * sizesDp.size * 5 * 4, smallest.size)
     }
 
     @Test

@@ -134,6 +134,12 @@
     <string name="licences_item_press_start">Press Start 2P (SIL OFL 1.1)</string>
     <string name="licences_item_micro5">Micro 5 (SIL OFL 1.1)</string>
     <string name="licences_item_jersey15">Jersey 15 (SIL OFL 1.1)</string>
+    <string name="licences_item_pixeloid_sans">Pixeloid Sans (SIL OFL 1.1)</string>
+    <string name="licences_item_proggyclean">ProggyClean (MIT)</string>
+    <string name="licences_item_monocraft">Monocraft (SIL OFL 1.1)</string>
+    <string name="licences_item_scientifica">Scientifica (SIL OFL 1.1)</string>
+    <string name="licences_item_tiny5">Tiny5 (SIL OFL 1.1)</string>
+    <string name="licences_item_ark_pixel_10">Ark Pixel 10 (SIL OFL 1.1)</string>
     <string name="licences_item_weather_icons">Weather icons based on art by Riclmbr (CC0 1.0)</string>
     <string name="licences_item_libraries">Libraries (Apache 2.0, MPL 2.0)</string>
     <string name="licences_state_collapsed">collapsed</string>

@@ -52,6 +52,18 @@ class WidgetDateFormatLayoutTest {
         "Llanfairpwllgwyngyll",
     )
 
+    private val capCells = mapOf(
+        "press-start-2p" to 7,
+        "micro5" to 5,
+        "jersey15" to 15,
+        "pixeloid-sans" to 7,
+        "proggyclean" to 8,
+        "monocraft" to 14,
+        "scientifica" to 7,
+        "tiny5" to 5,
+        "ark-pixel-10" to 7,
+    )
+
     private fun state(
         language: String,
         fontId: String,
@@ -87,7 +99,7 @@ class WidgetDateFormatLayoutTest {
         )
         val problems = ArrayList<String>()
         var checked = 0
-        for (fontId in listOf("press-start-2p", "micro5", "jersey15")) {
+        for (fontId in capCells.keys) {
             for (size in sizes) {
                 for (language in listOf("en", "de")) {
                     for (place in places) {
@@ -128,12 +140,8 @@ class WidgetDateFormatLayoutTest {
                             }
                             // The date is shortened before the text gets smaller than the
                             // existing readability minimum (5.1 dp digits).
-                            val capCells = when (fontId) {
-                                "press-start-2p" -> 7
-                                "micro5" -> 5
-                                else -> 15
-                            }
-                            val minMultiple = ((5.1f * size.density).roundToInt() + capCells - 1) / capCells
+                            val cells = capCells.getValue(fontId)
+                            val minMultiple = ((5.1f * size.density).roundToInt() + cells - 1) / cells
                             if (plan.date.multiple < minMultiple) {
                                 problems += "$label: date ${plan.date.multiple} below minimum $minMultiple"
                             }
@@ -162,7 +170,7 @@ class WidgetDateFormatLayoutTest {
         )
         val problems = ArrayList<String>()
         var checked = 0
-        for (fontId in listOf("press-start-2p", "micro5", "jersey15")) {
+        for (fontId in capCells.keys) {
             for ((sizeName, sizeDp) in sizesDp) {
                 for (dpi in listOf(320, 420, 440, 480, 560)) {
                     val density = dpi / 160f
@@ -201,12 +209,8 @@ class WidgetDateFormatLayoutTest {
                             if (plan.date.bounds.overlaps(plan.placeTemp.bounds)) {
                                 problems += "$label: overlap"
                             }
-                            val capCells = when (fontId) {
-                                "press-start-2p" -> 7
-                                "micro5" -> 5
-                                else -> 15
-                            }
-                            val minMultiple = ((5.1f * density).roundToInt() + capCells - 1) / capCells
+                            val cells = capCells.getValue(fontId)
+                            val minMultiple = ((5.1f * density).roundToInt() + cells - 1) / cells
                             if (plan.date.multiple < minMultiple) {
                                 problems += "$label: date ${plan.date.multiple} below minimum $minMultiple"
                             }

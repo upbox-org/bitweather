@@ -157,16 +157,23 @@ class SettingsScreenTest {
         val controller = Robolectric.buildActivity(ConfigActivity::class.java).setup()
         val activity = controller.get()
         val fontGroup = activity.findViewById<RadioGroup>(R.id.font_group)
-        assertEquals(3, fontGroup.childCount)
+        assertEquals(9, fontGroup.childCount)
         val sampleHeights = (0 until fontGroup.childCount).map { index ->
             val radio = fontGroup.getChildAt(index) as RadioButton
             val sample = radio.compoundDrawablesRelative[2]
             assertNotNull("missing font sample for ${radio.text}", sample)
             sample.intrinsicHeight
         }
-        assertEquals("Press Start 2P", (fontGroup.getChildAt(0) as RadioButton).text.toString())
-        assertEquals("Micro 5", (fontGroup.getChildAt(1) as RadioButton).text.toString())
-        assertEquals("Jersey 15", (fontGroup.getChildAt(2) as RadioButton).text.toString())
+        val fontNames = (0 until fontGroup.childCount).map {
+            (fontGroup.getChildAt(it) as RadioButton).text.toString()
+        }
+        assertEquals(
+            listOf(
+                "Press Start 2P", "Micro 5", "Jersey 15", "Pixeloid Sans", "ProggyClean",
+                "Monocraft", "Scientifica", "Tiny5", "Ark Pixel 10",
+            ),
+            fontNames,
+        )
         assertTrue(
             "font samples differ too much in height: $sampleHeights",
             sampleHeights.maxOrNull()!! - sampleHeights.minOrNull()!! <= 5,

@@ -286,13 +286,9 @@ class WidgetRowsTest {
     }
 
     @Test
-    fun `planner output and pixels are crisp for every row combination at 4x2 5x2 and 5x3 with three fonts`() {
-        val fonts = FontCatalog.load(context).fonts.associateBy { it.id }
-        val selectedFonts = listOf(
-            fonts.getValue("press-start-2p"),
-            fonts.getValue("micro5"),
-            fonts.getValue("jersey15"),
-        )
+    fun `planner output and pixels are crisp for every row combination at 4x2 5x2 and 5x3 with every font`() {
+        val selectedFonts = FontCatalog.load(context).fonts
+        assertEquals(9, selectedFonts.size)
         val englishLocale = Locale.US
         for (font in selectedFonts) {
             for (mask in 0 until 16) {

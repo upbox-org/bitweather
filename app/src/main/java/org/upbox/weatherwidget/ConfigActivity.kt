@@ -1795,6 +1795,12 @@ class ConfigActivity : Activity() {
                     "press-start-2p" -> R.id.font_press_start_2p
                     "micro5" -> R.id.font_micro5
                     "jersey15" -> R.id.font_jersey15
+                    "pixeloid-sans" -> R.id.font_pixeloid_sans
+                    "proggyclean" -> R.id.font_proggyclean
+                    "monocraft" -> R.id.font_monocraft
+                    "scientifica" -> R.id.font_scientifica
+                    "tiny5" -> R.id.font_tiny5
+                    "ark-pixel-10" -> R.id.font_ark_pixel_10
                     else -> View.generateViewId()
                 }
                 tag = font.id

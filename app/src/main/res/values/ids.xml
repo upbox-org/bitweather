@@ -3,6 +3,12 @@
     <item name="font_press_start_2p" type="id" />
     <item name="font_micro5" type="id" />
     <item name="font_jersey15" type="id" />
+    <item name="font_pixeloid_sans" type="id" />
+    <item name="font_proggyclean" type="id" />
+    <item name="font_monocraft" type="id" />
+    <item name="font_scientifica" type="id" />
+    <item name="font_tiny5" type="id" />
+    <item name="font_ark_pixel_10" type="id" />
     <item name="icon_pack_default" type="id" />
     <item name="icon_pack_mono" type="id" />
     <item name="icon_pack_dark" type="id" />

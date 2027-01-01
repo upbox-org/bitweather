@@ -62,7 +62,11 @@ class LicenceTextTest {
     fun `catalogue lists app fonts and libraries with their own texts`() {
         val entries = LicenceText.load(context)
         assertEquals(
-            listOf("app", "press-start-2p", "micro5", "jersey15", "weather-icons", "libraries"),
+            listOf(
+                "app", "press-start-2p", "micro5", "jersey15", "pixeloid-sans",
+                "proggyclean", "monocraft", "scientifica", "tiny5", "ark-pixel-10",
+                "weather-icons", "libraries",
+            ),
             entries.map { it.key },
         )
         assertEquals(
@@ -76,6 +80,12 @@ class LicenceTextTest {
                 "fonts/PressStart2P-OFL.txt",
                 "fonts/Micro5-OFL.txt",
                 "fonts/Jersey15-OFL.txt",
+                "fonts/PixeloidSans-OFL.txt",
+                "fonts/ProggyClean-MIT.txt",
+                "fonts/Monocraft-OFL.txt",
+                "fonts/Scientifica-OFL.txt",
+                "fonts/Tiny5-OFL.txt",
+                "fonts/ArkPixel10-OFL.txt",
                 "licenses/THIRD-PARTY-NOTICES.txt",
                 "licenses/Apache-2.0.txt",
             ),
@@ -100,7 +110,7 @@ class LicenceTextTest {
         val controller = Robolectric.buildActivity(LicencesActivity::class.java).setup()
         val activity = controller.get()
         val sections = activity.findViewById<LinearLayout>(R.id.licences_sections)
-        assertEquals(12, sections.childCount)
+        assertEquals(24, sections.childCount)
         val density = context.resources.displayMetrics.density
         for (index in 0 until sections.childCount step 2) {
             val row = sections.getChildAt(index) as TextView
@@ -143,7 +153,7 @@ class LicenceTextTest {
         val controller = Robolectric.buildActivity(LicencesActivity::class.java).setup()
         val activity = controller.get()
         val sections = activity.findViewById<LinearLayout>(R.id.licences_sections)
-        assertEquals(12, sections.childCount)
+        assertEquals(24, sections.childCount)
         val titles = (0 until sections.childCount step 2)
             .map { (sections.getChildAt(it) as TextView).text.toString() }
         assertTrue(titles.any { it.contains("Wettersymbole nach Grafiken von Riclmbr (CC0 1.0)") })

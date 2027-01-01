@@ -292,7 +292,10 @@ class WidgetHomeSizeTest {
         return rect
     }
 
-    private val fonts = listOf("press-start-2p", "micro5", "jersey15")
+    private val fonts = listOf(
+        "press-start-2p", "micro5", "jersey15", "pixeloid-sans", "proggyclean",
+        "monocraft", "scientifica", "tiny5", "ark-pixel-10",
+    )
 
     /** Each font on Android 11 and 16, upright and in landscape: views, size and launcher orientation. */
     private fun forEveryDrawing(check: (String, RemoteViews, SizeF, Int) -> Unit) {

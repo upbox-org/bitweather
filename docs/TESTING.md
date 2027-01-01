@@ -161,7 +161,7 @@ positive control and must contain roborazzi/robolectric entries):
 | Flow | What it exercises |
 | --- | --- |
 | `settings_en_de` | Main screen and settings in English, app language switched to German through the system App languages picker, main screen and settings verified in German, then restored to English. Asserts the widget preview, captures app-area goldens of the main and settings screens without the status bar. |
-| `fonts_and_packs` | Selects each checked font (Press Start 2P, Micro 5, Jersey 15) and each built-in icon pack (Colour, Light one colour, Dark one colour) by control id, verifies its name and checked state and captures home screenshots that must differ (plus scrolled settings screenshots). |
+| `fonts_and_packs` | Selects the three original checked fonts (Press Start 2P, Micro 5, Jersey 15) and each built-in icon pack (Colour, Light one colour, Dark one colour) by control id, verifies its name and checked state and captures home screenshots that must differ (plus scrolled settings screenshots). The six 0.10.0 fonts are covered by the JVM references, not yet by this emulator flow. |
 | `style_settings` | Selects every text colour preset; checks that the own-colour field appears for Own colour and disappears for a preset; rejects an invalid hex value while keeping the previous colour; applies a valid custom hex value; switches text outline None/Shadow/Outline and resets all display settings through the confirmation dialog (including Cancel). |
 | `rows_and_formats` | Turns forecast, clock, date/place and detail rows off and back on; checks the greyed-out forecast days, date format, time format and detail slot controls while their row is off; selects 3/4/5 forecast days, all date formats, 12-hour and 24-hour clocks, restores the system time format, and selects hPa/inHg/mmHg pressure units, with home screenshots and home changes verified. |
 | `widget_pin` | Verifies the main screen preview and status, captures the main screen, then taps "Add widget", accepts the launcher sheet and the system confirm dialog, verifies the fixture widget on the home screen and captures its screenshot. |
@@ -435,19 +435,22 @@ stopped".
 The widget and ConfigActivity settings screen have Roborazzi screenshot
 regression tests. They run on the JVM with Robolectric Native Graphics (SDK 36)
 and render the real `WidgetBitmapRenderer` output, without an emulator or
-mock renderer. Roborazzi 1.82.0 and Robolectric are `testImplementation`
+mock renderer. `FontProofScreenshotTest` writes opt-in review sheets for the
+six 0.10.0 fonts to `BITWEATHER_FONT_PROOF_DIR`; without that variable it
+writes nothing in the normal gate. Roborazzi 1.82.0 and Robolectric are `testImplementation`
 dependencies only and are not on the release runtime classpath.
 
-The committed goldens live in `screenshots/roborazzi/` (54 small PNGs plus
+The committed goldens live in `screenshots/roborazzi/` (126 small PNGs plus
 `readability_manifest.json` with layout-plan bounds and foreground ink masks).
 Widget goldens use a fixed snapshot, fixed clock `2026-12-20 21:02` in
 `Europe/Berlin`, fixed locale (`en` or `de`), canonical widget sizes
 (4x2 = 864x420, 5x2 = 1080x420, 5x3 = 1080x630 at density 2.75) and a fixed
 solid background. Files are named by their parameters:
 
-- Fonts Press Start 2P, Micro 5 and Jersey 15 at 4x2, 5x2 and 5x3 in English
-  and German (Standard text, detail row on, original icons, white text, dark
-  background): 18 files.
+- All nine fonts (Press Start 2P, Micro 5, Jersey 15, Pixeloid Sans,
+  ProggyClean, Monocraft, Scientifica, Tiny5, Ark Pixel 10) at 4x2, 5x2 and
+  5x3 in English and German (Standard text, detail row on, original icons,
+  white text, dark background): 54 files.
 - Press Start 2P 4x2 in Compact and Large: 2 files.
 - Styling: black text outline on light, white text shadow on dark, outline on
   mid-grey, mono pack on dark, dark pack on light: 5 files.
@@ -455,9 +458,9 @@ solid background. Files are named by their parameters:
 - Stale marker: 1 file.
 - Precipitation now ("until 22:00") and later ("60% from 23:00") at 4x2 in
   English and German: 4 files. The fixed snapshot of all other goldens is dry.
-- Readability matrix with default settings: Press Start 2P, Micro 5 and
-  Jersey 15 at 4x2 and 5x3 over black (`#000000`), white (`#FFFFFF`) and
-  mid-grey (`#808080`) backgrounds: 18 files.
+- Readability matrix with default settings: all nine fonts at 4x2 and 5x3
+  over black (`#000000`), white (`#FFFFFF`) and mid-grey (`#808080`)
+  backgrounds: 54 files.
 - ConfigActivity settings screen in English and German: 2 files.
 
 ### How to run
@@ -491,7 +494,7 @@ gate.
 
 `WidgetDetailRowTest` runs with the unit tests and therefore in
 `scripts/check.sh`. It plans the widget with the real fonts and resources, but
-does not draw it, for 10,368 combinations of font, widget size, density,
+does not draw it, for 31,104 combinations of font, widget size, density,
 language, clock format, values and precipitation state. It fails when a text of
 the detail row is lower than 5.1 dp (0.81 mm, rounded to whole pixels), when a
 value is cut off or touches the next one, when rows overlap, when the row is
@@ -506,9 +509,23 @@ density to `app/build/reports/widget-text-height.tsv`, and the icon sizes to
 cannot say how readable the text is on a real display.
 
 `WidgetLetterHeightTest` checks that Micro 5 looks about as large as Press Start
-2P, that date and forecast stay above the minimum with Micro 5 and Jersey 15,
-that forecast icons are not squeezed by larger text, and that date and place are
-at least two digits apart.
+2P, that date and forecast stay above the minimum with every other bundled
+font, that forecast icons are not squeezed by larger text, and that date and
+place are at least two digits apart. The unchanged 0.9.0 layout pins exact
+values at the 4x2 fallback size (250x110 dp): Pixeloid Sans 7 px and
+ProggyClean 8 px at 320 dpi, ProggyClean 16 px at 560 dpi, Monocraft 14 px at
+480 dpi, Scientifica 7 px at 320 dpi, Ark Pixel 10 7 px at 320 dpi and 14 px
+at 480 dpi; all other cases keep the full 5.1 dp minimum. Press Start 2P at
+440 dpi keeps its 0.9.0 16 px forecast icon and 21 px digits.
+
+`FontFallbackTest` covers the per-font fallback lists: the old fonts return
+the same String instance, ProggyClean, Monocraft and Scientifica map missing
+or double-width letters, and the renderer draws the mapped spelling while
+its screen-reader description keeps the original place name and custom date
+literal. `WidgetStyleRenderTest` keeps the one-cell shadow and outline checks
+for all nine fonts; with the unchanged 0.9.0 layout only Monocraft at Standard
+on its 1080x420 plan steps the Outline clock down from 6 to 5 cells to fit the
+outline envelope, and the test pins those two values.
 
 ## Edge readability gate
 
@@ -530,9 +547,9 @@ in the final composed PNG (background colour included). The element score is
 the percentage of those border sides with contrast >= 3.0. For icons only the
 outer silhouette against non-icon pixels (background or its own outline/shadow)
 counts; internal colour changes inside an icon are not edges. Every text run
-and every icon must reach **>= 95.0%**, including every element in the 18-image
-default-settings matrix (Press Start 2P, Micro 5 and Jersey 15 at 4x2 and 5x3
-over black `#000000`, white `#FFFFFF` and mid-grey `#808080`).
+and every icon must reach **>= 95.0%**, including every element in the
+54-image default-settings matrix (all nine fonts at 4x2 and 5x3 over black
+`#000000`, white `#FFFFFF` and mid-grey `#808080`).
 
 **Negative tests.** `scripts/readability_negative_test.py` runs the real gate
 against three fixtures generated by the screenshot tests into

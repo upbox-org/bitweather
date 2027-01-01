@@ -43,8 +43,21 @@ class WidgetTextSizeParityTest {
     private val app: Context = RuntimeEnvironment.getApplication()
     private val berlin = ZoneId.of("Europe/Berlin")
     private val noon = Instant.parse("2026-12-30T11:59:00Z").toEpochMilli()
-    private val fonts = listOf("press-start-2p", "micro5", "jersey15")
-    private val capCells = mapOf("press-start-2p" to 7, "micro5" to 5, "jersey15" to 15)
+    private val fonts = listOf(
+        "press-start-2p", "micro5", "jersey15", "pixeloid-sans", "proggyclean",
+        "monocraft", "scientifica", "tiny5", "ark-pixel-10",
+    )
+    private val capCells = mapOf(
+        "press-start-2p" to 7,
+        "micro5" to 5,
+        "jersey15" to 15,
+        "pixeloid-sans" to 7,
+        "proggyclean" to 8,
+        "monocraft" to 14,
+        "scientifica" to 7,
+        "tiny5" to 5,
+        "ark-pixel-10" to 7,
+    )
     private val allSlots = listOf(
         DetailMetric.FEELS_LIKE,
         DetailMetric.HUMIDITY,
@@ -422,7 +435,7 @@ class WidgetTextSizeParityTest {
     }
 
     private fun sweepCases(full: Boolean): List<SweepCase> {
-        val baseCount = 3 * 2 * 2 * 2 * 2 * 2 * 2 * 5
+        val baseCount = fonts.size * 2 * 2 * 2 * 2 * 2 * 2 * 5
         val all = ArrayList<SweepCase>(baseCount + 12)
         all += SweepCase(190, 225, 3.0f, "jersey15", "en", true, true, true, false, 0, false)
         for (w in listOf(180, 700)) for (h in listOf(90, 500)) for (d in listOf(1.5f, 3.5f)) {
@@ -440,7 +453,7 @@ class WidgetTextSizeParityTest {
                 remainder /= radix
                 return value
             }
-            val font = fonts[next(3)]
+            val font = fonts[next(fonts.size)]
             val rowsOff = next(5)
             val language = if (next(2) == 0) "en" else "de"
             val stale = next(2) == 1
@@ -662,7 +675,12 @@ class WidgetTextSizeParityTest {
             TransitionSetup("press-start-2p", 1029, 562, 3.0f),
             TransitionSetup("micro5", 1029, 562, 3.0f),
             TransitionSetup("jersey15", 1029, 562, 3.0f),
-        )
+        ) + fonts.filter { it !in setOf("press-start-2p", "micro5", "jersey15") }.flatMap { font ->
+            listOf(
+                TransitionSetup(font, 864, 420, 2.75f),
+                TransitionSetup(font, 1029, 562, 3.0f),
+            )
+        }
         val problems = ArrayList<String>()
         var checked = 0
         for ((name, pair) in transitions) {

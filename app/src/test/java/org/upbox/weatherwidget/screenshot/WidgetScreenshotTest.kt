@@ -47,6 +47,12 @@ class WidgetScreenshotTest {
         "press-start-2p" to "press-start-2p",
         "micro5" to "micro5",
         "jersey15" to "jersey15",
+        "pixeloid-sans" to "pixeloid-sans",
+        "proggyclean" to "proggyclean",
+        "monocraft" to "monocraft",
+        "scientifica" to "scientifica",
+        "tiny5" to "tiny5",
+        "ark-pixel-10" to "ark-pixel-10",
     )
 
     private val locales = listOf("en", "de")

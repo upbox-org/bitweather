@@ -129,7 +129,7 @@ class ConfigActivityTest {
         assertNotNull(activity.findViewById<LinearLayout>(R.id.place_search_results))
         assertNotNull(activity.findViewById<EditText>(R.id.manual_name))
         val fontGroup = activity.findViewById<RadioGroup>(R.id.font_group)
-        assertEquals(3, fontGroup.childCount)
+        assertEquals(9, fontGroup.childCount)
         val fontOption = fontGroup.getChildAt(0) as RadioButton
         assertEquals("Press Start 2P", fontOption.text.toString())
         assertTrue(fontOption.isChecked)

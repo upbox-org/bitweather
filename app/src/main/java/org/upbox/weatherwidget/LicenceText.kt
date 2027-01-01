@@ -69,6 +69,48 @@ object LicenceText {
                 ),
             ),
             entry(
+                key = "pixeloid-sans",
+                titleRes = R.string.licences_item_pixeloid_sans,
+                documents = listOf(
+                    document("fonts/PixeloidSans-OFL.txt"),
+                ),
+            ),
+            entry(
+                key = "proggyclean",
+                titleRes = R.string.licences_item_proggyclean,
+                documents = listOf(
+                    document("fonts/ProggyClean-MIT.txt"),
+                ),
+            ),
+            entry(
+                key = "monocraft",
+                titleRes = R.string.licences_item_monocraft,
+                documents = listOf(
+                    document("fonts/Monocraft-OFL.txt"),
+                ),
+            ),
+            entry(
+                key = "scientifica",
+                titleRes = R.string.licences_item_scientifica,
+                documents = listOf(
+                    document("fonts/Scientifica-OFL.txt"),
+                ),
+            ),
+            entry(
+                key = "tiny5",
+                titleRes = R.string.licences_item_tiny5,
+                documents = listOf(
+                    document("fonts/Tiny5-OFL.txt"),
+                ),
+            ),
+            entry(
+                key = "ark-pixel-10",
+                titleRes = R.string.licences_item_ark_pixel_10,
+                documents = listOf(
+                    document("fonts/ArkPixel10-OFL.txt"),
+                ),
+            ),
+            entry(
                 key = "weather-icons",
                 titleRes = R.string.licences_item_weather_icons,
                 documents = listOf(

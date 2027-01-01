@@ -2,10 +2,11 @@
 
 ## Checked pixel fonts
 
-All bundled fonts are third-party works distributed under the SIL Open Font
-License 1.1; they are not covered by the project's GPL-3.0-or-later licence.
-Each licence text is copied unchanged from the upstream `OFL.txt` into
-`app/src/main/assets/fonts/` next to its font, with an identical copy here.
+All bundled fonts are third-party works; they are not covered by the
+project's GPL-3.0-or-later licence. Eight use the SIL Open Font License 1.1
+and ProggyClean uses the MIT License. Each licence text is copied unchanged
+from the official upstream source into `app/src/main/assets/fonts/` next to
+its font, with an identical copy here.
 
 ### Press Start 2P (default)
 
@@ -34,11 +35,101 @@ Each licence text is copied unchanged from the upstream `OFL.txt` into
   file, identical copy [`Jersey15-OFL.txt`](Jersey15-OFL.txt).
 - `unitsPerEm = 1350`, `gridUnit = 50`, `nativePx = 27`, proportional.
 
+### Pixeloid Sans
+
+- Source: <https://ggbot.itch.io/pixeloid-font> (`Pixeloid_Font_1_0.zip`,
+  `TrueType (.ttf)/PixeloidSans.ttf`, version 1.0, unchanged original)
+- File used: `PixeloidSans.ttf` (in the app as
+  `app/src/main/assets/fonts/pixeloid_sans.ttf`)
+- Licence: SIL Open Font License 1.1, Copyright 2020-2025 GGBotNet, with
+  Reserved Font Name "Pixeloid". The unchanged original file is shipped under
+  its own name.
+- Licence text: `app/src/main/assets/fonts/PixeloidSans-OFL.txt` next to the
+  font file, identical copy [`PixeloidSans-OFL.txt`](PixeloidSans-OFL.txt).
+- `unitsPerEm = 1836`, `gridUnit = 204`, `nativePx = 9`, proportional.
+
+### ProggyClean
+
+- Source: <https://github.com/bluescan/proggyfonts>
+  (`ProggyOriginal/ProggyClean.ttf`, unchanged original)
+- File used: `ProggyClean.ttf` (in the app as
+  `app/src/main/assets/fonts/proggyclean.ttf`)
+- Licence: MIT License, Copyright 2004, 2005 Tristan Grimmer. The licence
+  text is the repository's `LICENSE` file; the font's own name table only
+  names the author.
+- Licence text: `app/src/main/assets/fonts/ProggyClean-MIT.txt` next to the
+  font file, identical copy
+  [`ProggyClean-MIT.txt`](ProggyClean-MIT.txt).
+- `unitsPerEm = 2048`, `gridUnit = 128`, `nativePx = 16`, monospace.
+
+### Monocraft
+
+- Source: <https://github.com/IdreesInc/Monocraft/releases/tag/v4.2.1>
+  (`Monocraft-ttf.zip`, `Monocraft-ttf/Monocraft.ttf`, version 4.2, unchanged
+  original)
+- File used: `Monocraft.ttf` (in the app as
+  `app/src/main/assets/fonts/monocraft.ttf`)
+- Licence: SIL Open Font License 1.1, Copyright 2022 Idrees Hassan, no
+  Reserved Font Name declared.
+- Licence text: `app/src/main/assets/fonts/Monocraft-OFL.txt` next to the font
+  file, identical copy [`Monocraft-OFL.txt`](Monocraft-OFL.txt).
+- `unitsPerEm = 1080`, `gridUnit = 60`, `nativePx = 18`, monospace.
+
+### Scientifica
+
+- Source: <https://github.com/oppiliappan/scientifica/releases/tag/v2.3>
+  (`scientifica.tar`, `scientifica/ttf/scientifica.ttf`, version 1.0,
+  unchanged original)
+- File used: `scientifica.ttf` (in the app as
+  `app/src/main/assets/fonts/scientifica.ttf`)
+- Licence: SIL Open Font License 1.1, Copyright 2020 Akshay Oppiliappan, no
+  Reserved Font Name declared. The font's name table carries the year 2021;
+  the upstream licence text keeps its 2020 line.
+- Licence text: `app/src/main/assets/fonts/Scientifica-OFL.txt` next to the
+  font file, identical copy [`Scientifica-OFL.txt`](Scientifica-OFL.txt).
+- `unitsPerEm = 1100`, `gridUnit = 100`, `nativePx = 11`, monospace.
+
+### Tiny5
+
+- Source: <https://github.com/google/fonts/tree/main/ofl/tiny5>
+  (`Tiny5[BLED,JITT,ROND,wdth,wght].ttf`, unchanged variable original,
+  default instance `wght=400` and default other axes)
+- File used: `Tiny5[BLED,JITT,ROND,wdth,wght].ttf` (in the app as
+  `app/src/main/assets/fonts/tiny5.ttf`)
+- Licence: SIL Open Font License 1.1, Copyright 2026 The Tiny5 Project
+  Authors, no Reserved Font Name declared. The licence text comes from the
+  author repository <https://github.com/Gissio/font_tiny5> (`OFL.txt`, same
+  OFL text and current copyright line).
+- Licence text: `app/src/main/assets/fonts/Tiny5-OFL.txt` next to the font
+  file, identical copy [`Tiny5-OFL.txt`](Tiny5-OFL.txt).
+- `unitsPerEm = 1024`, `gridUnit = 128`, `nativePx = 8`, proportional.
+- The author repository's static `Tiny5-Regular.ttf` (version 3.003) differs
+  from this variable default instance in 13 advances and 78 character
+  renderings of `DRAWABLE_RANGES`, so the unchanged variable original from
+  google/fonts stays bundled.
+
+### Ark Pixel 10
+
+- Source: <https://github.com/TakWolf/ark-pixel-font/releases/tag/2026.11.10>
+  (`ark-pixel-font-10px-proportional-ttf-v2026.11.10.zip`,
+  `ark-pixel-10px-proportional-latin.ttf`, version 2026.11.10, unchanged
+  original, proportional latin variant)
+- File used: `ark-pixel-10px-proportional-latin.ttf` (in the app as
+  `app/src/main/assets/fonts/ark_pixel_10.ttf`)
+- Licence: SIL Open Font License 1.1, Copyright 2021 TakWolf, no Reserved
+  Font Name declared. The font archive's `OFL.txt` is shipped; the build
+  scripts in the upstream repository additionally carry an MIT notice.
+- Licence text: `app/src/main/assets/fonts/ArkPixel10-OFL.txt` next to the
+  font file, identical copy [`ArkPixel10-OFL.txt`](ArkPixel10-OFL.txt).
+- `unitsPerEm = 1000`, `gridUnit = 100`, `nativePx = 10`, proportional.
+
 Pixelify Sans (used in 0.2.0) was removed in 0.3.0 because its outlines failed
 the pixel-grid check. Silkscreen and VT323 were evaluated for the 0.5.0 fixed
 font list and rejected because they also failed the pixel-grid check (grid unit
 1); they are not bundled. Micro 5 and Jersey 15 were added to the fixed list in
-0.7.0 after passing both the grid and render checks.
+0.7.0 after passing both the grid and render checks. Pixeloid Sans,
+ProggyClean, Monocraft, Scientifica, Tiny5 and Ark Pixel 10 were added in
+0.10.0 after passing both checks.
 
 ## Robolectric (test dependency only)
 
@@ -79,7 +170,7 @@ All runtime libraries are open source and Apache-2.0 licensed:
 The full licence and notice package shipped in the APK is in
 `app/src/main/assets/licenses/`: the project [`LICENSE`](../LICENSE) as
 `GPL-3.0-or-later.txt`, [`Apache-2.0.txt`](Apache-2.0.txt) and
-[`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). The three OFL font texts
+[`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). The bundled font licence texts
 are also shipped next to the TTF files in `assets/fonts/`.
 
 ## Other test-only transitive dependencies
@@ -113,4 +204,5 @@ writes) is original artwork under GPL-3.0-or-later as well.
 The example pack in `docs/examples/iconpack-example/` carries its own
 GPL-3.0-or-later `LICENSE` file and `pack.json`. Documentation screenshots and
 rendered widget goldens are part of the GPL-3.0-or-later repository; the
-screenshots that render bundled fonts carry those fonts under OFL-1.1.
+screenshots that render bundled fonts carry those fonts under their licences
+(OFL-1.1, and MIT for ProggyClean).

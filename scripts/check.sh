@@ -89,6 +89,10 @@ if ! "$FONT_PYTHON" scripts/check_fonts.py; then
     echo "FAIL"
     exit 1
 fi
+if ! "$FONT_PYTHON" scripts/check_font_render.py; then
+    echo "FAIL"
+    exit 1
+fi
 
 # Robot-generated screenshot goldens (widget bitmaps and settings screens).
 if ! "$ROOT_DIR/scripts/screenshots.sh" verify; then

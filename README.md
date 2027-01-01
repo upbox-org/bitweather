@@ -23,7 +23,7 @@ You change all of this in **Settings**. A live preview shows how the widget will
 
 *Press Start 2P and Micro 5. The first picture shows Jersey 15.*
 
-There are three pixel fonts. You can pick any text colour and add an outline or a shadow, so the text stays readable on your wallpaper.
+There are nine pixel fonts: Press Start 2P, Micro 5, Jersey 15, Pixeloid Sans, ProggyClean, Monocraft, Scientifica, Tiny5 and Ark Pixel 10. You can pick any text colour and add an outline or a shadow, so the text stays readable on your wallpaper.
 
 ### Text size and date
 
@@ -109,4 +109,4 @@ Open an [issue](https://github.com/upbox-org/bitweather/issues/new/choose) and f
 
 bitweather is free software licensed under the **GNU General Public License, version 3 or later** (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
 
-The bundled fonts are **Press Start 2P** by CodeMan38 / The Press Start 2P Project Authors, and **Micro 5** and **Jersey 15** by The Soft Type Project Authors. They come from [google/fonts](https://github.com/google/fonts) under the SIL Open Font License 1.1. Licence texts and test-only library notices are in [licenses/README.md](licenses/README.md). Inspired by [Breezy Weather](https://github.com/breezy-weather/breezy-weather). Built with the Android Open Source Project SDK, Kotlin and Gradle.
+The bundled fonts are **Press Start 2P** by CodeMan38 / The Press Start 2P Project Authors, **Micro 5** and **Jersey 15** by The Soft Type Project Authors, **Pixeloid Sans** by GGBotNet, **ProggyClean** by Tristan Grimmer, **Monocraft** by Idrees Hassan, **Scientifica** by Akshay Oppiliappan, **Tiny5** by The Tiny5 Project Authors and **Ark Pixel 10** by TakWolf. Press Start 2P, Micro 5 and Jersey 15 come from [google/fonts](https://github.com/google/fonts); the others come from their authors' official releases. All are under the SIL Open Font License 1.1, except ProggyClean under the MIT License. Licence texts and test-only library notices are in [licenses/README.md](licenses/README.md). Inspired by [Breezy Weather](https://github.com/breezy-weather/breezy-weather). Built with the Android Open Source Project SDK, Kotlin and Gradle.

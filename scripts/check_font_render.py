@@ -7,7 +7,10 @@ off (FT_LOAD_TARGET_MONO), once at the font's native pixel size
 (unitsPerEm / grid) and once at 4x that size.  Downsampling the 4x render by 4
 with nearest-neighbour sampling must equal the native render pixel for pixel.
 
-It also writes docs/font-preview.png with a readable 4x sample sheet.
+With no argument it checks every bundled font in app/src/main/assets/fonts/
+against the nativePx declared in fonts.json. With an explicit font path it
+checks that single file and writes docs/font-preview.png with a readable 4x
+sample sheet.
 
 Usage:
     ~/tools/fonttools-venv/bin/python scripts/check_font_render.py [FONT.ttf]
@@ -48,7 +51,7 @@ except ImportError as exc:  # pragma: no cover - help text for humans
         "~/tools/fonttools-venv: `pip install --no-input freetype-py`."
     ) from exc
 
-from check_font_grid import analyze_font, default_font_paths
+from check_font_grid import analyze_font, catalog_entries, default_font_paths
 
 ROOT = Path(__file__).resolve().parent.parent
 PREVIEW_PATH = ROOT / "docs" / "font-preview.png"
@@ -57,7 +60,8 @@ TEST_STRING = (
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ "
     "abcdefghijklmnopqrstuvwxyz "
     "äöüÄÖÜß "
-    "°:./-"
+    "°:./-,%+' "
+    "éèçñåø"
 )
 PREVIEW_LINES = [
     "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -204,45 +208,43 @@ def save_preview(font_path: Path, native_px: int) -> None:
     print(f"preview saved: {PREVIEW_PATH}")
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "font",
-        nargs="?",
-        type=Path,
-        default=None,
-        help="Font file to check (default: the first bundled font in assets/fonts)",
-    )
-    args = parser.parse_args(argv)
-
-    paths = [args.font] if args.font is not None else default_font_paths()
-    if not paths[0].is_file():
-        print(f"Font not found: {paths[0]}")
-        print("FAIL")
-        return 1
-    font_path = paths[0]
+def verify_font(
+    font_path: Path,
+    declared_native_px: Optional[object] = None,
+    *,
+    write_preview: bool = False,
+) -> bool:
+    if not font_path.is_file():
+        print(f"Font not found: {font_path}")
+        print("  RESULT: FAIL")
+        return False
 
     grid_result = analyze_font(font_path)
+    print(f"Font: {font_path}")
     if not grid_result["passed"]:
-        print(f"Font: {font_path}")
         print("Grid check failed; run scripts/check_font_grid.py first.")
         for failure in grid_result["failures"]:
             print(f"  reason: {failure}")
-        print("FAIL")
-        return 1
+        print("  RESULT: FAIL")
+        return False
     native_px_float = float(grid_result["native_px"])
     native_px = int(round(native_px_float))
     if abs(native_px_float - native_px) > 1e-9:
-        print(f"Font: {font_path}")
         print(f"nativePx is not an integer: {native_px_float}")
-        print("FAIL")
-        return 1
+        print("  RESULT: FAIL")
+        return False
+    if declared_native_px is not None and float(declared_native_px) != float(native_px):
+        print(
+            f"fonts.json nativePx {declared_native_px} does not match "
+            f"grid check nativePx {native_px}"
+        )
+        print("  RESULT: FAIL")
+        return False
 
     native = render_text_mono(font_path, TEST_STRING, native_px, pad=1)
     quad = render_text_mono(font_path, TEST_STRING, native_px * 4, pad=4)
     downsampled = downsample_nearest_4(quad)
 
-    print(f"Font: {font_path}")
     print(f"unitsPerEm: {grid_result['units_per_em']}")
     print(f"grid unit: {grid_result['grid']} font units")
     print(f"nativePx: {native_px} (unitsPerEm / grid = {grid_result['units_per_em']} / {grid_result['grid']})")
@@ -273,9 +275,55 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     print(f"mismatched pixels after nearest downsample: {mismatch}")
 
     passed = dimensions_match and mismatch == 0 and sum(native.pixels) > 0
-    save_preview(font_path, native_px)
-    print("PASS" if passed else "FAIL")
-    return 0 if passed else 1
+    if write_preview:
+        save_preview(font_path, native_px)
+    print("  RESULT: PASS" if passed else "  RESULT: FAIL")
+    return passed
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "font",
+        nargs="?",
+        type=Path,
+        default=None,
+        help="Font file to check (default: every bundled font in assets/fonts)",
+    )
+    args = parser.parse_args(argv)
+
+    bundled = args.font is None
+    paths = default_font_paths() if bundled else [args.font]
+    catalog = catalog_entries() if bundled else {}
+    all_passed = True
+    for font_path in paths:
+        declared = None
+        if bundled:
+            entry = catalog.get(f"fonts/{font_path.name}")
+            if entry is None:
+                print(f"Font: {font_path}")
+                print("  reason: bundled font is missing from fonts.json")
+                print("  RESULT: FAIL")
+                all_passed = False
+                print()
+                continue
+            declared = entry.get("nativePx")
+        if not font_path.is_file():
+            all_passed = False
+            print(f"Font not found: {font_path}")
+            print("  RESULT: FAIL")
+            print()
+            continue
+        if not verify_font(
+            font_path,
+            declared,
+            write_preview=not bundled,
+        ):
+            all_passed = False
+        print()
+
+    print("PASS" if all_passed else "FAIL")
+    return 0 if all_passed else 1
 
 
 if __name__ == "__main__":

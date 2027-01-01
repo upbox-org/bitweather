@@ -37,8 +37,21 @@ import kotlin.math.roundToInt
 class WidgetTextSizeBalanceTest {
 
     private val context: Context = RuntimeEnvironment.getApplication()
-    private val fonts = listOf("press-start-2p", "micro5", "jersey15")
-    private val capCells = mapOf("press-start-2p" to 7, "micro5" to 5, "jersey15" to 15)
+    private val fonts = listOf(
+        "press-start-2p", "micro5", "jersey15", "pixeloid-sans", "proggyclean",
+        "monocraft", "scientifica", "tiny5", "ark-pixel-10",
+    )
+    private val capCells = mapOf(
+        "press-start-2p" to 7,
+        "micro5" to 5,
+        "jersey15" to 15,
+        "pixeloid-sans" to 7,
+        "proggyclean" to 8,
+        "monocraft" to 14,
+        "scientifica" to 7,
+        "tiny5" to 5,
+        "ark-pixel-10" to 7,
+    )
     private val wednesday = Instant.parse("2026-12-30T10:05:00Z").toEpochMilli()
     private val berlin = ZoneId.of("Europe/Berlin")
 
@@ -307,7 +320,7 @@ class WidgetTextSizeBalanceTest {
         val densities = listOf(2.55f, 2.625f, 2.75f, 2.8125f, 2.94f, 3.0f, 3.5f)
         for (density in densities) {
             val size = Size("phone", 1029, 562, density)
-            for (font in listOf("jersey15", "press-start-2p", "micro5")) {
+            for (font in fonts) {
                 val standard = plan(font, size, WidgetDisplaySettings(textSize = WidgetTextSize.STANDARD))
                 val compact = plan(font, size, WidgetDisplaySettings(textSize = WidgetTextSize.COMPACT))
                 assertNoOverlap(compact, "$font ${size.name} density $density compact")
@@ -372,6 +385,6 @@ class WidgetTextSizeBalanceTest {
                 assertFalse("$label date/place overlap", plan.date.bounds.overlaps(plan.placeTemp.bounds))
             }
         }
-        assertEquals(3 * WidgetTextSize.entries.size * WidgetDateFormat.entries.size * places.size * widgets.size, checked)
+        assertEquals(fonts.size * WidgetTextSize.entries.size * WidgetDateFormat.entries.size * places.size * widgets.size, checked)
     }
 }

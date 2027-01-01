@@ -521,6 +521,12 @@ class WeatherDataProviderTest {
             "micro5" to Triple(11, false, "Micro 5"),
             "jersey15" to Triple(27, false, "Jersey 15"),
             "press-start-2p" to Triple(8, true, "Press Start 2P"),
+            "pixeloid-sans" to Triple(9, false, "Pixeloid Sans"),
+            "proggyclean" to Triple(16, true, "ProggyClean"),
+            "monocraft" to Triple(18, true, "Monocraft"),
+            "scientifica" to Triple(11, true, "Scientifica"),
+            "tiny5" to Triple(8, false, "Tiny5"),
+            "ark-pixel-10" to Triple(10, false, "Ark Pixel 10"),
         )
         try {
             for ((fontId, values) in expected) {

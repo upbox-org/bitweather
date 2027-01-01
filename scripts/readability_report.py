@@ -32,7 +32,17 @@ DEFAULT_GOLDENS = ROOT / "screenshots" / "roborazzi"
 MIN_CONTRAST = 3.0
 MIN_SCORE_PERCENT = 95.0
 
-MATRIX_FONTS = ("press-start-2p", "micro5", "jersey15")
+MATRIX_FONTS = (
+    "press-start-2p",
+    "micro5",
+    "jersey15",
+    "pixeloid-sans",
+    "proggyclean",
+    "monocraft",
+    "scientifica",
+    "tiny5",
+    "ark-pixel-10",
+)
 MATRIX_SIZES = ("4x2", "5x3")
 MATRIX_BACKGROUNDS = ("black", "white", "mid-grey")
 

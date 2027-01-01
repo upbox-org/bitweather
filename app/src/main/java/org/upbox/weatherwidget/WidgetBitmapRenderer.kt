@@ -13,6 +13,7 @@ import android.text.format.DateFormat
 import org.upbox.weatherwidget.data.Condition
 import org.upbox.weatherwidget.data.DetailMetric
 import org.upbox.weatherwidget.data.FontEntry
+import org.upbox.weatherwidget.data.FontTextFallback
 import org.upbox.weatherwidget.data.IconPackFormat
 import org.upbox.weatherwidget.data.IconColorMode
 import org.upbox.weatherwidget.data.IconPackStore
@@ -308,6 +309,20 @@ object WidgetBitmapRenderer {
         val staleText = if (state.stale) state.strings.stale else null
         val typeface = loadTypeface(context, state.font.file)
         val textMetrics = AndroidTextMetrics(typeface)
+        fun layoutText(text: String): String = FontTextFallback.apply(text, state.font)
+        val layoutDetailInputs = detailInputs.map { input ->
+            input.copy(
+                text = layoutText(input.text),
+                shortText = layoutText(input.shortText),
+                reference = input.reference.map { layoutText(it) },
+            )
+        }
+        val layoutForecastInputs = forecastInputs.map { input ->
+            input.copy(
+                label = layoutText(input.label),
+                temperature = layoutText(input.temperature),
+            )
+        }
         val layoutInput = WidgetLayoutInput(
             widthPx = safeWidth,
             heightPx = safeHeight,
@@ -315,19 +330,19 @@ object WidgetBitmapRenderer {
             nativePx = nativePx,
             textSize = state.display.textSize,
             detailEnabled = state.display.detailEnabled,
-            clockText = clockText,
-            dateText = dateText,
-            dateFallbackTexts = dateFallbackTexts,
-            placeTempText = placeTempText,
-            staleText = staleText,
-            detailSlots = detailInputs,
-            forecastColumns = forecastInputs,
+            clockText = layoutText(clockText),
+            dateText = layoutText(dateText),
+            dateFallbackTexts = dateFallbackTexts.map { layoutText(it) },
+            placeTempText = layoutText(placeTempText),
+            staleText = staleText?.let { layoutText(it) },
+            detailSlots = layoutDetailInputs,
+            forecastColumns = layoutForecastInputs,
             outlineMode = state.display.outlineMode,
             metrics = textMetrics,
             clockRowEnabled = state.display.clockRowEnabled,
             dateRowEnabled = state.display.dateRowEnabled,
             forecastRowEnabled = state.display.forecastRowEnabled,
-            brandText = BRAND_TEXT,
+            brandText = layoutText(BRAND_TEXT),
         )
         val basePlan = WidgetLayoutPlanner.plan(layoutInput)
         val currentKey = if (snapshot != null) {

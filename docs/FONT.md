@@ -12,7 +12,9 @@ packaged.
 
 ## Fixed list (`app/src/main/assets/fonts.json`)
 
-Press Start 2P stays the default font.
+Press Start 2P stays the default font. The fixed list has nine fonts since
+0.10.0: the three original entries followed by Pixeloid Sans, ProggyClean,
+Monocraft, Scientifica, Tiny5 and Ark Pixel 10.
 
 ```json
 {
@@ -50,6 +52,72 @@ Press Start 2P stays the default font.
       "monospace": false,
       "file": "fonts/jersey15.ttf",
       "licenseFile": "fonts/Jersey15-OFL.txt"
+    },
+    {
+      "id": "pixeloid-sans",
+      "name": "Pixeloid Sans",
+      "license": "OFL-1.1",
+      "gridUnit": 204,
+      "upm": 1836,
+      "nativePx": 9,
+      "monospace": false,
+      "file": "fonts/pixeloid_sans.ttf",
+      "licenseFile": "fonts/PixeloidSans-OFL.txt"
+    },
+    {
+      "id": "proggyclean",
+      "name": "ProggyClean",
+      "license": "MIT",
+      "gridUnit": 128,
+      "upm": 2048,
+      "nativePx": 16,
+      "monospace": true,
+      "file": "fonts/proggyclean.ttf",
+      "licenseFile": "fonts/ProggyClean-MIT.txt"
+    },
+    {
+      "id": "monocraft",
+      "name": "Monocraft",
+      "license": "OFL-1.1",
+      "gridUnit": 60,
+      "upm": 1080,
+      "nativePx": 18,
+      "monospace": true,
+      "file": "fonts/monocraft.ttf",
+      "licenseFile": "fonts/Monocraft-OFL.txt"
+    },
+    {
+      "id": "scientifica",
+      "name": "Scientifica",
+      "license": "OFL-1.1",
+      "gridUnit": 100,
+      "upm": 1100,
+      "nativePx": 11,
+      "monospace": true,
+      "file": "fonts/scientifica.ttf",
+      "licenseFile": "fonts/Scientifica-OFL.txt"
+    },
+    {
+      "id": "tiny5",
+      "name": "Tiny5",
+      "license": "OFL-1.1",
+      "gridUnit": 128,
+      "upm": 1024,
+      "nativePx": 8,
+      "monospace": false,
+      "file": "fonts/tiny5.ttf",
+      "licenseFile": "fonts/Tiny5-OFL.txt"
+    },
+    {
+      "id": "ark-pixel-10",
+      "name": "Ark Pixel 10",
+      "license": "OFL-1.1",
+      "gridUnit": 100,
+      "upm": 1000,
+      "nativePx": 10,
+      "monospace": false,
+      "file": "fonts/ark_pixel_10.ttf",
+      "licenseFile": "fonts/ArkPixel10-OFL.txt"
     }
   ]
 }
@@ -57,9 +125,11 @@ Press Start 2P stays the default font.
 
 The `default` id must be in `fonts`. Each entry has `id`, `name`, `license`
 (an OFL or OSI SPDX id), `gridUnit`, `upm` (`unitsPerEm`), `nativePx`
-(`upm / gridUnit`), `monospace`, and the asset paths of the TTF and its OFL text
-in the same folder. The settings screen shows only this checked list. Press
-Start 2P remains the default (`press-start-2p`).
+(`upm / gridUnit`), `monospace`, and the asset paths of the TTF and its licence
+text in the same folder. The six 0.10.0 entries also carry a `fallbacks` object
+(described under "Letter fallbacks"); the three original entries have none.
+The settings screen shows only this checked list. Press Start 2P remains the
+default (`press-start-2p`).
 
 ## Current default: Press Start 2P Regular
 
@@ -75,10 +145,11 @@ Start 2P remains the default (`press-start-2p`).
 - Grid unit: `125` font units (every point coordinate of all required glyphs is
   a multiple of 125, including decomposed composite glyphs)
 - Native px size: `8` (`unitsPerEm / grid = 1000 / 125 = 8`)
-- Monospace: `true` (all 74 required glyph advance widths are `1000` units)
+- Monospace: `true` (all 84 required glyph advance widths are `1000` units)
 - Required glyph set: `0123456789`, `A-Z`, `a-z`, `äöüÄÖÜß`, `°`, `:`, `.`,
-  `/`, `-` (74 characters, 74 unique glyphs, 1388 outline points, all 1388 on
-  grid; all 74 advance widths are multiples of 125)
+  `/`, `-`, `,`, `%`, `+`, `'`, `éèçñåø` (84 characters, 84 unique glyphs,
+  1616 outline points, all 1616 on grid; all 84 advance widths are multiples
+  of 125)
 
 ## Micro 5 Regular
 
@@ -93,13 +164,12 @@ Start 2P remains the default (`press-start-2p`).
 - Licence: SIL Open Font License 1.1 (Copyright 2023 The Soft Type Project
   Authors)
 - `unitsPerEm`: `1650`
-- Grid unit: `150` font units (954/954 outline points on grid = 100.0000%)
+- Grid unit: `150` font units (1150/1150 outline points on grid = 100.0000%)
 - Native px size: `11` (`1650 / 150 = 11`)
-- Monospace: `false` (proportional; required advances range 300 to 900 font
-  units, all multiples of 150)
-- Required glyph set: 74/74 present, 74 unique glyphs, 0 empty, 954 points
+- Monospace: `false` (proportional; required advances are multiples of 150)
+- Required glyph set: 84/84 present, 84 unique glyphs, 0 empty, 1150 points
 - `check_font_grid.py`: PASS; `check_font_render.py`: PASS at nativePx 11 and
-  4x (native 300x10 ink 648 px, 4x 1200x40 ink 10368 px, nearest downsample
+  4x (native 343x13 ink 727 px, 4x 1372x52 ink 11632 px, nearest downsample
   mismatched pixels 0)
 - Font metrics: hhea ascent 1190 / descent -460 font units; glyph ink extends
   to xMin -150 and yMin -150 (1 px left/below at nativePx 11), so the layout
@@ -118,17 +188,173 @@ Start 2P remains the default (`press-start-2p`).
 - Licence: SIL Open Font License 1.1 (Copyright 2023 The Soft Type Project
   Authors)
 - `unitsPerEm`: `1350`
-- Grid unit: `50` font units (2032/2032 outline points on grid = 100.0000%)
+- Grid unit: `50` font units (2434/2434 outline points on grid = 100.0000%)
 - Native px size: `27` (`1350 / 50 = 27`)
-- Monospace: `false` (proportional; required advances range 250 to 850 font
-  units, all multiples of 50)
-- Required glyph set: 74/74 present, 74 unique glyphs, 0 empty, 2032 points
+- Monospace: `false` (proportional; required advances are multiples of 50)
+- Required glyph set: 84/84 present, 84 unique glyphs, 0 empty, 2434 points
 - `check_font_grid.py`: PASS; `check_font_render.py`: PASS at nativePx 27 and
-  4x (native 861x26 ink 6352 px, 4x 3444x104 ink 101632 px, nearest downsample
+  4x (native 980x27 ink 7094 px, 4x 3920x108 ink 113504 px, nearest downsample
   mismatched pixels 0)
 - Font metrics: hhea ascent 1050 / descent -300 font units; glyph ink reaches
   yMin -200 (4 px below baseline at nativePx 27), so the layout planner reserves
   the real descent and never clips descenders.
+
+## Pixeloid Sans Regular (0.10.0)
+
+- Font file: `app/src/main/assets/fonts/pixeloid_sans.ttf`
+- Licence text next to the font: `app/src/main/assets/fonts/PixeloidSans-OFL.txt`
+  (identical copy in `licenses/PixeloidSans-OFL.txt`)
+- Source: <https://ggbot.itch.io/pixeloid-font> (`Pixeloid_Font_1_0.zip`,
+  `TrueType (.ttf)/PixeloidSans.ttf`, unchanged original)
+- SHA-256 font: `6c74e947e13eac61b3199cfe85ae78d3b27865aec4b9b4b39a05d34518d3bb3e`
+- SHA-256 OFL text: `de7a71bd2d330c09aaadb38cd09eda3c62693a55350e288b43dac73f4a5e67a8`
+- Licence: SIL Open Font License 1.1, Copyright 2020-2025 GGBotNet, with
+  Reserved Font Name "Pixeloid". The unchanged original file is shipped under
+  its own name; the font name table carries the copyright line in a shorter
+  form.
+- `unitsPerEm`: `1836`
+- Grid unit: `204` font units (1672/1672 outline points on grid = 100.0000%)
+- Native px size: `9` (`1836 / 204 = 9`)
+- Monospace: `false` (proportional)
+- Required glyph set: 84/84 present, 84 unique glyphs, 0 empty, 1672 points
+- `check_font_grid.py`: PASS; `check_font_render.py`: PASS at nativePx 9 and 4x
+  (native 490x13 ink 1120 px, 4x 1960x52 ink 17920 px, nearest downsample
+  mismatched pixels 0)
+- Font metrics: hhea ascent 1836 / descent -408 font units; glyph ink extends
+  to yMin -408 and yMax 1836 (2 px below and 9 px above the baseline at
+  nativePx 9), so the layout planner reserves the real descent.
+
+## ProggyClean (0.10.0)
+
+- Font file: `app/src/main/assets/fonts/proggyclean.ttf`
+- Licence text next to the font: `app/src/main/assets/fonts/ProggyClean-MIT.txt`
+  (identical copy in `licenses/ProggyClean-MIT.txt`)
+- Source: <https://github.com/bluescan/proggyfonts>
+  (`ProggyOriginal/ProggyClean.ttf`, unchanged original)
+- SHA-256 font: `527d2a443ce051f93f7e77b855609722b8cb220a9f104b4aa037be5c90b71324`
+- SHA-256 MIT text: `fe61d069df303c697e04200f5f8232c2cb09dd3572f4357b323469f7d592d142`
+- Licence: MIT License, Copyright 2004, 2005 Tristan Grimmer. No Reserved Font
+  Name is declared. The font name table only names the author; the licence
+  text is the repository's `LICENSE` file.
+- `unitsPerEm`: `2048`
+- Grid unit: `128` font units (5232/5232 outline points on grid = 100.0000%)
+- Native px size: `16` (`2048 / 128 = 16`)
+- Monospace: `true` (wide: 7 px per character at nativePx 16)
+- Required glyph set: 84/84 present, 84 unique glyphs, 0 empty, 5232 points
+- `check_font_grid.py`: PASS; `check_font_render.py`: PASS at nativePx 16 and
+  4x (native 623x15 ink 1308 px, 4x 2492x60 ink 20928 px, nearest downsample
+  mismatched pixels 0)
+- Font metrics: hhea ascent 1216 / descent -448 font units; glyph ink extends
+  to yMin -384 and yMax 1280 (3 px below and 10 px above the baseline at
+  nativePx 16).
+
+## Monocraft (0.10.0)
+
+- Font file: `app/src/main/assets/fonts/monocraft.ttf`
+- Licence text next to the font: `app/src/main/assets/fonts/Monocraft-OFL.txt`
+  (identical copy in `licenses/Monocraft-OFL.txt`)
+- Source: <https://github.com/IdreesInc/Monocraft/releases/tag/v4.2.1>
+  (`Monocraft-ttf.zip`, `Monocraft-ttf/Monocraft.ttf`, version 4.2, unchanged
+  original)
+- SHA-256 font: `c3906e842d1b7e99947abcc5ae3c8b409abf8cefd1006cbba1890f1096e132f2`
+- SHA-256 OFL text: `f69c147003e052dbc9d96c40a9f73647e72766cfda95a597b94ed827fe25acb1`
+- Licence: SIL Open Font License 1.1, Copyright 2022 Idrees Hassan. No
+  Reserved Font Name is declared.
+- `unitsPerEm`: `1080`
+- Grid unit: `60` font units (1562/1562 outline points on grid = 100.0000%)
+- Native px size: `18` (`1080 / 60 = 18`)
+- Monospace: `true` (12 px per character at nativePx 18)
+- Required glyph set: 84/84 present, 84 unique glyphs, 0 empty, 1562 points
+- `check_font_grid.py`: PASS; `check_font_render.py`: PASS at nativePx 18 and
+  4x (native 1068x24 ink 4484 px, 4x 4272x96 ink 71744 px, nearest downsample
+  mismatched pixels 0)
+- Font metrics: hhea ascent 1200 / descent -240 font units; glyph ink extends
+  to yMin -240 and yMax 1080 (4 px below and 18 px above the baseline at
+  nativePx 18). The coarse 14-cell capitals are handled by the existing
+  coarse-font rule.
+
+## Scientifica (0.10.0)
+
+- Font file: `app/src/main/assets/fonts/scientifica.ttf`
+- Licence text next to the font: `app/src/main/assets/fonts/Scientifica-OFL.txt`
+  (identical copy in `licenses/Scientifica-OFL.txt`)
+- Source: <https://github.com/oppiliappan/scientifica/releases/tag/v2.3>
+  (`scientifica.tar`, `scientifica/ttf/scientifica.ttf`, unchanged original)
+- SHA-256 font: `d7a1f4aca83b2a7c8536a60d39eadf0fe1ff511898d36349caa78b9f8b8ae3f8`
+- SHA-256 OFL text: `5fe3133335d5a3a32865f2b5cc133ed092c12aa65fcde525b68045e14312cd61`
+- Licence: SIL Open Font License 1.1, Copyright 2020 Akshay Oppiliappan. No
+  Reserved Font Name is declared. The font name table has the year 2021; the
+  unchanged upstream licence text keeps its 2020 line.
+- `unitsPerEm`: `1100`
+- Grid unit: `100` font units (1408/1408 outline points on grid = 100.0000%)
+- Native px size: `11` (`1100 / 100 = 11`)
+- Monospace: `true` (5 px per character at nativePx 11)
+- Required glyph set: 84/84 present, 84 unique glyphs, 0 empty, 1408 points
+- `check_font_grid.py`: PASS; `check_font_render.py`: PASS at nativePx 11 and
+  4x (native 447x13 ink 1023 px, 4x 1788x52 ink 16368 px, nearest downsample
+  mismatched pixels 0)
+- Font metrics: hhea ascent 900 / descent -200 font units; glyph ink extends
+  to yMin -200 and yMax 900 (2 px below and 9 px above the baseline at
+  nativePx 11).
+
+## Tiny5 Regular (0.10.0)
+
+- Font file: `app/src/main/assets/fonts/tiny5.ttf`
+- Licence text next to the font: `app/src/main/assets/fonts/Tiny5-OFL.txt`
+  (identical copy in `licenses/Tiny5-OFL.txt`)
+- Source: <https://github.com/google/fonts/tree/main/ofl/tiny5>
+  (`Tiny5[BLED,JITT,ROND,wdth,wght].ttf`, unchanged original variable font)
+- SHA-256 font: `588626f2c1b164f55927c0d8123f4bc134651aad7d257da68fc19b0824b0d8fa`
+- SHA-256 OFL text: `6e24408062bb54fdc755e7701306f4e8bdc115d472c0e8b2f789e063038fa836`
+  (the author repository's current `OFL.txt`, which carries the same 2026
+  copyright line as the font)
+- Licence: SIL Open Font License 1.1, Copyright 2026 The Tiny5 Project Authors.
+  No Reserved Font Name is declared. The original variable file is bundled
+  unchanged; the checks use its default instance (`wght=400`, other axes at
+  their defaults), which is also what Android draws without variation
+  settings.
+- Static regular check: the Google Fonts folder has no static file. The author
+  repository's `fonts/ttf/Tiny5-Regular.ttf` is static (version 3.003, SHA-256
+  `299ecc71a7b6ac31038abd2d26a5b2384fb4c4663d2781103278b0c5d098019e`), but
+  it is not the same design: compared with the default instance of the bundled
+  variable file it differs in 13 advances and in 78 of the 305 rendered
+  `DRAWABLE_RANGES` characters at nativePx 8. It was therefore not adopted.
+- `unitsPerEm`: `1024`
+- Grid unit: `128` font units (11951/11951 outline points on grid = 100.0000%)
+- Native px size: `8` (`1024 / 128 = 8`)
+- Monospace: `false` (proportional; 4 px digits at nativePx 8)
+- Required glyph set: 84/84 present, 84 unique glyphs, 0 empty, 11951 points
+- `check_font_grid.py`: PASS; `check_font_render.py`: PASS at nativePx 8 and 4x
+  (native 364x12 ink 703 px, 4x 1456x48 ink 11248 px, nearest downsample
+  mismatched pixels 0)
+- Font metrics: hhea ascent 896 / descent -256 font units; glyph ink extends
+  to yMin -256 and yMax 1024 (2 px below and 8 px above the baseline at
+  nativePx 8). Its five-cell capitals are the smallest of the checked fonts.
+
+## Ark Pixel 10 proportional latin (0.10.0)
+
+- Font file: `app/src/main/assets/fonts/ark_pixel_10.ttf`
+- Licence text next to the font: `app/src/main/assets/fonts/ArkPixel10-OFL.txt`
+  (identical copy in `licenses/ArkPixel10-OFL.txt`)
+- Source: <https://github.com/TakWolf/ark-pixel-font/releases/tag/2026.11.10>
+  (`ark-pixel-font-10px-proportional-ttf-v2026.11.10.zip`,
+  `ark-pixel-10px-proportional-latin.ttf`, unchanged original)
+- SHA-256 font: `4dc4cd4c4f4017856e3e9b1c1f8d2b5c6f0e84159bacb4729a25cd12f7ee864f`
+- SHA-256 OFL text: `3ab41567e68e3988ba1ef16dd2644eca95ca5648ea12e7d46e6287fc0bbe5aee`
+- Licence: SIL Open Font License 1.1, Copyright 2021 TakWolf. No Reserved Font
+  Name is declared. The release archive ships this `OFL.txt`; the upstream
+  build scripts additionally carry an MIT notice.
+- `unitsPerEm`: `1000`
+- Grid unit: `100` font units (1598/1598 outline points on grid = 100.0000%)
+- Native px size: `10` (`1000 / 100 = 10`)
+- Monospace: `false` (proportional; 5 px digits at nativePx 10)
+- Required glyph set: 84/84 present, 84 unique glyphs, 0 empty, 1598 points
+- `check_font_grid.py`: PASS; `check_font_render.py`: PASS at nativePx 10 and
+  4x (native 476x14 ink 1058 px, 4x 1904x56 ink 16928 px, nearest downsample
+  mismatched pixels 0)
+- Font metrics: hhea ascent 1100 / descent -300 font units; glyph ink extends
+  to yMin -300 and yMax 900 (3 px below and 9 px above the baseline at
+  nativePx 10).
 
 ## Candidate evaluation
 
@@ -145,11 +371,22 @@ rather than a pixel grid.
 | Pixelify Sans (`PixelifySans[wght].ttf`, instanced at `wght=400`) | variable 400–700 | 1000 | 1440 | 1 | 1000 | 74/74 | 1440/1440 on trivial grid, no coarse grid | **FAIL** (grid unit 1, trivial integer lattice) | **FAIL** (stops at grid check) | not included |
 | Silkscreen (`Silkscreen-Regular.ttf`) | static Regular | 1000 | 1228 | 1 | 1000 | 74/74 | 1228/1228 on trivial grid, no coarse grid | **FAIL** (grid unit 1, trivial integer lattice) | **FAIL** (stops at grid check) | not included |
 | VT323 (`VT323-Regular.ttf`) | static Regular | 1000 | 6794 | 1 | 1000 | 74/74 | 6794/6794 on trivial grid, no coarse grid | **FAIL** (grid unit 1, trivial integer lattice) | **FAIL** (stops at grid check) | not included |
-| **Press Start 2P** (`PressStart2P-Regular.ttf`) | static Regular | 1000 | 1388 | **125** | **8** | 74/74 | **1388/1388 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included (default)** |
-| **Micro 5** (`Micro5-Regular.ttf`) | static Regular | 1650 | 954 | **150** | **11** | 74/74 | **954/954 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included** |
-| **Jersey 15** (`Jersey15-Regular.ttf`) | static Regular | 1350 | 2032 | **50** | **27** | 74/74 | **2032/2032 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included** |
+| **Press Start 2P** (`PressStart2P-Regular.ttf`) | static Regular | 1000 | 1616 | **125** | **8** | 84/84 | **1616/1616 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included (default)** |
+| **Micro 5** (`Micro5-Regular.ttf`) | static Regular | 1650 | 1150 | **150** | **11** | 84/84 | **1150/1150 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included** |
+| **Jersey 15** (`Jersey15-Regular.ttf`) | static Regular | 1350 | 2434 | **50** | **27** | 84/84 | **2434/2434 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included** |
+| **Pixeloid Sans** (`PixeloidSans.ttf`) | static Regular | 1836 | 1672 | **204** | **9** | 84/84 | **1672/1672 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included (0.10.0)** |
+| **ProggyClean** (`ProggyClean.ttf`) | static Regular | 2048 | 5232 | **128** | **16** | 84/84 | **5232/5232 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included (0.10.0)** |
+| **Monocraft** (`Monocraft.ttf`) | static Regular | 1080 | 1562 | **60** | **18** | 84/84 | **1562/1562 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included (0.10.0)** |
+| **Scientifica** (`scientifica.ttf`) | static Regular | 1100 | 1408 | **100** | **11** | 84/84 | **1408/1408 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included (0.10.0)** |
+| **Tiny5** (`Tiny5[BLED,JITT,ROND,wdth,wght].ttf`) | variable, default instance | 1024 | 11951 | **128** | **8** | 84/84 | **11951/11951 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included (0.10.0)** |
+| **Ark Pixel 10** (`ark-pixel-10px-proportional-latin.ttf`) | static Regular | 1000 | 1598 | **100** | **10** | 84/84 | **1598/1598 (100.0000%)** | **PASS** | **PASS** (0 mismatched pixels) | **included (0.10.0)** |
 
-Candidate hashes checked on 2026-12-17:
+The candidate rows for Pixelify Sans, Silkscreen and VT323 above were recorded
+with the earlier 74-character requirement; the current check requires 84
+characters including `, % + ' é è ç ñ å ø` and every bundled font meets it.
+
+Candidate hashes checked on 2026-12-17 (the six 0.10.0 additions were
+re-checked on 2027-01-01 against the official sources above):
 
 - Silkscreen: `c845473330b94c2079ce9af01c51ac8ba2d99c24f4d14c039843bbb8e642ebd8`
   (failed: grid unit 1; render check also fails because it requires the grid
@@ -163,6 +400,24 @@ Candidate hashes checked on 2026-12-17:
 - Jersey 15: `dbe00479d62bb3b9fcf0d28f88a021ffc4bd7b01d6ad5c6f74b5fa371bb210ed`
   (OFL text `436d5836064cec796c7ddde6fb4faeabdb6f2f17443a24a30d0c38b75d13f922`;
   passed both checks, included in 0.7.0)
+- Pixeloid Sans: `6c74e947e13eac61b3199cfe85ae78d3b27865aec4b9b4b39a05d34518d3bb3e`
+  (OFL text `de7a71bd2d330c09aaadb38cd09eda3c62693a55350e288b43dac73f4a5e67a8`;
+  passed both checks, included in 0.10.0)
+- ProggyClean: `527d2a443ce051f93f7e77b855609722b8cb220a9f104b4aa037be5c90b71324`
+  (MIT text `fe61d069df303c697e04200f5f8232c2cb09dd3572f4357b323469f7d592d142`;
+  passed both checks, included in 0.10.0)
+- Monocraft: `c3906e842d1b7e99947abcc5ae3c8b409abf8cefd1006cbba1890f1096e132f2`
+  (OFL text `f69c147003e052dbc9d96c40a9f73647e72766cfda95a597b94ed827fe25acb1`;
+  passed both checks, included in 0.10.0)
+- Scientifica: `d7a1f4aca83b2a7c8536a60d39eadf0fe1ff511898d36349caa78b9f8b8ae3f8`
+  (OFL text `5fe3133335d5a3a32865f2b5cc133ed092c12aa65fcde525b68045e14312cd61`;
+  passed both checks, included in 0.10.0)
+- Tiny5: `588626f2c1b164f55927c0d8123f4bc134651aad7d257da68fc19b0824b0d8fa`
+  (OFL text `6e24408062bb54fdc755e7701306f4e8bdc115d472c0e8b2f789e063038fa836`;
+  passed both checks, included in 0.10.0)
+- Ark Pixel 10: `4dc4cd4c4f4017856e3e9b1c1f8d2b5c6f0e84159bacb4729a25cd12f7ee864f`
+  (OFL text `3ab41567e68e3988ba1ef16dd2644eca95ca5648ea12e7d46e6287fc0bbe5aee`;
+  passed both checks, included in 0.10.0)
 
 No new candidate failed in 0.7.0: both Micro 5 and Jersey 15 passed the grid and
 render checks and their OFL texts sit next to the fonts.
@@ -179,20 +434,22 @@ script refuses a font that fails the grid check; Pixelify Sans was the previous
 `scripts/check_font_render.py` renders the test string:
 
 ```text
-0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz äöüÄÖÜß °:./-
+0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz äöüÄÖÜß °:./-,%+' éèçñåø
 ```
 
 with FreeType 2.13.2 (freetype-py 2.5.1), hinting off
 (`FT_LOAD_NO_HINTING`) and antialiasing off (`FT_LOAD_TARGET_MONO`), at each font's native pixel size
-(8 for Press Start 2P, 11 for Micro 5, 27 for Jersey 15) and at 4x that size.
-The 4x render is downsampled by 4
-with nearest-neighbour sampling and must equal the native render pixel for
-pixel. It also writes the readable 4x sample sheet
-[`docs/font-preview.png`](font-preview.png).
+(8 for Press Start 2P, 11 for Micro 5, 27 for Jersey 15, 9 for Pixeloid Sans,
+16 for ProggyClean, 18 for Monocraft, 11 for Scientifica, 8 for Tiny5 and 10
+for Ark Pixel 10) and at 4x that size. The 4x render is downsampled by 4 with
+nearest-neighbour sampling and must equal the native render pixel for pixel.
+Passing a single font path to `check_font_render.py` also writes the readable
+4x sample sheet [`docs/font-preview.png`](font-preview.png).
 
 Commands (from the repository root, using the user-local tooling venv; with no
 font argument the grid script checks every TTF in `app/src/main/assets/fonts/`
-and the render script checks the first one):
+against its `fonts.json` entry and the render script checks every bundled font
+against its declared `nativePx`):
 
 ```bash
 ~/tools/fonttools-venv/bin/python scripts/check_font_grid.py
@@ -211,7 +468,8 @@ pass its path explicitly and run both scripts:
 All three scripts print `PASS` on the committed fonts. `scripts/check_fonts.py`
 also proves `fonts.json` matches the bundled TTF files, that each licence text
 is next to its font, and that `gridUnit`, `upm`, `nativePx` and `monospace`
-match the checker output. `scripts/check.sh` runs it. The venv contains
+match the checker output. `scripts/check.sh` runs both `check_fonts.py` and
+`check_font_render.py`. The venv contains
 fontTools 4.69.1, freetype-py 2.5.1 and Pillow 13.0.0 (all OSI-licensed;
 development-time tools only, not packaged in the APK).
 
@@ -220,9 +478,15 @@ Per-font render check results on 2026-12-20 (FreeType 2.13.2 / freetype-py
 
 | Font | nativePx | Native render | 4x render | Downsample mismatches | Result |
 |---|---:|---|---|---:|---|
-| Press Start 2P | 8 | PASS | PASS | 0 | PASS |
-| Micro 5 | 11 | 300x10 px, 648 ink px | 1200x40 px, 10368 ink px | 0 | PASS |
-| Jersey 15 | 27 | 861x26 px, 6352 ink px | 3444x104 px, 101632 ink px | 0 | PASS |
+| Press Start 2P | 8 | 713x10 px, 1953 ink px | 2852x40 px, 31248 ink px | 0 | PASS |
+| Micro 5 | 11 | 343x13 px, 727 ink px | 1372x52 px, 11632 ink px | 0 | PASS |
+| Jersey 15 | 27 | 980x27 px, 7094 ink px | 3920x108 px, 113504 ink px | 0 | PASS |
+| Pixeloid Sans | 9 | 490x13 px, 1120 ink px | 1960x52 px, 17920 ink px | 0 | PASS |
+| ProggyClean | 16 | 623x15 px, 1308 ink px | 2492x60 px, 20928 ink px | 0 | PASS |
+| Monocraft | 18 | 1068x24 px, 4484 ink px | 4272x96 px, 71744 ink px | 0 | PASS |
+| Scientifica | 11 | 447x13 px, 1023 ink px | 1788x52 px, 16368 ink px | 0 | PASS |
+| Tiny5 | 8 | 364x12 px, 703 ink px | 1456x48 px, 11248 ink px | 0 | PASS |
+| Ark Pixel 10 | 10 | 476x14 px, 1058 ink px | 1904x56 px, 16928 ink px | 0 | PASS |
 
 ## Widget layout with nativePx 11 and 27 (0.7.0)
 
@@ -238,10 +502,10 @@ steps text down by whole `nativePx` multiples when needed and hides the optional
 fifth detail slot unless all five fit; it never clips or antialiases.
 
 The extended `WidgetFontSizingTest` renders and scans every combination of the
-three checked fonts x Compact/Standard/Large x 4x2/5x2/5x3 x English/German at
+nine checked fonts x Compact/Standard/Large x 4x2/5x2/5x3 x English/German at
 both the canonical test sizes (864x420, 1080x420, 1080x630 at 2.75 density) and
 the actual launcher cell sizes from the committed screenshots (796x492,
-1003x492, 1003x754) — 108 combinations: every bitmap has only alpha 0/255,
+1003x492, 1003x754) — 324 combinations: every bitmap has only alpha 0/255,
 every text size is a positive multiple of the font's `nativePx`, and all
 placement boxes stay inside their rows and the bitmap. Step-downs are reported
 here (role actual/preferred, detail slots visible; fixture detail strings are
@@ -293,7 +557,7 @@ height as equal gaps above, between and below the rows; any odd integer pixel
 is split between the outer margins. Rows therefore never touch the bitmap edge
 unless the layout is full, and hiding a row produces evenly spaced remaining
 rows instead of stretched proportional boxes. `WidgetRowsTest` verifies every
-row combination at 4x2, 5x2 and 5x3 across all three fonts.
+row combination at 4x2, 5x2 and 5x3 across all nine fonts.
 
 Micro 5's measured ink height can exceed one em cell (`ascent + descent = 34`
 at textPx 33 where `nativePx * 3 = 33`, for example), so stacked forecast
@@ -307,14 +571,16 @@ equal. The before/after emulator captures are in `docs/REPORT-0.8.1.md`.
 
 ## Adding a checked font (maintainers only)
 
-The list is fixed and checked: Press Start 2P is the default, Micro 5 and
-Jersey 15 are bundled. Users cannot load their own fonts.
+The list is fixed and checked: Press Start 2P is the default, and Micro 5,
+Jersey 15, Pixeloid Sans, ProggyClean, Monocraft, Scientifica, Tiny5 and Ark
+Pixel 10 are bundled. Users cannot load their own fonts.
 
 1. **Draw the glyphs on a pixel grid.** Use a consistent square cell grid and
    draw integer-cell pixels only (no fractional/freehand curves or offsets).
    Cover the required characters: digits `0-9`, `A-Z`, `a-z`, `äöüÄÖÜß`, `°`,
-   `:`, `.`, `/`, `-`. Keep each advance width a whole number of cells. Put
-   all glyphs on the same baseline/em box.
+   `:`, `.`, `/`, `-`, `,`, `%`, `+`, `'`, `éèçñåø` (84 characters). Keep each
+   advance width a whole number of cells. Put all glyphs on the same
+   baseline/em box.
 2. **Convert/export a TTF with an open-source font editor.** Use
    [FontForge](https://fontforge.org/) or
    [BitsNPicas](https://github.com/kreativekorp/bitsnpicas) (both OSS).
@@ -332,10 +598,14 @@ Jersey 15 are bundled. Users cannot load their own fonts.
    passes both checks may be added. Do not loosen the checks. Reject any font
    whose licence is not OFL or OSI-approved.
 4. **If it passes, add the files to the fixed list.** Put the TTF in
-   `app/src/main/assets/fonts/` and its OFL text next to it in the same folder.
+   `app/src/main/assets/fonts/` and its licence text (OFL or MIT) next to it in
+   the same folder, with an identical copy in `licenses/`.
    Add an entry to `app/src/main/assets/fonts.json` with `id`, `name`,
    `license`, `gridUnit`, `upm`, `nativePx`, `monospace`, `file` and
-   `licenseFile`, then run:
+   `licenseFile` plus optional `fallbacks` for letters the font lacks or
+   draws too wide, add the licence entry to `LicenceText.kt`, the licence
+   strings, the settings UI id map, all licence docs and the pinned SHA-256 in
+   `scripts/check_fonts.py`, then run:
 
    ```bash
    ~/tools/fonttools-venv/bin/python scripts/check_fonts.py
@@ -394,6 +664,86 @@ Jersey 15 is 4/2/2/2 Compact, 5/3/2/2 Standard and 6/4/2/2 Large (English
 `nativePx` remain mandatory, and all three settings shorten long dates through
 `dateFallbackTexts` down to the row-2 minimum. See "Text size changes the
 text" in [`DECISIONS.md`](DECISIONS.md) for the full tables and checks.
+
+## Nine fonts and the 4x2 widget (0.10.0)
+
+The fixed list now has nine checked fonts. All layout checks use the same
+whole-multiple, non-antialiased, letter-height-matched rules:
+Press Start 2P (nativePx 8, cap 7 cells), Micro 5 (11, 5), Jersey 15 (27, 15),
+Pixeloid Sans (9, 7), ProggyClean (16, 8), Monocraft (18, 14), Scientifica
+(11, 7), Tiny5 (8, 5) and Ark Pixel 10 (10, 7).
+
+- **Layout stays 0.9.0.** `WidgetLayout.kt` is unchanged byte for byte. The
+  new fonts use the existing whole-multiple layout rules without a font
+  switch. Monocraft (nativePx 18, 14-cell capitals, 12 px monospace advance)
+  and ProggyClean (nativePx 16, 7 px advance) are wide on 4x2; all placement
+  boxes stay inside the rows and the 4x2, 5x2, 5x3, launcher, phone and small
+  widget checks pass without clipping.
+- **Tiny5** keeps its unchanged variable original; checks and Android draw
+  the default instance (wght 400, other axes default). Its five-cell capitals
+  make the 4x2 clock and detail row dense.
+- **Academic and wider letters** use the per-font fallback lists above so
+  every measured and drawn character comes from the same font; missing signs
+  are not replaced and are listed there.
+- `WidgetLetterHeightTest`, `WidgetDetailRowTest` (31,104 combinations),
+  `WidgetFontSizingTest` (324 renders), `WidgetRowsTest` (all nine fonts, all
+  16 row combinations at 4x2/5x2/5x3), `WidgetTextSizeTest`,
+  `WidgetTextSizeBalanceTest`, `WidgetTextSizeParityTest` and
+  `WidgetDateFormatLayoutTest` cover all nine fonts. The unchanged 0.9.0
+  layout has a few forecast minima below 5.1 dp on the 4x2 fallback size;
+  the exact cases and values are pinned in `WidgetLetterHeightTest` and
+  listed in [`TESTING.md`](TESTING.md), including Pixeloid Sans 7 px and
+  ProggyClean 8 px at 320 dpi. The negative check with a deliberately wrong
+  `nativePx` in `fonts.json` fails both `scripts/check_font_grid.py` and
+  `scripts/check_font_render.py`.
+- All 52 existing widget and readability reference pictures stay
+  byte-identical; only the two settings reference pictures grew with the six
+  extra font rows, and new reference pictures were added for the new fonts
+  only.
+
+## Letter fallbacks (0.10.0)
+
+`app/src/main/assets/fonts.json` may carry a `fallbacks` object per font. The
+six 0.10.0 entries have one (empty where no replacement is needed); the three
+original entries have no list, so `FontTextFallback.apply` returns the very
+same `String` instance for them. `WidgetBitmapRenderer.prepare` applies the
+list once to every text before layout measurement and drawing: clock, date and
+date fallbacks, place and temperature, stale marker, detail text/short text/
+reference, forecast label/temperature and brand. The measured and drawn text
+is the same string. The screen-reader description, settings, provider and
+stored snapshot keep the original spelling. Decomposition supplies most base
+letters; entries such as `Ł -> L`, `đ -> d`, `Œ -> OE` and `Ĳ -> IJ` are
+explicit, and two-letter replacements are used only where the font has no
+usable single glyph.
+
+| Font | Fallback entries | Examples |
+|---|---:|---|
+| Pixeloid Sans | 0 | no missing or too-wide letters |
+| ProggyClean | 101 | Latin Extended-A missing; `Ł -> L`, `Ř -> R`, `Ş -> S`, `Œ -> OE`, `Ĳ -> IJ` |
+| Monocraft | 12 | `Đ -> D`, `đ -> d`, `Ħ -> H`, `ħ -> h`, `Į -> I`, `į -> i`, `Ŋ -> N`, `ŋ -> n`, `Ŗ -> R`, `ŗ -> r`, `Ų -> U`, `ų -> u` |
+| Scientifica | 45 | double advance (11 instead of 5 cells) mapped to base letters; the two-letter ligatures `Œ`/`Ĳ` stay because the font has usable glyphs for them |
+| Tiny5 | 0 | no missing or too-wide letters |
+| Ark Pixel 10 | 0 | no missing or too-wide letters |
+
+Signs that are not letters are never replaced; the missing ones per font are
+listed here:
+- Pixeloid Sans (11): U+02C6, U+02C7, U+02D8, U+02D9, U+02DA, U+02DB, U+02DC,
+  U+02DD, U+0300, U+0301, U+0326.
+- ProggyClean (24): the 11 above plus U+2013, U+2014, U+2018, U+2019, U+201A,
+  U+201C, U+201D, U+201E, U+2022, U+2026, U+2039, U+203A, U+2122.
+- Monocraft (10): U+02C6, U+02C7, U+02D8, U+02DA, U+02DB, U+02DC, U+02DD,
+  U+0300, U+0301, U+0326.
+- Scientifica (9): U+02C6, U+02D8, U+02D9, U+02DB, U+02DC, U+02DD, U+0300,
+  U+0301, U+0326.
+- Tiny5: none.
+- Ark Pixel 10 (14): U+02C6, U+02C7, U+02D8, U+02D9, U+02DA, U+02DB, U+02DC,
+  U+02DD, U+0300, U+0301, U+0326, U+2039, U+203A, U+20AC.
+
+`scripts/check_fonts.py` measures every letter in `DRAWABLE_RANGES`: it must
+be present at a normal width (at most 1.5 times the larger of its base width
+and the median ASCII letter width), or have exactly one needed fallback entry;
+a missing entry, an unneeded entry (including any sign entry), or a bad target
+fails. It also pins the SHA-256 of all nine font files.
 
 ## Why the old font was replaced
 

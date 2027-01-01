@@ -279,7 +279,7 @@ class WidgetFontSizingTest {
     @Test
     fun `every checked font sizes cleanly for every text size widget and locale`() {
         val fonts = FontCatalog.load(context).fonts
-        assertEquals(3, fonts.size)
+        assertEquals(9, fonts.size)
         val now = Instant.parse("2026-12-17T10:05:00Z").toEpochMilli()
         val density = 2.75f
         val report = ArrayList<String>()

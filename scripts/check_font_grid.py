@@ -6,7 +6,8 @@ The pixel grid unit is the greatest common divisor (GCD) of all absolute
 coordinates of the outline points (on-curve and off-curve, including
 decomposed composite glyphs) of the used glyphs.  A candidate passes only if:
 
-* every required character is present with a non-empty outline,
+* every one of the 84 required characters (digits, A-Z, a-z, umlauts and
+  ß, degree, punctuation, accents) is present with a non-empty outline,
 * every point coordinate is an integer,
 * the grid unit is greater than 1 (a 1-unit grid is just the trivial integer
   lattice and is not a pixel font),
@@ -21,15 +22,17 @@ nearest in-range value) before their outlines are inspected.
 Usage:
     ~/tools/fonttools-venv/bin/python scripts/check_font_grid.py [FONT.ttf ...]
 
-With no arguments the bundled fonts in app/src/main/assets/fonts/ are checked.
-The script prints the grid unit and native px size for every font and exits 0
-only when every checked font passes.
+With no arguments every bundled font in app/src/main/assets/fonts/ is checked
+and its grid unit, upm and native px size must match the entry in
+app/src/main/assets/fonts.json. The script prints the grid unit and native px
+size for every font and exits 0 only when every checked font passes.
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import math
 import os
 import sys
@@ -68,11 +71,14 @@ REQUIRED_CHARS = (
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     "abcdefghijklmnopqrstuvwxyz"
     "äöüÄÖÜß"
-    "°:./-"
+    "°:./-,%+'"
+    "éèçñåø"
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-FONT_DIR = ROOT / "app" / "src" / "main" / "assets" / "fonts"
+ASSET_ROOT = ROOT / "app" / "src" / "main" / "assets"
+FONT_DIR = ASSET_ROOT / "fonts"
+CATALOG_PATH = ASSET_ROOT / "fonts.json"
 
 
 def default_font_paths() -> List[Path]:
@@ -80,6 +86,41 @@ def default_font_paths() -> List[Path]:
     if not fonts:
         raise SystemExit(f"No font found in {FONT_DIR}")
     return fonts
+
+
+def catalog_entries() -> Dict[str, Dict[str, object]]:
+    if not CATALOG_PATH.is_file():
+        return {}
+    data = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    entries: Dict[str, Dict[str, object]] = {}
+    for entry in data.get("fonts", []):
+        if not isinstance(entry, dict):
+            continue
+        file_rel = entry.get("file")
+        if isinstance(file_rel, str):
+            entries[file_rel] = entry
+    return entries
+
+
+def check_catalog_entry(result: Dict[str, object], entry: Dict[str, object]) -> None:
+    """A bundled font must match the grid and nativePx declared in fonts.json."""
+    failures = result["failures"]
+    assert isinstance(failures, list)
+    native = result["native_px"]
+    declared_native = entry.get("nativePx")
+    if native is None or float(native) != float(declared_native):
+        failures.append(
+            f"fonts.json nativePx {declared_native} does not match grid check nativePx {native}"
+        )
+    if result["grid"] != entry.get("gridUnit"):
+        failures.append(
+            f"fonts.json gridUnit {entry.get('gridUnit')} does not match grid check grid {result['grid']}"
+        )
+    if result["units_per_em"] != entry.get("upm"):
+        failures.append(
+            f"fonts.json upm {entry.get('upm')} does not match grid check upm {result['units_per_em']}"
+        )
+    result["passed"] = not failures
 
 
 def _record_points(pen_value: Sequence[Tuple[str, Tuple[object, ...]]]) -> List[Tuple[float, float]]:
@@ -292,7 +333,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    bundled = not args.fonts
     paths = args.fonts or default_font_paths()
+    catalog = catalog_entries() if bundled else {}
     results = []
     for path in paths:
         if not path.is_file():
@@ -301,6 +344,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"OVERALL: FAIL")
             return 1
         result = analyze_font(path, args.instance_wght)
+        if bundled:
+            entry = catalog.get(f"fonts/{path.name}")
+            if entry is None:
+                result["failures"].append(
+                    f"bundled font fonts/{path.name} is missing from fonts.json"
+                )
+                result["passed"] = False
+            else:
+                check_catalog_entry(result, entry)
         print_result(result)
         results.append(result)
         print()

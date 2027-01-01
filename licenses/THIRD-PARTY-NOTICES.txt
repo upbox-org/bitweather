@@ -37,10 +37,14 @@ inside the APK.
 
 Pixel fonts
 -----------
-The bundled fonts Press Start 2P, Micro 5 and Jersey 15 are licensed under the
-SIL Open Font License, Version 1.1. Their unchanged OFL texts are shipped in
-assets/fonts/ next to the TTF files (PressStart2P-OFL.txt, Micro5-OFL.txt,
-Jersey15-OFL.txt) and mirrored in the repository's licenses/ directory.
+The bundled fonts Press Start 2P, Micro 5, Jersey 15, Pixeloid Sans,
+Monocraft, Scientifica, Tiny5 and Ark Pixel 10 are licensed under the SIL Open
+Font License, Version 1.1. ProggyClean is licensed under the MIT License.
+Their unchanged licence texts are shipped in assets/fonts/ next to the TTF
+files (PressStart2P-OFL.txt, Micro5-OFL.txt, Jersey15-OFL.txt,
+PixeloidSans-OFL.txt, ProggyClean-MIT.txt, Monocraft-OFL.txt,
+Scientifica-OFL.txt, Tiny5-OFL.txt, ArkPixel10-OFL.txt) and mirrored in the
+repository's licenses/ directory.
 
 Icons and images
 ----------------

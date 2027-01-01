@@ -32,7 +32,10 @@ import kotlin.math.roundToInt
 @Config(sdk = [36])
 class WidgetLayoutRobustnessTest {
     private val context: Context = RuntimeEnvironment.getApplication()
-    private val fonts = listOf("press-start-2p", "micro5", "jersey15")
+    private val fonts = listOf(
+        "press-start-2p", "micro5", "jersey15", "pixeloid-sans", "proggyclean",
+        "monocraft", "scientifica", "tiny5", "ark-pixel-10",
+    )
     private val wednesday = Instant.parse("2026-12-30T09:05:00Z").toEpochMilli()
     private val berlin = ZoneId.of("Europe/Berlin")
 

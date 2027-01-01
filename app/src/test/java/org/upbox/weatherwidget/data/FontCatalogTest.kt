@@ -47,10 +47,17 @@ class FontCatalogTest {
             val licenseText = context.assets.open(font.licenseFile)
                 .bufferedReader(Charsets.UTF_8)
                 .use { it.readText() }
-            assertTrue(
-                "OFL text missing for ${font.id}",
-                licenseText.uppercase().contains("SIL OPEN FONT LICENSE"),
-            )
+            if (font.license == "MIT") {
+                assertTrue(
+                    "MIT text missing for ${font.id}",
+                    licenseText.contains("Permission is hereby granted, free of charge"),
+                )
+            } else {
+                assertTrue(
+                    "OFL text missing for ${font.id}",
+                    licenseText.uppercase().contains("SIL OPEN FONT LICENSE"),
+                )
+            }
         }
 
         val pressStart = catalog.resolve(FontCatalog.DEFAULT_FONT_ID)
@@ -61,6 +68,8 @@ class FontCatalogTest {
         assertEquals(8, pressStart.nativePx)
         assertTrue(pressStart.monospace)
         assertEquals(FontCatalog.DEFAULT_FONT_ID, catalog.resolve("unknown-id").id)
+        assertEquals(FontCatalog.DEFAULT_FONT_ID, catalog.resolve("").id)
+        assertEquals(FontCatalog.DEFAULT_FONT_ID, catalog.resolve(null).id)
 
         val micro5 = catalog.resolve("micro5")
         assertEquals("Micro 5", micro5.name)
@@ -78,10 +87,46 @@ class FontCatalogTest {
         assertEquals(27, jersey15.nativePx)
         assertFalse(jersey15.monospace)
 
+        val expected = listOf(
+            listOf("pixeloid-sans", "Pixeloid Sans", "OFL-1.1", "204", "1836", "9", "false"),
+            listOf("proggyclean", "ProggyClean", "MIT", "128", "2048", "16", "true"),
+            listOf("monocraft", "Monocraft", "OFL-1.1", "60", "1080", "18", "true"),
+            listOf("scientifica", "Scientifica", "OFL-1.1", "100", "1100", "11", "true"),
+            listOf("tiny5", "Tiny5", "OFL-1.1", "128", "1024", "8", "false"),
+            listOf("ark-pixel-10", "Ark Pixel 10", "OFL-1.1", "100", "1000", "10", "false"),
+        )
+        for (row in expected) {
+            val font = catalog.resolve(row[0])
+            assertEquals(row[1], font.name)
+            assertEquals(row[2], font.license)
+            assertEquals(row[3].toInt(), font.gridUnit)
+            assertEquals(row[4].toInt(), font.upm)
+            assertEquals(row[5].toInt(), font.nativePx)
+            assertEquals(row[6].toBoolean(), font.monospace)
+        }
+
         assertEquals(
-            listOf("press-start-2p", "micro5", "jersey15"),
+            listOf(
+                "press-start-2p", "micro5", "jersey15", "pixeloid-sans", "proggyclean",
+                "monocraft", "scientifica", "tiny5", "ark-pixel-10",
+            ),
             catalog.fonts.map { it.id },
         )
+    }
+
+    @Test
+    fun `unknown and missing stored font falls back to the default`() {
+        val catalog = FontCatalog.load(context)
+        val settings = SharedPrefsWeatherSettings(context)
+        for (stored in listOf("unknown-font", "pixeloid")) {
+            settings.fontId = stored
+            assertEquals(stored, settings.fontId)
+            assertEquals("press-start-2p", catalog.resolve(settings.fontId).id)
+            assertEquals("Press Start 2P", catalog.resolve(settings.fontId).name)
+        }
+        settings.fontId = ""
+        assertEquals("press-start-2p", settings.fontId)
+        assertEquals("press-start-2p", catalog.resolve(settings.fontId).id)
     }
 
     companion object {

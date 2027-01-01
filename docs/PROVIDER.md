@@ -68,7 +68,7 @@ and comes from the existing repository cache
 | `current.condition` | existing `Condition` enum name, e.g. `"CLOUDY"`, `"RAIN"` |
 | `current.isDay` | boolean from `Current.isDay` |
 | `daily[]` | all cached daily entries passed through unchanged, with `date`, rounded integer `max`/`min` in the selected unit, and `condition` enum name; guaranteed minimum is 5 entries (Open-Meteo requests `forecast_days=8` and caches 8 entries, so at least 7 remain after one day of stale data) |
-| `font.nativePx` | native pixel size of the active checked font (`upm / gridUnit`; `8` for the default Press Start 2P, `11` for Micro 5 and `27` for Jersey 15) |
+| `font.nativePx` | native pixel size of the active checked font (`upm / gridUnit`; `8` for the default Press Start 2P, `11` for Micro 5, `27` for Jersey 15, `9` for Pixeloid Sans, `16` for ProggyClean, `18` for Monocraft, `11` for Scientifica, `8` for Tiny5 and `10` for Ark Pixel 10) |
 
 All temperatures are converted on read using the current temperature-unit
 setting; the cached snapshot itself remains in Celsius. `daily[].condition`
@@ -186,8 +186,10 @@ original keys; the new keys are omitted rather than emitted as `0` or guesses.
 
 `ContentResolver.openFileDescriptor(uri, "r")` / `openInputStream(uri)` (the
 provider's `openFile("r")`) returns the active font TTF from the fixed checked
-list in `app/src/main/assets/fonts.json` (`press-start-2p`, `micro5` or
-`jersey15`; all SIL Open Font License 1.1; see [`FONT.md`](FONT.md)). The
+list in `app/src/main/assets/fonts.json` (`press-start-2p`, `micro5`,
+`jersey15`, `pixeloid-sans`, `proggyclean`, `monocraft`, `scientifica`,
+`tiny5` or `ark-pixel-10`; SIL Open Font License 1.1, except ProggyClean under
+MIT; see [`FONT.md`](FONT.md)). The
 default is Press Start 2P Regular (`app/src/main/assets/fonts/press_start_2p.ttf`).
 Its MIME type is `font/ttf`. The selected font is
 changed in the settings screen **Font** entry; a change calls `notifyChange`

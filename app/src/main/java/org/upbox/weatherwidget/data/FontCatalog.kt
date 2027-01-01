@@ -25,6 +25,8 @@ data class FontEntry(
     val monospace: Boolean,
     val file: String,
     val licenseFile: String,
+    /** Letters this font cannot draw normally, mapped to letters it can draw. */
+    val fallbacks: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -71,6 +73,14 @@ class FontCatalog private constructor(
                 }
                 require(font.file.startsWith("fonts/") && font.licenseFile.startsWith("fonts/")) {
                     "font files must be under assets/fonts/: ${font.id}"
+                }
+                font.fallbacks.forEach { (from, to) ->
+                    require(from.codePointCount(0, from.length) == 1 && from.isNotEmpty()) {
+                        "font fallback keys must be one character: ${font.id}"
+                    }
+                    require(to.isNotEmpty()) {
+                        "font fallback targets must not be empty: ${font.id}"
+                    }
                 }
             }
             return FontCatalog(parsed.default, parsed.fonts)

@@ -1944,3 +1944,75 @@ per-widget state file of first seen time and the silent first configure call;
 a later configure call or an update marks the widget placed and opens
 bitweather's Settings, while a new widget stays silent so Launcher3 still
 calls the configure activity and learns its cell size.
+
+## 2027-01-01 - Six more checked pixel fonts (0.10.0)
+
+**List and default.** The fixed list in `app/src/main/assets/fonts.json` gains
+Pixeloid Sans, ProggyClean, Monocraft, Scientifica, Tiny5 and Ark Pixel 10
+after the three existing fonts. Press Start 2P stays the default; an unknown
+or blank stored font id resolves to it exactly as before (tests in
+`FontCatalogTest` and the provider fallback test). All nine fonts pass the
+extended checks with 84 required characters (`0-9 A-Z a-z äöüÄÖÜß ° : . / - ,
+% + ' é è ç ñ å ø`), integer grid units, whole `nativePx` values and the
+native-vs-4x FreeType crispness proof with zero mismatched pixels.
+
+**Licences first.** Pixeloid Sans is the unchanged original from the official
+Pixeloid 1.0 archive, OFL 1.1 with Reserved Font Name "Pixeloid" (shipped
+unchanged under its own name). ProggyClean is the unchanged original from
+`bluescan/proggyfonts`, MIT License, no Reserved Font Name. Monocraft is the
+unchanged v4.2.1 original, OFL 1.1, copyright Idrees Hassan, no Reserved Font
+Name. Scientifica is the unchanged v2.3 original, OFL 1.1, copyright 2020
+Akshay Oppiliappan, no Reserved Font Name (the font name table says 2021).
+Tiny5 is the unchanged variable original from Google Fonts, OFL 1.1, no
+Reserved Font Name; the author repository's current OFL text with the 2026
+copyright line is shipped. Ark Pixel 10 is the unchanged proportional latin
+TTF from the 2026.11.10 release, OFL 1.1, copyright 2021 TakWolf, no Reserved
+Font Name. Licence texts sit next to each TTF and as identical copies in
+`licenses/`; the bundled licence page lists all nine entries and ProggyClean
+is noted as MIT in the app, README, development docs and third-party notices.
+
+**Checks.** `check_font_grid.py` requires all 84 characters and, without
+arguments, compares every bundled font with its `fonts.json` gridUnit, upm
+and nativePx. `check_font_render.py` checks every bundled font and its
+declared nativePx; a deliberately wrong nativePx makes both checks fail.
+`check_fonts.py` validates OFL and MIT texts, tolerates real-world spelling
+differences between the font name table and the official licence copyright
+line while still requiring the holder tokens, pins the SHA-256 of all nine
+font files, and checks every letter in `DRAWABLE_RANGES` against the font's
+normal width or its required fallback entry (unneeded entries fail too). The
+static regular Tiny5 from the author repository was checked and rejected
+because its 13 advances and 78 glyph renderings differ from the bundled
+variable default instance. The gate also runs `check_font_render.py`.
+
+**Layout and letter fallbacks.** `WidgetLayout.kt` is byte-for-byte identical
+to 0.9.0 (`git diff --stat 849f664 -- app/src/main/java/org/upbox/weatherwidget/WidgetLayout.kt`
+is empty); the layout changes of the first round were withdrawn. Fonts can
+carry a `fallbacks` map in `fonts.json`; one application point in
+`WidgetBitmapRenderer.prepare` maps every measured and drawn string through
+`FontTextFallback` before layout, while screen-reader text, settings, provider
+and stored data keep the original spelling. Old fonts have no list and return
+the same String instance. ProggyClean needs 101 letter entries, Monocraft 12
+and Scientifica 45 (its double-width letters); Pixeloid Sans, Tiny5 and Ark
+Pixel 10 need none, and missing non-letter signs are listed in `docs/FONT.md`
+instead of being replaced. The unchanged 0.9.0 layout has the following
+pinned 4x2 fallback minimum values in `WidgetLetterHeightTest`: Pixeloid Sans
+7 px and ProggyClean 8 px at 320 dpi, ProggyClean 16 px at 560 dpi, Monocraft
+14 px at 480 dpi, Scientifica 7 px at 320 dpi, and Ark Pixel 10 7 px at
+320 dpi and 14 px at 480 dpi; all other cases keep the full 5.1 dp minimum.
+The forecast-icon test pins Press Start 2P's 0.9.0 16 px icon and 21 px
+digits at 4x2 fallback and 440 dpi. `WidgetStyleRenderTest` pins the one
+0.9.0 outline step-down on its 1080x420 plan: Monocraft at Standard uses 6
+cells without outline and 5 with outline, while all other font and text-size
+pairs keep the same clock step in Off, Shadow and Outline.
+
+**Settings and references.** The font list stays the same vertical radio
+group with pixel samples, now nine entries; the page scrolls on phones. An
+alternative (a spinner or a two-column grid) was considered but not built to
+keep the look of today. The 52 old widget and readability reference images
+from 849f664 stay byte-identical. Two settings references changed only in
+height because six new radio rows appear (`settings_en.png` 411x3997,
+`settings_de.png` 411x4011). New references exist only for the six new fonts
+(36 widget + 36 readability images); after recording them again with the
+restored 0.9.0 layout none of the 126 reference files changed. The emulator
+Maestro flow still selects the three original fonts and was not run for this
+task.

@@ -152,7 +152,10 @@ class WidgetDatePattern private constructor(
         const val MAX_LENGTH = 30
         const val DEFAULT_PATTERN = "ddd., dd.mm.yyyy"
 
-        /** Characters present in all three bundled pixel fonts. */
+        /**
+         * Characters the original three bundled pixel fonts draw; newer fonts
+         * map missing or double-width letters through their fallback lists.
+         */
         private val DRAWABLE_RANGES = listOf(
             0x0020..0x007E,
             0x00A0..0x00A3,

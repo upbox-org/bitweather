@@ -40,10 +40,16 @@ directly and does not depend on the provider.
   forecast columns (today plus localized weekdays, 16x16 icons, high/low,
   skipping past dates).
 - **Strict pixel grid:** all text uses whole multiples of the active font's
-  `nativePx` (Press Start 2P 8, Micro 5 11, Jersey 15 27) with antialiasing
-  off, and weather and metric icons are scaled by nearest-neighbour integer
-  factors. Fonts are a fixed, checked list in `app/src/main/assets/fonts.json`;
-  user fonts are not supported.
+  `nativePx` (Press Start 2P 8, Micro 5 11, Jersey 15 27, Pixeloid Sans 9,
+  ProggyClean 16, Monocraft 18, Scientifica 11, Tiny5 8, Ark Pixel 10 10) with
+  antialiasing off, and weather and metric icons are scaled by
+  nearest-neighbour integer factors. Fonts are a fixed, checked list in
+  `app/src/main/assets/fonts.json`; user fonts are not supported.
+- **Letter fallbacks:** each new font may list letters it lacks or draws too
+  wide in `fonts.json` (`fallbacks`). The widget maps them once before layout
+  measurement and drawing to base letters from the same font, while settings,
+  provider, stored data and the screen-reader description keep the original
+  spelling. The three original fonts have no list and are unchanged.
 - **Layout planner:** text is measured with the active font's real advances and
   vertical ink metrics; sizes stay whole multiples of `nativePx` and step down
   rather than clip. The planner also redistributes height when rows are turned
@@ -425,10 +431,11 @@ defaults, default Outline and stored Off/Shadow/Outline preserved), the
 default/example pack validation and the doc-to-example-pack
 check in `scripts/check.sh`, plus widget tests for integer nearest-neighbour
 scaling, exact-size bitmap rendering with zero antialiasing, zero clipping at
-4x2/5x2/5x3 for every checked font (Press Start 2P, Micro 5, Jersey 15) ×
+4x2/5x2/5x3 for every checked font (Press Start 2P, Micro 5, Jersey 15,
+Pixeloid Sans, ProggyClean, Monocraft, Scientifica, Tiny5, Ark Pixel 10) ×
 Compact/Standard/Large × English/German, every row switch combination at 4x2,
-5x2 and 5x3 with Press Start 2P, Micro 5 and Jersey 15 (equal visible row gaps
-and no edge contact unless full), Micro 5 line-pitch checks, 3/4/5 forecast days,
+5x2 and 5x3 with all nine fonts (equal visible row gaps and no edge contact
+unless full), Micro 5 line-pitch checks, 3/4/5 forecast days,
 English and German date/time formats (including 12 h/24 h), pressure
 conversion, tap-target selection and uninstall fallback, reset confirmation
 restoring defaults, colour parsing/validation, contrast choice,
@@ -465,8 +472,8 @@ app/                         Android application module
   src/main/java/...          MainActivity, ConfigActivity, WeatherIcons, standalone
                               widget provider, bitmap renderer, layout planner,
                               labels, Breezy forecast intents/tap resolver and clock ticker
-  src/main/assets/fonts.json Fixed list of checked pixel fonts (default: press-start-2p; micro5, jersey15)
-  src/main/assets/fonts/     Checked Press Start 2P, Micro 5, Jersey 15 TTFs and OFL texts
+  src/main/assets/fonts.json Fixed list of checked pixel fonts (default: press-start-2p; eight more)
+  src/main/assets/fonts/     Checked TTFs and licence texts for all nine pixel fonts
   src/main/assets/iconpack/  Built-in colour pack with approved colour art (generated)
   src/main/assets/iconpack-mono/ Built-in white mono placeholder pack (generated)
   src/main/assets/iconpack-dark/ Built-in outline-free dark mono placeholder pack (generated)
@@ -495,7 +502,7 @@ docs/REPORT-0.8.1.md         0.8.1 historical report with 0.8.2 correction notes
 docs/REPORT-0.8.2.md         0.8.2 edge gate, scores, white before/after, golden changes
 CHANGELOG.md                 Keep a Changelog history 0.1.0 to 0.8.2
 gradle/libs.versions.toml    Version catalog
-licenses/                    Third-party licence texts (Press Start 2P, Micro 5, Jersey 15 OFL, Robolectric, Roborazzi)
+licenses/                    Third-party licence texts (nine font licences, Robolectric, Roborazzi)
 scripts/env.sh               Toolchain discovery environment
 scripts/check.sh             Lint + tests + assemble debug gate
 scripts/check_static.sh      Python-only checks shared by check.sh and the release workflow
@@ -528,15 +535,15 @@ bitweather is free software licensed under the GNU General Public License,
 version 3 or (at your option) any later version (`GPL-3.0-or-later`). See
 [`../LICENSE`](../LICENSE). Source files carry SPDX licence identifiers.
 
-The bundled **Press Start 2P**, **Micro 5** and **Jersey 15** pixel fonts
-are licensed under the SIL Open Font License 1.1; each licence text is next to
-the font at `app/src/main/assets/fonts/PressStart2P-OFL.txt`,
-`Micro5-OFL.txt` and `Jersey15-OFL.txt` (identical copies in
-[`../licenses/`](../licenses/): `PressStart2P-OFL.txt`, `Micro5-OFL.txt`,
-`Jersey15-OFL.txt`). Pixelify Sans (0.2.0) was removed in 0.3.0, and Silkscreen
-and VT323 were rejected in 0.5.0, because they failed the pixel-grid check
-(grid unit 1). Test-only Robolectric and Roborazzi and their licence texts are
-documented in [`../licenses/README.md`](../licenses/README.md).
+The bundled **Press Start 2P**, **Micro 5**, **Jersey 15**, **Pixeloid Sans**,
+**Monocraft**, **Scientifica**, **Tiny5** and **Ark Pixel 10** pixel fonts are
+licensed under the SIL Open Font License 1.1; **ProggyClean** is licensed under
+the MIT License. Each licence text is next to its font at
+`app/src/main/assets/fonts/` (identical copies in
+[`../licenses/`](../licenses/)). Pixelify Sans (0.2.0) was removed in 0.3.0,
+and Silkscreen and VT323 were rejected in 0.5.0, because they failed the
+pixel-grid check (grid unit 1). Test-only Robolectric and Roborazzi and their
+licence texts are documented in [`../licenses/README.md`](../licenses/README.md).
 
 ## Credits
 
@@ -547,6 +554,10 @@ documented in [`../licenses/README.md`](../licenses/README.md).
   under the SIL Open Font License 1.1. It is the default font.
 - **Micro 5** and **Jersey 15** by The Soft Type Project Authors, distributed
   via [google/fonts](https://github.com/google/fonts) (`ofl/micro5`,
-  `ofl/jersey15`) under the SIL Open Font License 1.1. They are part of the
-  fixed checked list (see [`FONT.md`](FONT.md)).
+  `ofl/jersey15`) under the SIL Open Font License 1.1.
+- **Pixeloid Sans** by GGBotNet, **ProggyClean** by Tristan Grimmer (MIT),
+  **Monocraft** by Idrees Hassan, **Scientifica** by Akshay Oppiliappan,
+  **Tiny5** by The Tiny5 Project Authors and **Ark Pixel 10** by TakWolf, from
+  their authors' official sources under the SIL Open Font License 1.1 or MIT.
+  All nine are part of the fixed checked list (see [`FONT.md`](FONT.md)).
 - Built with the Android Open Source Project SDK, Kotlin and Gradle.

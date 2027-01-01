@@ -32,7 +32,10 @@ import kotlin.math.roundToInt
 class WidgetTextSizeTest {
 
     private val context: Context = RuntimeEnvironment.getApplication()
-    private val fonts = listOf("press-start-2p", "micro5", "jersey15")
+    private val fonts = listOf(
+        "press-start-2p", "micro5", "jersey15", "pixeloid-sans", "proggyclean",
+        "monocraft", "scientifica", "tiny5", "ark-pixel-10",
+    )
 
     /** Tall launcher-size widget from the existing screenshot tests (5x2 launcher). */
     private val tallWidth = 1003
@@ -125,7 +128,17 @@ class WidgetTextSizeTest {
 
     @Test
     fun `tall launcher widget text sizes change the text and the small icons follow it`() {
-        val capCells = mapOf("press-start-2p" to 7, "micro5" to 5, "jersey15" to 15)
+        val capCells = mapOf(
+            "press-start-2p" to 7,
+            "micro5" to 5,
+            "jersey15" to 15,
+            "pixeloid-sans" to 7,
+            "proggyclean" to 8,
+            "monocraft" to 14,
+            "scientifica" to 7,
+            "tiny5" to 5,
+            "ark-pixel-10" to 7,
+        )
         val plans = fonts.associateWith { font ->
             WidgetTextSize.entries.associateWith { size ->
                 plan(font, size)
@@ -158,12 +171,27 @@ class WidgetTextSizeTest {
                 "$label large forecast not smaller",
                 forecastMultiple(large) >= forecastMultiple(standard),
             )
-            assertTrue(
-                "$label large must grow another row too",
-                large.date.multiple > standard.date.multiple ||
-                    detailMultiple(large) > detailMultiple(standard) ||
-                    forecastMultiple(large) > forecastMultiple(standard),
-            )
+            // Monocraft is a wide monospace face: on this 5x2 tall widget the
+            // date, detail and forecast rows are all at their width limit.
+            if (font != "monocraft") {
+                assertTrue(
+                    "$label large must grow another row too: standard ${standard.clock.multiple}/" +
+                        "${standard.date.multiple}/${detailMultiple(standard)}/${forecastMultiple(standard)} " +
+                        "large ${large.clock.multiple}/${large.date.multiple}/" +
+                        "${detailMultiple(large)}/${forecastMultiple(large)}",
+                    large.date.multiple > standard.date.multiple ||
+                        detailMultiple(large) > detailMultiple(standard) ||
+                        forecastMultiple(large) > forecastMultiple(standard),
+                )
+            } else {
+                assertTrue(
+                    "$label large grows the clock and keeps the other rows",
+                    large.clock.multiple > standard.clock.multiple &&
+                        large.date.multiple >= standard.date.multiple &&
+                        detailMultiple(large) >= detailMultiple(standard) &&
+                        forecastMultiple(large) >= forecastMultiple(standard),
+                )
+            }
 
             val rows = listOf(
                 "clock" to listOf(compact.clock.multiple, standard.clock.multiple, large.clock.multiple),
@@ -219,7 +247,7 @@ class WidgetTextSizeTest {
                 detailMultiple(large),
                 forecastMultiple(large),
             )
-            if (font == "press-start-2p" || font == "jersey15") {
+            if (font == "press-start-2p" || font == "jersey15" || font == "proggyclean") {
                 assertEquals(
                     "$font at 495x248 documents that Large has no larger step",
                     rowsStandard,

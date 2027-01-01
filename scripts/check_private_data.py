@@ -37,7 +37,8 @@ ALLOWED_COORDINATES: dict[Decimal, str] = {
     for place, values in PUBLIC_PLACES.items()
     for value in values
 }
-ALLOWED_EMAILS = {"cody@zone38.net"}
+# Public author contacts in unchanged upstream font licence texts.
+ALLOWED_EMAILS = {"cody@zone38.net", "nerdy@peppe.rs"}
 
 HIGH_PRECISION = re.compile(r"(?<![\d.])-?\d{1,3}\.\d{3,}(?!\d)")
 COORD_ASSIGN = re.compile(
