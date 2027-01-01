@@ -104,6 +104,7 @@
     <string name="config_icon_pack_installed_broken_no_widget">Das installierte Symbolpaket verstößt gegen eine Regel.</string>
     <string name="config_icon_pack_checking">Symbolpaket wird geprüft…</string>
     <string name="config_icon_pack_installed">Symbolpaket installiert: %1$s</string>
+    <string name="config_icon_pack_installed_fallback">Installiert</string>
     <string name="config_icon_pack_failed">Das Symbolpaket wurde nicht installiert. Das vorherige Paket bleibt aktiv.</string>
     <string name="config_icon_pack_details_english">Die Details sind auf Englisch, damit du sie der Person oder der KI schicken kannst, die das Paket gebaut hat:</string>
     <string name="config_icon_pack_wrong_folder">In diesem Ordner fehlt pack.json. Wähle den Ordner, in dem pack.json direkt liegt.</string>

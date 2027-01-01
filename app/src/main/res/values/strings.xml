@@ -105,6 +105,7 @@
     <string name="config_icon_pack_installed_broken_no_widget">The installed icon pack breaks a rule.</string>
     <string name="config_icon_pack_checking">Checking icon pack…</string>
     <string name="config_icon_pack_installed">Icon pack installed: %1$s</string>
+    <string name="config_icon_pack_installed_fallback">Installed</string>
     <string name="config_icon_pack_failed">The icon pack was not installed. The previous pack is still in use.</string>
     <string name="config_icon_pack_details_english">You can send these details to the person or the AI that made the pack:</string>
     <string name="config_icon_pack_wrong_folder">This folder has no pack.json. Choose the folder that contains pack.json directly.</string>

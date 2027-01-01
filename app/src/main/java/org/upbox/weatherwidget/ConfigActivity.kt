@@ -1004,7 +1004,8 @@ class ConfigActivity : Activity() {
             addOption(builtin.id, label, selection == builtin.id)
         }
         if (iconPackStore.hasInstalledPack()) {
-            val name = iconPackStore.installedMetadata()?.name ?: "Installed"
+            val name = iconPackStore.installedMetadata()?.name
+                ?: getString(R.string.config_icon_pack_installed_fallback)
             addOption("custom", name, selection == "custom")
         }
         renderIconPackStatus()

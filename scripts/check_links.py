@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 import tempfile
 import unicodedata
@@ -112,7 +113,27 @@ def anchors_for(path: Path) -> set[str]:
     return anchors
 
 
-def markdown_files(base: Path) -> list[Path]:
+def markdown_files(base: Path, tracked_only: bool = True) -> list[Path]:
+    if tracked_only:
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(base), "ls-files", "-z"],
+                capture_output=True,
+                check=False,
+            )
+        except OSError:
+            proc = None
+        if proc is not None and proc.returncode == 0:
+            files = []
+            for name in proc.stdout.decode("utf-8", errors="surrogateescape").split("\0"):
+                if not name or not name.endswith(".md"):
+                    continue
+                path = base / name
+                if any(part in SKIP_DIRS for part in path.relative_to(base).parts):
+                    continue
+                if path.is_file():
+                    files.append(path)
+            return sorted(files)
     files = []
     for path in sorted(base.rglob("*.md")):
         if any(part in SKIP_DIRS for part in path.relative_to(base).parts):
@@ -266,9 +287,28 @@ def self_test() -> int:
         if run(base, quiet=True) == 0:
             print("SELF-TEST FAIL: broken fixture was accepted")
             return 1
+
+        # Only tracked Markdown files are read when the folder is a Git repo.
+        (base / "README.md").write_text(
+            "# Title\n\n[ok](docs/other.md#part-two)\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "-C", str(base), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(base), "add", "README.md", "docs"], check=True)
+        (base / "untracked_broken.md").write_text(
+            "See `docs/missing.md`.\n", encoding="utf-8"
+        )
+        if run(base, quiet=True) != 0:
+            print("SELF-TEST FAIL: untracked Markdown file was read")
+            return 1
+        subprocess.run(["git", "-C", str(base), "add", "untracked_broken.md"], check=True)
+        if run(base, quiet=True) == 0:
+            print("SELF-TEST FAIL: tracked broken Markdown file was accepted")
+            return 1
         print(
             "SELF-TEST PASS: valid links and backticked paths pass; "
-            "missing files, images, anchors and backticked paths fail"
+            "missing files, images, anchors and backticked paths fail; "
+            "untracked Markdown is ignored and tracked Markdown is checked"
         )
     return 0
 
