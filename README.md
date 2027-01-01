@@ -56,6 +56,8 @@ Android 8.0 or newer is required. There is no Google Play listing.
 - **GitHub Releases:** open the [Releases page](https://github.com/upbox-org/bitweather/releases/latest) and download the latest `bitweather-<version>.apk`. Open the file on your phone and confirm the install.
 - **Obtainium:** install [Obtainium](https://github.com/ImranR98/Obtainium) from its official source, add the repository URL `https://github.com/upbox-org/bitweather`, and let it download and install updates. Choose the `bitweather-*.apk` asset if it asks.
 
+SHA-256 fingerprint of the signing certificate: 06:2B:A0:8E:03:C8:E4:E9:FE:51:38:3B:99:70:01:09:C9:26:DF:BF:3F:64:94:B8:2A:0D:1C:F9:6D:FF:FE:5E
+
 ## First steps
 
 1. Open the app and tap **Add widget**. When there is no such button or no widget appears: touch and hold the home screen, choose Widgets, then bitweather.

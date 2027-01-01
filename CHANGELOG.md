@@ -5,7 +5,7 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.9.0] - unreleased
+## [0.9.0] - 2027-01-01
 
 First public release. bitweather is a free home-screen widget for Android 8.0 or newer that shows the clock and the weather in pixel-art style. It needs no account, uses no Google services, does not track you and asks for no location permission. The weather comes from Breezy Weather on the same phone or from Open-Meteo.
 
