@@ -539,7 +539,8 @@ prepare_flow_start_markers() {
     if (( marker_supported == 0 )); then
         # The image's log command has no -b: wait until both buffers really
         # hold a line logged after the clear, then let the caller read the start.
-        local limit=20 deadline=$((SECONDS + limit))
+        local limit=20
+        local deadline=$((SECONDS + limit))
         while (( SECONDS < deadline )); do
             if ! main_dump=$("$ADB" -s "$SERIAL" shell logcat -d -b main -v epoch 2>&1); then
                 printf 'could not read main logcat buffer after clear: %s\n' "$main_dump" >&2

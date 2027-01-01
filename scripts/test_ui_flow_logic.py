@@ -72,9 +72,17 @@ class UiFlowLogicTests(unittest.TestCase):
                   printf '1797883320.500000 100 200 I BitweatherFlowStart: %s\\n' "$*" >> "{tmp}/log-system"
                 fi ;;
               "shell logcat -d -b main -v epoch")
-                cat "{tmp}/log-main" 2>/dev/null || true ;;
+                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ] && [ "${{FAKE_FALLBACK_DROP:-}}" != main ]; then
+                  echo "1797883321.000000 100 200 I ActivityManager: main line after clear"
+                else
+                  cat "{tmp}/log-main" 2>/dev/null || true
+                fi ;;
               "shell logcat -d -b system -v epoch")
-                cat "{tmp}/log-system" 2>/dev/null || true ;;
+                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ] && [ "${{FAKE_FALLBACK_DROP:-}}" != system ]; then
+                  echo "1797883321.000000 100 200 I ActivityManager: system line after clear"
+                else
+                  cat "{tmp}/log-system" 2>/dev/null || true
+                fi ;;
               "logcat -c")
                 rm -f "{tmp}/log-main" "{tmp}/log-system"; : ;;
               "shell logcat -b all -d -v threadtime")
@@ -400,6 +408,57 @@ echo "RC=$?"
                 self.assertIn("BitweatherFlowStart marker missing in", out)
                 self.assertIn(missing, out)
                 self.assertFalse((tmp / "out" / "maestro" / "logs" / "flow-start-time.txt").exists())
+
+    def test_prepare_flow_without_log_b_waits_for_both_buffers(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            env = self._setup_env(tmp, "")
+            env["FAKE_LOG_NO_B"] = "1"
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+prepare_flow widget_pin
+echo "RC=$?"
+"""
+            proc = self._run_bash(env, script)
+            out = proc.stdout + proc.stderr
+            self.assertEqual(proc.returncode, 0, out)
+            self.assertIn("RC=0", out)
+            calls = (tmp / "adb-calls.log").read_text()
+            self.assertNotIn("shell log -b main -t BitweatherFlowStart", calls)
+            self.assertNotIn("shell log -b system -t BitweatherFlowStart", calls)
+            logs = tmp / "out" / "maestro" / "logs"
+            self.assertIn(
+                "main line after clear",
+                (logs / "flow-start-first-main.log").read_text(),
+            )
+            self.assertIn(
+                "system line after clear",
+                (logs / "flow-start-first-system.log").read_text(),
+            )
+            self.assertTrue((logs / "flow-start-time.txt").is_file())
+
+    def test_prepare_flow_without_log_b_times_out_when_a_buffer_stays_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            env = self._setup_env(tmp, "")
+            env["FAKE_LOG_NO_B"] = "1"
+            env["FAKE_FALLBACK_DROP"] = "system"
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+sleep() { SECONDS=$((SECONDS + 25)); }
+prepare_flow widget_pin
+echo "RC=$?"
+"""
+            proc = self._run_bash(env, script)
+            out = proc.stdout + proc.stderr
+            self.assertNotEqual(proc.returncode, 0, out)
+            self.assertNotIn("RC=0", out)
+            self.assertIn("no line after clear in main (yes) and system (no)", out)
+            self.assertFalse(
+                (tmp / "out" / "maestro" / "logs" / "flow-start-time.txt").exists()
+            )
 
     def test_warm_breezy_waits_for_focus_and_home_before_returning(self) -> None:
         with tempfile.TemporaryDirectory() as td:
