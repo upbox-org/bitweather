@@ -71,15 +71,21 @@ class UiFlowLogicTests(unittest.TestCase):
                 if [ "${{FAKE_DROP_MARKER:-}}" != system ]; then
                   printf '1797883320.500000 100 200 I BitweatherFlowStart: %s\\n' "$*" >> "{tmp}/log-system"
                 fi ;;
-              "shell logcat -d -b main -v epoch")
-                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ] && [ "${{FAKE_FALLBACK_DROP:-}}" != main ]; then
-                  echo "1797883321.000000 100 200 I ActivityManager: main line after clear"
+              "shell logcat -d -b main -v time")
+                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ]; then
+                  echo "--------- beginning of main"
+                  if [ "${{FAKE_FALLBACK_DROP:-}}" != main ]; then
+                    echo "12-21 21:02:01.000 100 200 I ActivityManager: main line after clear"
+                  fi
                 else
                   cat "{tmp}/log-main" 2>/dev/null || true
                 fi ;;
-              "shell logcat -d -b system -v epoch")
-                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ] && [ "${{FAKE_FALLBACK_DROP:-}}" != system ]; then
-                  echo "1797883321.000000 100 200 I ActivityManager: system line after clear"
+              "shell logcat -d -b system -v time")
+                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ]; then
+                  echo "--------- beginning of system"
+                  if [ "${{FAKE_FALLBACK_DROP:-}}" != system ]; then
+                    echo "12-21 21:02:01.000 100 200 I ActivityManager: system line after clear"
+                  fi
                 else
                   cat "{tmp}/log-system" 2>/dev/null || true
                 fi ;;

@@ -519,15 +519,16 @@ warm_breezy() {
     return 1
 }
 
-logcat_line_after() {
-    local dump=$1 mark=$2
-    printf '%s\n' "$dump" | awk -v mark="$mark" '
-        /^[0-9]+(\.[0-9]+)?[[:space:]]/ && ($1 + 0) >= (mark + 0) { print; exit }
+logcat_first_line() {
+    local dump=$1
+    printf '%s\n' "$dump" | awk '
+        /^---------/ { next }
+        /^[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]+[[:space:]]/ { print; exit }
     '
 }
 
 prepare_flow_start_markers() {
-    local flow=$1 clear_mark=$2
+    local flow=$1
     local log_help="" marker_out="" main_dump="" system_dump="" main_line="" system_line=""
     local marker_supported=0
     if log_help=$("$ADB" -s "$SERIAL" shell log --help 2>&1); then
@@ -542,16 +543,16 @@ prepare_flow_start_markers() {
         local limit=20
         local deadline=$((SECONDS + limit))
         while (( SECONDS < deadline )); do
-            if ! main_dump=$("$ADB" -s "$SERIAL" shell logcat -d -b main -v epoch 2>&1); then
+            if ! main_dump=$("$ADB" -s "$SERIAL" shell logcat -d -b main -v time 2>&1); then
                 printf 'could not read main logcat buffer after clear: %s\n' "$main_dump" >&2
                 return 1
             fi
-            if ! system_dump=$("$ADB" -s "$SERIAL" shell logcat -d -b system -v epoch 2>&1); then
+            if ! system_dump=$("$ADB" -s "$SERIAL" shell logcat -d -b system -v time 2>&1); then
                 printf 'could not read system logcat buffer after clear: %s\n' "$system_dump" >&2
                 return 1
             fi
-            main_line=$(logcat_line_after "$main_dump" "$clear_mark")
-            system_line=$(logcat_line_after "$system_dump" "$clear_mark")
+            main_line=$(logcat_first_line "$main_dump")
+            system_line=$(logcat_first_line "$system_dump")
             if [[ -n $main_line && -n $system_line ]]; then
                 printf '%s\n' "$main_line" > "$MAESTRO_OUT/logs/flow-start-first-main.log"
                 printf '%s\n' "$system_line" > "$MAESTRO_OUT/logs/flow-start-first-system.log"
@@ -573,11 +574,11 @@ prepare_flow_start_markers() {
         printf 'could not write BitweatherFlowStart marker to system logcat buffer: %s\n' "$marker_out" >&2
         return 1
     fi
-    if ! main_dump=$("$ADB" -s "$SERIAL" shell logcat -d -b main -v epoch 2>&1); then
+    if ! main_dump=$("$ADB" -s "$SERIAL" shell logcat -d -b main -v time 2>&1); then
         printf 'could not read main logcat buffer for start marker: %s\n' "$main_dump" >&2
         return 1
     fi
-    if ! system_dump=$("$ADB" -s "$SERIAL" shell logcat -d -b system -v epoch 2>&1); then
+    if ! system_dump=$("$ADB" -s "$SERIAL" shell logcat -d -b system -v time 2>&1); then
         printf 'could not read system logcat buffer for start marker: %s\n' "$system_dump" >&2
         return 1
     fi
@@ -700,14 +701,8 @@ prepare_flow() {
     # Clearing a buffer removes every line before the start; mark both buffers
     # and verify the markers are really there before taking the start time.
     "$ADB" -s "$SERIAL" shell logcat -G 16M >/dev/null 2>&1 || true
-    local clear_mark
-    clear_mark=$("$ADB" -s "$SERIAL" shell date +%s.%N 2>/dev/null | tr -d '\r' | tail -n1 || true)
-    if [[ -z $clear_mark ]]; then
-        printf 'could not read device time before logcat clear\n' >&2
-        return 1
-    fi
     "$ADB" -s "$SERIAL" logcat -c >/dev/null 2>&1 || true
-    if ! prepare_flow_start_markers "$flow" "$clear_mark"; then
+    if ! prepare_flow_start_markers "$flow"; then
         return 1
     fi
     local flow_start
