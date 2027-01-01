@@ -547,19 +547,68 @@ class IconPackValidatorTest {
     }
 
     @Test
-    fun `version and large size reject leading zeros plus and long digit strings`() {
+    fun `pack json problems come first with more than ten other problems after them`() {
+        val files = defaultPack()
+        for (path in listOf(
+            "weather/CLEAR_day.png",
+            "weather/CLEAR_night.png",
+            "weather/PARTLY_CLOUDY_day.png",
+            "weather/PARTLY_CLOUDY_night.png",
+            "weather/CLOUDY_day.png",
+            "weather/CLOUDY_night.png",
+            "weather/RAIN_day.png",
+            "weather/RAIN_night.png",
+            "weather/SNOW_day.png",
+            "weather/SNOW_night.png",
+            "metric/humidity.png",
+            "metric/pressure.png",
+        )) {
+            files.remove(path)
+        }
+        files["pack.json"] = """{"format":"bitweather-iconpack","version":1,"name":"N","author":"A","license":"MIT",}""".toByteArray(Charsets.UTF_8)
+        val result = IconPackValidator.validate(files)
+        assertFalse(result.valid)
+        assertEquals(13, result.issues.size)
+        val first = result.issues.first()
+        assertEquals("pack.json", first.rule)
+        assertEquals("pack.json is not valid JSON.", first.message)
+        assertTrue(result.issues.drop(1).size > 10)
+    }
+
+    @Test
+    fun `version and large size reject leading zeros plus and long digit strings with the same message`() {
         val cases = listOf(
-            """{"format":"bitweather-iconpack","version":023,"name":"N","author":"A","license":"MIT"}""",
-            """{"format":"bitweather-iconpack","version":+23,"name":"N","author":"A","license":"MIT"}""",
-            """{"format":"bitweather-iconpack","version":02,"name":"N","author":"A","license":"MIT"}""",
-            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":023}""",
-            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":+23}""",
-            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":02}""",
-            "{\"format\":\"bitweather-iconpack\",\"version\":" + "9".repeat(5000) + ",\"name\":\"N\",\"author\":\"A\",\"license\":\"MIT\"}",
+            """{"format":"bitweather-iconpack","version":01,"name":"N","author":"A","license":"MIT"}""" to
+                "version is missing or not an integer.",
+            """{"format":"bitweather-iconpack","version":+1,"name":"N","author":"A","license":"MIT"}""" to
+                "version is missing or not an integer.",
+            """{"format":"bitweather-iconpack","version":023,"name":"N","author":"A","license":"MIT"}""" to
+                "version is missing or not an integer.",
+            """{"format":"bitweather-iconpack","version":+23,"name":"N","author":"A","license":"MIT"}""" to
+                "version is missing or not an integer.",
+            """{"format":"bitweather-iconpack","version":02,"name":"N","author":"A","license":"MIT"}""" to
+                "version is missing or not an integer.",
+            "{\"format\":\"bitweather-iconpack\",\"version\":" + "9".repeat(5000) + ",\"name\":\"N\",\"author\":\"A\",\"license\":\"MIT\"}" to
+                "version is missing or not an integer.",
+            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":01}""" to
+                "largeWeatherSize is missing or not an integer.",
+            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":+1}""" to
+                "largeWeatherSize is missing or not an integer.",
+            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":023}""" to
+                "largeWeatherSize is missing or not an integer.",
+            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":+23}""" to
+                "largeWeatherSize is missing or not an integer.",
+            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":02}""" to
+                "largeWeatherSize is missing or not an integer.",
+            "{\"format\":\"bitweather-iconpack\",\"version\":2,\"name\":\"N\",\"author\":\"A\",\"license\":\"MIT\",\"largeWeatherSize\":" + "9".repeat(5000) + "}" to
+                "largeWeatherSize is missing or not an integer.",
         )
-        for (raw in cases) {
+        for ((raw, expected) in cases) {
             val result = IconPackValidator.validate(v2Pack(rawJson = raw))
             assertFalse("should be refused: ${raw.take(80)}", result.valid)
+            val first = result.issues.first()
+            assertEquals("pack.json", first.rule)
+            assertEquals(expected, first.message)
         }
     }
 

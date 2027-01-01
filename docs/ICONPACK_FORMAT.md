@@ -7,8 +7,9 @@ Format v1 has the `pack.json`, 26 weather PNGs in `weather/` and 13 metric PNGs
 in `metric/` described below. Format v2 keeps all of those unchanged and adds
 optional larger weather drawings in `weather-large/`; see "Larger weather
 icons (version 2)" below. A v1 pack stays valid and is drawn pixel for pixel as
-before. `bitweather 0.9.0` refuses a version 2 pack with "version is 2
-(expected integer 1)" and keeps the old pack.
+before. Larger weather icons (version 2) need bitweather 0.10.0 or newer; a
+version 1 pack also works in 0.9.0. Older versions refuse a version 2 folder
+and keep the old pack.
 
 Generate the complete folder, then run the validator and fix every failure:
 

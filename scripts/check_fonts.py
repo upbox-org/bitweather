@@ -24,13 +24,20 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
-import os
 import re
 import statistics
 import sys
 import unicodedata
 from pathlib import Path, PurePosixPath
 from typing import Dict, List, Optional, Sequence
+
+if importlib.util.find_spec("fontTools") is None:
+    print(
+        "FAIL: fontTools is required. Run `~/tools/fonttools-venv/bin/python "
+        "scripts/check_fonts.py` or install it with `pip install --no-input fonttools`.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
 
 from check_font_grid import REQUIRED_CHARS, analyze_font, load_static_font
 
@@ -124,20 +131,6 @@ OSI_LICENSES = {
     "Zlib",
 }
 ALLOWED_LICENSES = OFL_LICENSES | OSI_LICENSES
-
-
-def _reexec_with_tool_venv(*modules: str) -> None:
-    if all(importlib.util.find_spec(module) is not None for module in modules):
-        return
-    candidate = Path.home() / "tools" / "fonttools-venv" / "bin" / "python"
-    if candidate.is_file() and Path(sys.executable).absolute() != candidate.absolute():
-        os.execv(
-            str(candidate),
-            [str(candidate), str(Path(__file__).resolve()), *sys.argv[1:]],
-        )
-
-
-_reexec_with_tool_venv("fontTools")
 
 
 class Checker:

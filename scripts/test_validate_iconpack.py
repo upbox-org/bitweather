@@ -57,6 +57,7 @@ def run_validator(
     expected_text: str,
     forbidden_text: str | None = None,
     expected_fail_lines: int | None = None,
+    expected_first_fail: str | None = None,
 ) -> None:
     proc = subprocess.run(
         [PYTHON or sys.executable, str(VALIDATOR), str(folder)],
@@ -65,12 +66,14 @@ def run_validator(
         check=False,
     )
     output = proc.stdout + proc.stderr
-    fail_lines = sum(1 for line in output.splitlines() if line.startswith("FAIL ["))
+    fail_lines = [line for line in output.splitlines() if line.startswith("FAIL [")]
     ok = (
         proc.returncode == expected_rc
         and expected_text in output
         and (forbidden_text is None or forbidden_text not in output)
-        and (expected_fail_lines is None or fail_lines == expected_fail_lines)
+        and (expected_fail_lines is None or len(fail_lines) == expected_fail_lines)
+        and (expected_first_fail is None or
+             (bool(fail_lines) and fail_lines[0].startswith(expected_first_fail)))
     )
     if not ok:
         print(f"FAIL {name}: rc={proc.returncode} (expected {expected_rc})")
@@ -86,6 +89,7 @@ def run_case(
     mutate: Callable[[Path], None] | None = None,
     forbidden_text: str | None = None,
     expected_fail_lines: int | None = None,
+    expected_first_fail: str | None = None,
 ) -> None:
     if SELECTED and name not in SELECTED:
         return
@@ -101,6 +105,7 @@ def run_case(
             expected_text,
             forbidden_text,
             expected_fail_lines,
+            expected_first_fail,
         )
 
 
@@ -111,6 +116,7 @@ def run_custom_folder(
     build: Callable[[Path], None],
     forbidden_text: str | None = None,
     expected_fail_lines: int | None = None,
+    expected_first_fail: str | None = None,
 ) -> None:
     if SELECTED and name not in SELECTED:
         return
@@ -125,6 +131,7 @@ def run_custom_folder(
             expected_text,
             forbidden_text,
             expected_fail_lines,
+            expected_first_fail,
         )
 
 
@@ -601,6 +608,30 @@ def main() -> int:
         lambda folder: v2_bad_pack_json(folder, malformed),
         forbidden_text="unexpected file in icon pack",
     )
+    def malformed_with_many_problems(folder: Path) -> None:
+        for relative in (
+            "weather/CLEAR_day.png", "weather/CLEAR_night.png",
+            "weather/PARTLY_CLOUDY_day.png", "weather/PARTLY_CLOUDY_night.png",
+            "weather/CLOUDY_day.png", "weather/CLOUDY_night.png",
+            "weather/RAIN_day.png", "weather/RAIN_night.png",
+            "weather/SNOW_day.png", "weather/SNOW_night.png",
+            "metric/humidity.png", "metric/pressure.png",
+        ):
+            (folder / relative).unlink()
+        (folder / "pack.json").write_text(
+            '{"format":"bitweather-iconpack","version":1,"name":"N",'
+            '"author":"A","license":"MIT",}',
+            encoding="utf-8",
+        )
+    malformed_first = "FAIL [pack.json] pack.json: pack.json is not valid JSON"
+    run_case(
+        "malformed_pack_json_first_with_many_following_problems",
+        1,
+        malformed_first,
+        malformed_with_many_problems,
+        expected_fail_lines=13,
+        expected_first_fail=malformed_first,
+    )
     for name, raw, expected in (
         ("v2_version_3_first", b'{"format":"bitweather-iconpack","version":3,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":23}', "version is 3 (expected integer 1 or 2)."),
         ("v2_version_string_first", b'{"format":"bitweather-iconpack","version":"2","name":"Test","author":"Author","license":"MIT","largeWeatherSize":23}', "version is missing or not an integer."),
@@ -612,19 +643,27 @@ def main() -> int:
             lambda folder, raw=raw: v2_bad_pack_json(folder, raw),
             forbidden_text="unexpected file in icon pack",
         )
-    for name, raw in (
-        ("v2_version_023", b'{"format":"bitweather-iconpack","version":023,"name":"Test","author":"Author","license":"MIT"}'),
-        ("v2_version_plus23", b'{"format":"bitweather-iconpack","version":+23,"name":"Test","author":"Author","license":"MIT"}'),
-        ("v2_version_02", b'{"format":"bitweather-iconpack","version":02,"name":"Test","author":"Author","license":"MIT"}'),
-        ("v2_size_023", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":023}'),
-        ("v2_size_plus23", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":+23}'),
-        ("v2_size_02", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":02}'),
+    huge_digits = "9" * 5000
+    for name, raw, message in (
+        ("v2_version_01", b'{"format":"bitweather-iconpack","version":01,"name":"Test","author":"Author","license":"MIT"}', "version is missing or not an integer."),
+        ("v2_version_plus1", b'{"format":"bitweather-iconpack","version":+1,"name":"Test","author":"Author","license":"MIT"}', "version is missing or not an integer."),
+        ("v2_version_023", b'{"format":"bitweather-iconpack","version":023,"name":"Test","author":"Author","license":"MIT"}', "version is missing or not an integer."),
+        ("v2_version_plus23", b'{"format":"bitweather-iconpack","version":+23,"name":"Test","author":"Author","license":"MIT"}', "version is missing or not an integer."),
+        ("v2_version_02", b'{"format":"bitweather-iconpack","version":02,"name":"Test","author":"Author","license":"MIT"}', "version is missing or not an integer."),
+        ("v2_version_huge", ('{"format":"bitweather-iconpack","version":' + huge_digits + ',"name":"Test","author":"Author","license":"MIT"}').encode(), "version is missing or not an integer."),
+        ("v2_size_01", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":01}', "largeWeatherSize is missing or not an integer."),
+        ("v2_size_plus1", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":+1}', "largeWeatherSize is missing or not an integer."),
+        ("v2_size_023", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":023}', "largeWeatherSize is missing or not an integer."),
+        ("v2_size_plus23", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":+23}', "largeWeatherSize is missing or not an integer."),
+        ("v2_size_02", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":02}', "largeWeatherSize is missing or not an integer."),
+        ("v2_size_huge", ('{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":' + huge_digits + '}').encode(), "largeWeatherSize is missing or not an integer."),
     ):
         run_custom_folder(
             name,
             1,
-            "FAIL [pack.json]",
+            f"FAIL [pack.json] pack.json: {message}",
             lambda folder, raw=raw: v2_bad_pack_json(folder, raw),
+            expected_first_fail="FAIL [pack.json] pack.json: " + message,
         )
     run_custom_folder(
         "v2_invalid_utf8_pack_json",
@@ -639,8 +678,9 @@ def main() -> int:
     run_custom_folder(
         "v2_5000_digits_no_crash",
         1,
-        "pack.json is not valid JSON.",
+        "version is missing or not an integer.",
         lambda folder: v2_bad_pack_json(folder, huge),
+        expected_first_fail="FAIL [pack.json] pack.json: version is missing or not an integer.",
     )
     print("PASS all icon pack validator tests")
     return 0

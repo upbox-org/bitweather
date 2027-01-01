@@ -84,9 +84,10 @@ drawing where it fits: 23x23 gives 46 px in a 48 px box, 69 px in a 64 or
 larger icons for the outline the widget adds: at 16x16 it is 3 px wide, at
 32x32 2 px, at 46x46 3 px, at 69x69 3 px and at 92x92 6 px. Keep few, large,
 solid shapes with round outer edges and leave gaps of 4 to 5 cells, so the
-outline does not close the details. A missing larger file falls back to the
-16x16 drawing of the same pack. Larger weather icons (version 2) need
-bitweather 0.10.0 or newer; a version 1 pack also works in 0.9.0.
+outline does not close the details. A missing larger file is refused when the
+pack is installed, so all 26 larger files must be present. Larger weather icons
+(version 2) need bitweather 0.10.0 or newer; a version 1 pack also works in
+0.9.0.
 
 A small example `pack.json` for version 2:
 

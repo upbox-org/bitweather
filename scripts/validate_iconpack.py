@@ -88,7 +88,90 @@ OPTIONAL_ROOT_FILE_RE = re.compile(
     r"^(readme|licen[cs]e)(\.(md|txt))?$", re.IGNORECASE
 )
 SPDX_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
+STRICT_INTEGER_RE = re.compile(r"-?(?:0|[1-9][0-9]*)")
+JSON_NUMBER_RE = re.compile(
+    r"[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?"
+)
+JSON_VALID_NUMBER_RE = re.compile(
+    r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?"
+)
 IGNORED_NAMES = frozenset({"thumbs.db", "desktop.ini", "__macosx"})
+INT_MIN = -2147483648
+INT_MAX = 2147483647
+
+
+class RawJsonInteger:
+    """An unquoted JSON integer kept as its exact source text."""
+
+    def __init__(self, raw: str) -> None:
+        self.raw = raw
+
+    def __str__(self) -> str:
+        return self.raw
+
+
+def _normalize_json_numbers(text: str) -> str:
+    """Replace number tokens outside strings that the app's JSON parser rejects.
+
+    Kotlin's JSON parser accepts spellings such as 01 and +1 and then rejects
+    them with the same integer message as a quoted number. Standard Python
+    json.loads refuses them as syntax errors before validation, so replace
+    those tokens with null to reach the same message. Valid integer tokens
+    stay text and are checked by strict_int_field.
+    """
+    out: List[str] = []
+    index = 0
+    in_string = False
+    escaped = False
+    while index < len(text):
+        char = text[index]
+        if in_string:
+            out.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            index += 1
+            continue
+        if char == '"':
+            in_string = True
+            out.append(char)
+            index += 1
+            continue
+        if char.isdigit() or char in "+-.":
+            match = JSON_NUMBER_RE.match(text, index)
+            if match:
+                token = match.group(0)
+                if JSON_VALID_NUMBER_RE.fullmatch(token):
+                    out.append(token)
+                else:
+                    out.append("null")
+                index = match.end()
+                continue
+        out.append(char)
+        index += 1
+    return "".join(out)
+
+
+def parse_pack_json_text(text: str) -> object:
+    return json.loads(_normalize_json_numbers(text), parse_int=RawJsonInteger)
+
+
+def strict_int_field(value: object) -> int | None:
+    if not isinstance(value, RawJsonInteger):
+        return None
+    raw = value.raw
+    if len(raw) > 10 or STRICT_INTEGER_RE.fullmatch(raw) is None:
+        return None
+    try:
+        number = int(raw)
+    except ValueError:
+        return None
+    if number < INT_MIN or number > INT_MAX:
+        return None
+    return number
 
 
 def shorten_for_message(value: str) -> str:
@@ -252,18 +335,18 @@ def detect_pack_shape(folder: Path) -> Tuple[int, int | None, bool]:
         text = raw.decode("utf-8")
         if json_exceeds_max_depth(text):
             return PACK_VERSION, None, False
-        parsed = json.loads(text)
+        parsed = parse_pack_json_text(text)
     except Exception:
         return PACK_VERSION, None, False
     if not isinstance(parsed, dict):
         return PACK_VERSION, None, False
-    version = parsed.get("version")
-    if type(version) is not int or version not in (PACK_VERSION, PACK_VERSION_LARGE):
+    version = strict_int_field(parsed.get("version"))
+    if version not in (PACK_VERSION, PACK_VERSION_LARGE):
         return PACK_VERSION, None, False
     if version != PACK_VERSION_LARGE:
         return PACK_VERSION, None, True
-    size = parsed.get("largeWeatherSize")
-    if type(size) is int and LARGE_WEATHER_MIN_SIZE <= size <= LARGE_WEATHER_MAX_SIZE:
+    size = strict_int_field(parsed.get("largeWeatherSize"))
+    if size is not None and LARGE_WEATHER_MIN_SIZE <= size <= LARGE_WEATHER_MAX_SIZE:
         return PACK_VERSION_LARGE, size, True
     return PACK_VERSION_LARGE, None, True
 
@@ -413,7 +496,7 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
         )
         return
     try:
-        parsed = json.loads(text)
+        parsed = parse_pack_json_text(text)
     except json.JSONDecodeError as error:
         reporter.check(
             False,
@@ -468,12 +551,11 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
         'set "format" to "bitweather-iconpack".',
     )
 
-    version = parsed.get("version")
-    version_int = type(version) is int
-    version_ok = version_int and version in (PACK_VERSION, PACK_VERSION_LARGE)
+    version = strict_int_field(parsed.get("version"))
+    version_ok = version in (PACK_VERSION, PACK_VERSION_LARGE)
     if version_ok:
         version_message = f"version is {version}."
-    elif not version_int:
+    elif version is None:
         version_message = "version is missing or not an integer."
     else:
         version_message = (
@@ -490,8 +572,8 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
     )
 
     if version_ok and version == PACK_VERSION_LARGE:
-        large = parsed.get("largeWeatherSize")
-        if type(large) is not int:
+        large = strict_int_field(parsed.get("largeWeatherSize"))
+        if large is None:
             reporter.check(
                 False,
                 "pack.json",
