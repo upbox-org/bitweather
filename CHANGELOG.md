@@ -5,6 +5,15 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - unreleased
+
+Six new pixel fonts, a new built-in icon pack and packs with larger weather drawings. Updating from 0.9.0 keeps every setting, placed widget and installed pack, and your chosen font and pack stay selected. If you keep your current font and pack, nothing changes.
+
+- Six more pixel fonts: Pixeloid Sans, ProggyClean, Monocraft, Scientifica, Tiny5 and Ark Pixel 10. Pick them in Settings like the three existing fonts.
+- New built-in icon pack "Pixel icons, based on Syed Sarib" (CC BY 4.0), with larger 23x23 weather drawings in bigger widgets.
+- Own icon packs can now use format v2 with larger weather drawings in weather-large/. Format v1 packs keep working and look exactly as before.
+- Clearer messages when an own icon pack breaks a rule: problems of pack.json come first, and files in weather-large/ are not called unexpected while the version cannot be read.
+
 ## [0.9.0] - 2027-01-01
 
 First public release. bitweather is a free home-screen widget for Android 8.0 or newer that shows the clock and the weather in pixel-art style. It needs no account, uses no Google services, does not track you and asks for no location permission. The weather comes from Breezy Weather on the same phone or from Open-Meteo.

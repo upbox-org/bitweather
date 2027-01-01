@@ -39,7 +39,7 @@ There are nine pixel fonts: Press Start 2P, Micro 5, Jersey 15, Pixeloid Sans, P
 
 *The packs "Light, one colour" and "Dark, one colour". The pictures above show the colour pack.*
 
-Three icon packs are included, and you can [make your own](#make-your-own-icon-pack).
+Four icon packs are included, and you can [make your own](#make-your-own-icon-pack), also with larger weather drawings in format v2.
 
 ### Weather source, rows and units
 
@@ -87,7 +87,7 @@ As with every web request, the server also sees your IP address. With Breezy Wea
 
 ## Make your own icon pack
 
-You can make an icon pack without technical knowledge, also with an AI chat. A pack is a folder with a `pack.json` file and PNG pictures: 26 weather icons (16x16) and 13 small metric icons (8x8). Follow the step-by-step guide with a copy-and-paste AI prompt: [docs/ICONPACK_HOWTO.md](docs/ICONPACK_HOWTO.md). Copy the folder to your phone and install it under **Icon pack** > **Choose folder…**. The exact rules are in [docs/ICONPACK_FORMAT.md](docs/ICONPACK_FORMAT.md).
+You can make an icon pack without technical knowledge, also with an AI chat. A pack is a folder with a `pack.json` file and PNG pictures: 26 weather icons (16x16), 13 small metric icons (8x8) and optionally 26 larger weather icons in format v2. Follow the step-by-step guide with a copy-and-paste AI prompt: [docs/ICONPACK_HOWTO.md](docs/ICONPACK_HOWTO.md). Copy the folder to your phone and install it under **Icon pack** > **Choose folder…**. The exact rules are in [docs/ICONPACK_FORMAT.md](docs/ICONPACK_FORMAT.md).
 
 ## Build it yourself
 
@@ -109,4 +109,4 @@ Open an [issue](https://github.com/upbox-org/bitweather/issues/new/choose) and f
 
 bitweather is free software licensed under the **GNU General Public License, version 3 or later** (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
 
-The bundled fonts are **Press Start 2P** by CodeMan38 / The Press Start 2P Project Authors, **Micro 5** and **Jersey 15** by The Soft Type Project Authors, **Pixeloid Sans** by GGBotNet, **ProggyClean** by Tristan Grimmer, **Monocraft** by Idrees Hassan, **Scientifica** by Akshay Oppiliappan, **Tiny5** by The Tiny5 Project Authors and **Ark Pixel 10** by TakWolf. Press Start 2P, Micro 5 and Jersey 15 come from [google/fonts](https://github.com/google/fonts); the others come from their authors' official releases. All are under the SIL Open Font License 1.1, except ProggyClean under the MIT License. The built-in pixel icon pack is based on pixel icons by Syed Sarib under CC BY 4.0, modified; the built-in colour pack is based on art by Riclmbr under CC0 1.0. Licence texts and test-only library notices are in [licenses/README.md](licenses/README.md). Inspired by [Breezy Weather](https://github.com/breezy-weather/breezy-weather). Built with the Android Open Source Project SDK, Kotlin and Gradle.
+The bundled fonts are **Press Start 2P** by CodeMan38 / The Press Start 2P Project Authors, **Micro 5** and **Jersey 15** by The Soft Type Project Authors, **Pixeloid Sans** by GGBotNet, **ProggyClean** by Tristan Grimmer, **Monocraft** by Idrees Hassan, **Scientifica** by Akshay Oppiliappan, **Tiny5** by The Tiny5 Project Authors and **Ark Pixel 10** by TakWolf. Press Start 2P, Micro 5 and Jersey 15 come from [google/fonts](https://github.com/google/fonts); the others come from their authors' official releases. All are under the SIL Open Font License 1.1, except ProggyClean under the MIT License. The built-in pixel icon pack is based on pixel icons by Syed Sarib under CC BY 4.0, modified; its moon shape traces a Lucide icon derived from Feather (MIT). The built-in colour pack is based on art by Riclmbr under CC0 1.0. Licence texts and test-only library notices are in [licenses/README.md](licenses/README.md). Inspired by [Breezy Weather](https://github.com/breezy-weather/breezy-weather). Built with the Android Open Source Project SDK, Kotlin and Gradle.

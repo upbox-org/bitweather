@@ -120,7 +120,7 @@ then `./gradlew --no-daemon lint testDebugUnitTest` without the secrets, then
 ## 4. Change version and add the changelog section
 
 - Update `versionName` and `versionCode` in `app/build.gradle.kts` (currently
-  `0.9.0` / `12`). `versionCode` must be higher than in the previous `v*` tag.
+  `0.10.0` / `13`). `versionCode` must be higher than in the previous `v*` tag.
 - Add a `## [<version>] - unreleased` section to `CHANGELOG.md`; the workflow
   uses it as the release notes and later requires real text under the dated
   heading.
