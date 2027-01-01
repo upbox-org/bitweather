@@ -329,6 +329,16 @@ echo "RC=$?"
             self.assertLess(broadcast_all, warm)
             self.assertLess(warm, logcat_clear)
             self.assertIn("shell input keyevent KEYCODE_HOME", calls[warm:logcat_clear])
+            marker_main = calls.index(
+                "shell log -b main -t BitweatherFlowStart flow=widget_taps start-marker"
+            )
+            marker_system = calls.index(
+                "shell log -b system -t BitweatherFlowStart flow=widget_taps start-marker"
+            )
+            flow_start = calls.index("shell date +%s.%N")
+            self.assertLess(logcat_clear, marker_main)
+            self.assertLess(marker_main, marker_system)
+            self.assertLess(marker_system, flow_start)
             idle = calls.index("shell am wait-for-broadcast-idle")
             uninstall = calls.index("uninstall org.upbox.weatherwidget")
             self.assertLess(idle, uninstall)

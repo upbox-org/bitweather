@@ -1128,6 +1128,40 @@ def stays_home(time_ms: int) -> str:
     return f"launcher in front in all {samples} samples"
 
 
+def _logcat_oldest_reaches(buffer: str, start: float) -> None:
+    """Prove that one log buffer still holds a line at or before the flow start.
+
+    Each buffer is queried separately: one can wrap while the other is old, and
+    the crash buffer is never evidence that main or system kept the whole flow.
+    ui-test.sh writes a start marker into main and system after clearing them,
+    so an intentionally cleared buffer still has a line at or before the start.
+    """
+    args = [*_adb_prefix(), "shell", "logcat", "-d", "-b", buffer, "-v", "epoch"]
+    try:
+        proc = _run(args, timeout=60)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"logcat {buffer} failed or timed out: {exc}") from exc
+    output = (
+        proc.stdout.decode("utf-8", "replace")
+        if isinstance(proc.stdout, bytes)
+        else proc.stdout or ""
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"logcat {buffer} failed (rc={proc.returncode}): {output.strip()}")
+    timed = crash_check.logcat_lines_with_time(output)
+    if not timed:
+        raise RuntimeError(
+            f"logcat buffer {buffer} does not reach back to flow start "
+            f"(cleared without a start marker?): start={start:.3f} no lines"
+        )
+    oldest = min(value for value, _line in timed)
+    if oldest > start:
+        raise RuntimeError(
+            f"logcat buffer {buffer} does not reach back to flow start "
+            f"(enlarge it with logcat -G 16M): start={start:.3f} oldest_line={oldest:.3f}"
+        )
+
+
 def no_crash() -> dict:
     start_file = log_dir() / "flow-start-time.txt"
     if not start_file.is_file():
@@ -1136,6 +1170,8 @@ def no_crash() -> dict:
         start = float(start_file.read_text(encoding="utf-8").strip())
     except ValueError as exc:
         raise RuntimeError("invalid flow start time for crash check") from exc
+    for buffer in ("main", "system"):
+        _logcat_oldest_reaches(buffer, start)
     logcat_args = [
         *_adb_prefix(), "shell", "logcat", "-d", "-b", "main,system,crash",
         "-T", f"{start:.6f}", "-v", "epoch",
@@ -1159,12 +1195,6 @@ def no_crash() -> dict:
     timestamps = [value for value, _line in timed]
     earliest = min(timestamps)
     latest = max(timestamps)
-    if earliest > start + 1.0:
-        raise RuntimeError(
-            "logcat buffer does not reach back to flow start (enlarge it with "
-            "logcat -G 16M): "
-            f"start={start:.3f} oldest_line={earliest:.3f}"
-        )
     logcat_hits = crash_check.find_logcat_crashes(output)
     exit_hits: list[str] = []
     for package in crash_check.APP_PACKAGES:

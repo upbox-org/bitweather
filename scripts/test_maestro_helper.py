@@ -474,16 +474,35 @@ class CrashCheckTests(unittest.TestCase):
             "    Historical Process Exit for uid=10167\n"
         )
 
-    def _install_fake(self, logcat_result, exit_info: dict[str, str] | None = None, calls: list | None = None):
+    def _oldest_logcat(self, buffer: str, timestamp: float | None = None) -> str:
+        ts = self.start - 0.2 if timestamp is None else timestamp
+        return f"{ts:.3f}  100  200 I Tag: {buffer} oldest\n"
+
+    def _install_fake(
+        self,
+        logcat_result,
+        exit_info: dict[str, str] | None = None,
+        calls: list | None = None,
+        oldest: dict[str, object] | None = None,
+    ):
         exit_info = exit_info or {}
+        oldest = oldest or {}
 
         def fake_run(args: list[str], timeout: int = 30):
             if calls is not None:
                 calls.append(args)
             if "logcat" in args:
-                if isinstance(logcat_result, Exception):
-                    raise logcat_result
-                return logcat_result
+                if "-T" in args:
+                    if isinstance(logcat_result, Exception):
+                        raise logcat_result
+                    return logcat_result
+                buffer = args[args.index("-b") + 1] if "-b" in args else "main"
+                result = oldest.get(buffer)
+                if result is None:
+                    return self._completed(0, self._oldest_logcat(buffer))
+                if isinstance(result, Exception):
+                    raise result
+                return result
             package = args[-1] if "exit-info" in args else ""
             return self._completed(0, exit_info.get(package, self._clean_exit_info(package)))
 
@@ -510,7 +529,10 @@ class CrashCheckTests(unittest.TestCase):
             with self.subTest(result=result):
                 def fake_run(args: list[str], timeout: int = 30):
                     if "logcat" in args:
-                        return self._completed(0, self._clean_logcat())
+                        if "-T" in args:
+                            return self._completed(0, self._clean_logcat())
+                        buffer = args[args.index("-b") + 1] if "-b" in args else "main"
+                        return self._completed(0, self._oldest_logcat(buffer))
                     if "exit-info" in args and args[-1] == "org.upbox.weatherwidget":
                         return result
                     package = args[-1] if "exit-info" in args else ""
@@ -533,7 +555,7 @@ class CrashCheckTests(unittest.TestCase):
         self._install_fake(self._completed(0, "\n".join(lines) + "\n"), calls=calls)
         result = helper.no_crash()
         self.assertFalse(result["ok"])
-        logcat_call = next(call for call in calls if "logcat" in call)
+        logcat_call = next(call for call in calls if "logcat" in call and "-T" in call)
         self.assertIn("-b", logcat_call)
         self.assertIn("main,system,crash", logcat_call)
         self.assertIn("-T", logcat_call)
@@ -559,10 +581,97 @@ class CrashCheckTests(unittest.TestCase):
             f"{self.start + 10.0:.3f}  100  200 I Tag: too young\n"
             f"{self.start + 11.0:.3f}  100  200 I Tag: too young 2\n"
         )
-        self._install_fake(self._completed(0, text))
+        self._install_fake(
+            self._completed(0, self._clean_logcat()),
+            oldest={
+                "main": self._completed(0, text),
+                "system": self._completed(0, text),
+            },
+        )
         with self.assertRaises(RuntimeError) as ctx:
             helper.no_crash()
         self.assertIn("does not reach back", str(ctx.exception))
+
+    def test_silence_after_flow_start_passes(self) -> None:
+        silence = (
+            f"{self.start + 1.150:.3f}  100  200 I ActivityTaskManager: silent\n"
+            f"{self.start + 2.150:.3f}  100  200 I ActivityTaskManager: still silent\n"
+        )
+        calls: list = []
+        self._install_fake(self._completed(0, silence), calls=calls)
+        result = helper.no_crash()
+        self.assertTrue(result["ok"])
+        oldest_calls = [
+            call for call in calls
+            if "logcat" in call and "-T" not in call
+        ]
+        self.assertEqual(2, len(oldest_calls))
+        buffers = [call[call.index("-b") + 1] for call in oldest_calls]
+        self.assertEqual(["main", "system"], buffers)
+
+    def test_main_buffer_overwritten_fails(self) -> None:
+        self._install_fake(
+            self._completed(0, self._clean_logcat()),
+            oldest={
+                "main": self._completed(
+                    0,
+                    f"{self.start + 0.5:.3f}  100  200 I Tag: main too young\n",
+                ),
+            },
+        )
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.no_crash()
+        message = str(ctx.exception)
+        self.assertIn("main", message)
+        self.assertIn("does not reach back", message)
+
+    def test_system_buffer_overwritten_fails(self) -> None:
+        self._install_fake(
+            self._completed(0, self._clean_logcat()),
+            oldest={
+                "system": self._completed(
+                    0,
+                    f"{self.start + 0.5:.3f}  100  200 I Tag: system too young\n",
+                ),
+            },
+        )
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.no_crash()
+        message = str(ctx.exception)
+        self.assertIn("system", message)
+        self.assertIn("does not reach back", message)
+
+    def test_old_crash_buffer_cannot_prove_reach(self) -> None:
+        old_crash = (
+            f"{self.start - 0.1:.3f}  101  202 E AndroidRuntime: FATAL EXCEPTION: main "
+            "org.upbox.weatherwidget\n"
+        )
+        self._install_fake(
+            self._completed(0, old_crash),
+            oldest={
+                "main": self._completed(
+                    0,
+                    f"{self.start + 0.5:.3f}  100  200 I Tag: main too young\n",
+                ),
+                "system": self._completed(
+                    0,
+                    f"{self.start + 0.5:.3f}  100  200 I Tag: system too young\n",
+                ),
+            },
+        )
+        with self.assertRaises(RuntimeError) as ctx:
+            helper.no_crash()
+        self.assertIn("main", str(ctx.exception))
+
+    def test_real_crash_after_silence_is_still_found(self) -> None:
+        crash = (
+            f"{self.start + 1.150:.3f}  101  202 E AndroidRuntime: FATAL EXCEPTION: main "
+            "org.upbox.weatherwidget\n"
+        )
+        self._install_fake(self._completed(0, crash))
+        result = helper.no_crash()
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("FATAL EXCEPTION" in hit for hit in result["hits"]))
 
     def test_clean_case_passes_with_lines_span_and_packages(self) -> None:
         self._install_fake(self._completed(0, self._clean_logcat()))

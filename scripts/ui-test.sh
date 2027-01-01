@@ -622,8 +622,12 @@ prepare_flow() {
     fi
     # Keep enough history for the crash check and start its window at the
     # device's own clock (the emulator wall clock is fixed to 2026-12-21).
+    # Clearing a buffer removes every line before the start; mark both buffers
+    # first so no_crash still has a line at or before the start to prove reach.
     "$ADB" -s "$SERIAL" shell logcat -G 16M >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" logcat -c >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell log -b main -t BitweatherFlowStart "flow=$flow start-marker" >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell log -b system -t BitweatherFlowStart "flow=$flow start-marker" >/dev/null 2>&1 || true
     local flow_start
     flow_start=$("$ADB" -s "$SERIAL" shell date +%s.%N 2>/dev/null | tr -d '\r' | tail -n1 || true)
     if [[ -z $flow_start ]]; then
@@ -631,7 +635,6 @@ prepare_flow() {
         return 1
     fi
     printf '%s\n' "$flow_start" > "$MAESTRO_OUT/logs/flow-start-time.txt"
-    "$ADB" -s "$SERIAL" shell log -t BitweatherFlowStart "flow=$flow start=$flow_start" >/dev/null 2>&1 || true
     return 0
 }
 
