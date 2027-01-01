@@ -383,13 +383,14 @@ preferred multiples:
   Compact, larger with Large, unchanged when the text step is unchanged). The
   detail icon outline stays at the Standard reference cell for stability.
 
-On canonical 4x2 (864x420 at 2.75 density) the current steps
-(clock/date/detail/forecast) are: Press Start 2P 5/3/3/3, 6/4/3/3, 8/4/3/3;
+On canonical 4x2 (864x420 at 2.75 density) the current steps with the 24-hour
+clock (clock/date/detail/forecast) are: Press Start 2P 5/3/3/3, 6/4/3/3, 8/4/3/3;
 Micro 5 7/4/4/4, 8/6/4/4, 9/7/4/4; Jersey 15 3/2/1/1, 4/2/1/1, 5/3/1/1
 (Compact, Standard, Large). On 5x3 (1080x630) they are Press Start 2P
 5/3/3/3, 6/4/3/3, 8/5/3/4; Micro 5 7/4/4/4, 8/6/4/4, 11/7/6/6; Jersey 15
-5/3/2/2, 6/4/3/2, 7/4/3/2. On the tall phone widget Jersey 15 is 4/2/2/2
-Compact, 5/3/2/2 Standard and 6/4/2/2 Large. Whole pixel multiples of
+5/3/2/2, 6/4/3/2, 7/4/3/2 (English Large 7/4/3/3). On the tall phone widget
+Jersey 15 is 4/2/2/2 Compact, 5/3/2/2 Standard and 6/4/2/2 Large (English
+6/3/2/3). Whole pixel multiples of
 `nativePx` remain mandatory, and all three settings shorten long dates through
 `dateFallbackTexts` down to the row-2 minimum. See "Text size changes the
 text" in [`DECISIONS.md`](DECISIONS.md) for the full tables and checks.
