@@ -51,6 +51,32 @@ class UiFlowLogicTests(unittest.TestCase):
             case "$*" in
               *"logcat -d -s LoaderTask"*)
                 echo "12-21 21:01:50.000  1575  1580 I LoaderTask: loading workspace complete" ;;
+              "shell log --help")
+                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ]; then
+                  echo "usage: log [-p PRI] [-t TAG] [MESSAGE...]"
+                else
+                  echo "usage: log [-b BUFFER] [-p PRI] [-t TAG] [MESSAGE...]"
+                fi ;;
+              *"shell log -b main -t BitweatherFlowStart "*)
+                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ]; then
+                  echo "log: unknown option -b" >&2; exit 1
+                fi
+                if [ "${{FAKE_DROP_MARKER:-}}" != main ]; then
+                  printf '1797883320.500000 100 200 I BitweatherFlowStart: %s\\n' "$*" >> "{tmp}/log-main"
+                fi ;;
+              *"shell log -b system -t BitweatherFlowStart "*)
+                if [ "${{FAKE_LOG_NO_B:-0}}" = 1 ]; then
+                  echo "log: unknown option -b" >&2; exit 1
+                fi
+                if [ "${{FAKE_DROP_MARKER:-}}" != system ]; then
+                  printf '1797883320.500000 100 200 I BitweatherFlowStart: %s\\n' "$*" >> "{tmp}/log-system"
+                fi ;;
+              "shell logcat -d -b main -v epoch")
+                cat "{tmp}/log-main" 2>/dev/null || true ;;
+              "shell logcat -d -b system -v epoch")
+                cat "{tmp}/log-system" 2>/dev/null || true ;;
+              "logcat -c")
+                rm -f "{tmp}/log-main" "{tmp}/log-system"; : ;;
               "shell logcat -b all -d -v threadtime")
                 printf %s {logcat_lines!r} ;;
               *"getprop sys.boot_completed"*) echo 1 ;;
@@ -335,7 +361,7 @@ echo "RC=$?"
             marker_system = calls.index(
                 "shell log -b system -t BitweatherFlowStart flow=widget_taps start-marker"
             )
-            flow_start = calls.index("shell date +%s.%N")
+            flow_start = calls.index("shell date +%s.%N", marker_system)
             self.assertLess(logcat_clear, marker_main)
             self.assertLess(marker_main, marker_system)
             self.assertLess(marker_system, flow_start)
@@ -354,6 +380,26 @@ echo "RC=$?"
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             calls = (tmp / "adb-calls.log").read_text()
             self.assertNotIn("shell am start -n org.breezyweather", calls)
+
+    def test_prepare_flow_fails_when_a_start_marker_is_missing(self) -> None:
+        for missing in ("main", "system"):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as td:
+                tmp = Path(td)
+                env = self._setup_env(tmp, "")
+                env["FAKE_DROP_MARKER"] = missing
+                script = """
+source scripts/ui-test.sh
+trap - EXIT
+prepare_flow widget_pin
+echo "RC=$?"
+"""
+                proc = self._run_bash(env, script)
+                out = proc.stdout + proc.stderr
+                self.assertNotEqual(proc.returncode, 0, out)
+                self.assertNotIn("RC=0", out)
+                self.assertIn("BitweatherFlowStart marker missing in", out)
+                self.assertIn(missing, out)
+                self.assertFalse((tmp / "out" / "maestro" / "logs" / "flow-start-time.txt").exists())
 
     def test_warm_breezy_waits_for_focus_and_home_before_returning(self) -> None:
         with tempfile.TemporaryDirectory() as td:
