@@ -224,41 +224,48 @@ def required_files(
     return files
 
 
-def is_allowed_path(path: str, version: int, large_weather_size: int | None) -> bool:
+def is_allowed_path(
+    path: str,
+    version: int,
+    large_weather_size: int | None,
+    version_readable: bool = True,
+) -> bool:
     if path == PACK_JSON or is_optional_root_file(path):
         return True
     if path in required_files(version, large_weather_size):
         return True
     if version == PACK_VERSION_LARGE and path in large_weather_paths():
         return True
+    if not version_readable and path.startswith(LARGE_WEATHER_DIR + "/"):
+        return True
     return False
 
 
-def detect_pack_shape(folder: Path) -> Tuple[int, int | None]:
-    """Read version and largeWeatherSize from pack.json without reporting."""
+def detect_pack_shape(folder: Path) -> Tuple[int, int | None, bool]:
+    """Read version, largeWeatherSize and readability from pack.json silently."""
     try:
         path = folder / PACK_JSON
         if path.stat().st_size > MAX_TEXT_BYTES:
-            return PACK_VERSION, None
+            return PACK_VERSION, None, False
         data = path.read_bytes()
         raw = data[len(UTF8_BOM):] if data.startswith(UTF8_BOM) else data
         text = raw.decode("utf-8")
         if json_exceeds_max_depth(text):
-            return PACK_VERSION, None
+            return PACK_VERSION, None, False
         parsed = json.loads(text)
     except Exception:
-        return PACK_VERSION, None
+        return PACK_VERSION, None, False
     if not isinstance(parsed, dict):
-        return PACK_VERSION, None
+        return PACK_VERSION, None, False
     version = parsed.get("version")
     if type(version) is not int or version not in (PACK_VERSION, PACK_VERSION_LARGE):
-        return PACK_VERSION, None
+        return PACK_VERSION, None, False
     if version != PACK_VERSION_LARGE:
-        return PACK_VERSION, None
+        return PACK_VERSION, None, True
     size = parsed.get("largeWeatherSize")
     if type(size) is int and LARGE_WEATHER_MIN_SIZE <= size <= LARGE_WEATHER_MAX_SIZE:
-        return PACK_VERSION_LARGE, size
-    return PACK_VERSION_LARGE, None
+        return PACK_VERSION_LARGE, size, True
+    return PACK_VERSION_LARGE, None, True
 
 
 class Reporter:
@@ -379,20 +386,20 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
             path,
             "pack.json is larger than the limit of 65536 bytes (64 KB).",
             "shorten pack.json to a small JSON object with the keys format, "
-            "version, name, author and license.",
+            "version, name, author and license, plus largeWeatherSize for version 2.",
         )
         return
     raw_bytes = data[len(UTF8_BOM):] if data.startswith(UTF8_BOM) else data
     try:
         text = raw_bytes.decode("utf-8")
-    except UnicodeDecodeError as error:
+    except UnicodeDecodeError:
         reporter.check(
             False,
             "pack.json",
             path,
-            f"pack.json is not valid UTF-8 JSON ({error}).",
+            "pack.json is not valid UTF-8 JSON.",
             "write pack.json as a UTF-8 JSON object with the keys format, "
-            "version, name, author and license.",
+            "version, name, author and license, plus largeWeatherSize for version 2.",
         )
         return
     if json_exceeds_max_depth(text):
@@ -401,7 +408,8 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
             "pack.json",
             path,
             f"pack.json is nested too deeply (more than {MAX_JSON_DEPTH} levels).",
-            "keep pack.json flat with only the keys format, version, name, author and license.",
+            "keep pack.json flat with only the keys format, version, name, author and license, "
+            "plus largeWeatherSize for version 2.",
         )
         return
     try:
@@ -413,17 +421,28 @@ def validate_pack_json(reporter: Reporter, data: bytes | None) -> None:
             path,
             f"pack.json is not valid JSON (line {error.lineno}, column {error.colno}).",
             "check the usual causes: a comma after the last entry, a missing "
-            "quotation mark, or a comment. A valid pack.json needs the five "
-            "keys in double quotes.",
+            "quotation mark, or a comment. A valid pack.json needs its keys in "
+            "double quotes.",
         )
         return
-    except RecursionError as error:
+    except ValueError:
+        reporter.check(
+            False,
+            "pack.json",
+            path,
+            "pack.json is not valid JSON.",
+            "check the usual causes: a comma after the last entry, a missing "
+            "quotation mark, or a comment, and keep numbers in the usual range.",
+        )
+        return
+    except RecursionError:
         reporter.check(
             False,
             "pack.json",
             path,
             f"pack.json is nested too deeply (more than {MAX_JSON_DEPTH} levels).",
-            "keep pack.json flat with only the keys format, version, name, author and license.",
+            "keep pack.json flat with only the keys format, version, name, author and license, "
+            "plus largeWeatherSize for version 2.",
         )
         return
     if not isinstance(parsed, dict):
@@ -799,18 +818,47 @@ def validate_folder(folder: Path) -> int:
             ".",
             f"folder contains {len(actual_files)} files; an icon pack may have "
             f"at most {MAX_FILES} files.",
-            "remove extra files; an icon pack needs pack.json and 39 PNGs, plus "
-            "optional readme and licence files.",
+            "remove extra files; an icon pack needs pack.json and 39 PNGs, or 65 "
+            "with weather-large/ in version 2, plus optional readme and licence files.",
         )
         print("FAIL")
         return 1
 
-    version, large_weather_size = detect_pack_shape(folder)
+    version, large_weather_size, version_readable = detect_pack_shape(folder)
     required = required_files(version, large_weather_size)
+
+    # pack.json content first, so its problem is not hidden behind file issues
+    pack_data = None
+    if PACK_JSON in actual_files:
+        try:
+            size = (folder / PACK_JSON).stat().st_size
+            if size > MAX_TEXT_BYTES:
+                reporter.check(
+                    False,
+                    "pack.json",
+                    PACK_JSON,
+                    "pack.json is larger than the limit of 65536 bytes (64 KB).",
+                    "shorten pack.json to a small JSON object with the keys format, "
+                    "version, name, author and license, plus largeWeatherSize for version 2.",
+                )
+            else:
+                with (folder / PACK_JSON).open("rb") as handle:
+                    pack_data = handle.read(MAX_TEXT_BYTES + 1)
+        except OSError as error:
+            reporter.check(
+                False,
+                "pack.json",
+                PACK_JSON,
+                f"cannot read pack.json ({error}).",
+                "make sure the file is readable and try again.",
+            )
+        else:
+            if pack_data is not None:
+                validate_pack_json(reporter, pack_data)
 
     extra = [
         path for path in actual_files
-        if not is_allowed_path(path, version, large_weather_size)
+        if not is_allowed_path(path, version, large_weather_size, version_readable)
     ]
     for path in extra:
         reporter.check(
@@ -877,35 +925,6 @@ def validate_folder(folder: Path) -> int:
             )
         else:
             reporter.check(True, "file-size", path, f"{size} bytes (at most 65536).")
-
-    # pack.json content
-    pack_data = None
-    if PACK_JSON in actual_files:
-        try:
-            size = (folder / PACK_JSON).stat().st_size
-            if size > MAX_TEXT_BYTES:
-                reporter.check(
-                    False,
-                    "pack.json",
-                    PACK_JSON,
-                    "pack.json is larger than the limit of 65536 bytes (64 KB).",
-                    "shorten pack.json to a small JSON object with the keys format, "
-                    "version, name, author and license.",
-                )
-            else:
-                with (folder / PACK_JSON).open("rb") as handle:
-                    pack_data = handle.read(MAX_TEXT_BYTES + 1)
-        except OSError as error:
-            reporter.check(
-                False,
-                "pack.json",
-                PACK_JSON,
-                f"cannot read pack.json ({error}).",
-                "make sure the file is readable and try again.",
-            )
-        else:
-            if pack_data is not None:
-                validate_pack_json(reporter, pack_data)
 
     # Every present required PNG is checked even if other files are missing.
     for path, size in sorted(required.items()):

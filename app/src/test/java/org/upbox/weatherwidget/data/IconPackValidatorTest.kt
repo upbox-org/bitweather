@@ -515,4 +515,68 @@ class IconPackValidatorTest {
         val v3Issue = v3Result.issues.singleOrNull { it.rule == "pack.json" }
         assertEquals("version is 3 (expected integer 1 or 2).", v3Issue!!.message)
     }
+
+    @Test
+    fun `pack json problems come first and unknown version does not flag weather-large files`() {
+        val malformed = v2Pack(rawJson = """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT",}""")
+        val malformedResult = IconPackValidator.validate(malformed)
+        assertFalse(malformedResult.valid)
+        assertEquals("pack.json", malformedResult.issues.first().rule)
+        assertTrue(malformedResult.issues.first().message.contains("not valid JSON"))
+        assertTrue(malformedResult.issues.none { it.message == "unexpected file in icon pack." })
+
+        val v3 = v2Pack(rawJson = """{"format":"bitweather-iconpack","version":3,"name":"N","author":"A","license":"MIT","largeWeatherSize":23}""")
+        val v3Result = IconPackValidator.validate(v3)
+        assertEquals("pack.json", v3Result.issues.first().rule)
+        assertEquals("version is 3 (expected integer 1 or 2).", v3Result.issues.first().message)
+        assertTrue(v3Result.issues.none { it.message == "unexpected file in icon pack." })
+
+        val v2String = v2Pack(rawJson = """{"format":"bitweather-iconpack","version":"2","name":"N","author":"A","license":"MIT","largeWeatherSize":23}""")
+        val v2StringResult = IconPackValidator.validate(v2String)
+        assertEquals("pack.json", v2StringResult.issues.first().rule)
+        assertEquals("version is missing or not an integer.", v2StringResult.issues.first().message)
+        assertTrue(v2StringResult.issues.none { it.message == "unexpected file in icon pack." })
+
+        val v1WithLarge = defaultPack().also {
+            it["pack.json"] = packJsonWith("version", "1")
+            for (path in IconPackFormat.LARGE_WEATHER_FILES) it[path] = TestPng.solid(23, 23, 10, 20, 30)
+        }
+        val v1Result = IconPackValidator.validate(v1WithLarge)
+        assertTrue(v1Result.issues.none { it.rule == "pack.json" })
+        assertTrue(v1Result.issues.any { it.path == "weather-large/CLEAR_day.png" && it.message == "unexpected file in icon pack." })
+    }
+
+    @Test
+    fun `version and large size reject leading zeros plus and long digit strings`() {
+        val cases = listOf(
+            """{"format":"bitweather-iconpack","version":023,"name":"N","author":"A","license":"MIT"}""",
+            """{"format":"bitweather-iconpack","version":+23,"name":"N","author":"A","license":"MIT"}""",
+            """{"format":"bitweather-iconpack","version":02,"name":"N","author":"A","license":"MIT"}""",
+            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":023}""",
+            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":+23}""",
+            """{"format":"bitweather-iconpack","version":2,"name":"N","author":"A","license":"MIT","largeWeatherSize":02}""",
+            "{\"format\":\"bitweather-iconpack\",\"version\":" + "9".repeat(5000) + ",\"name\":\"N\",\"author\":\"A\",\"license\":\"MIT\"}",
+        )
+        for (raw in cases) {
+            val result = IconPackValidator.validate(v2Pack(rawJson = raw))
+            assertFalse("should be refused: ${raw.take(80)}", result.valid)
+        }
+    }
+
+    @Test
+    fun `invalid utf8 in pack json is refused without changing old installed packs`() {
+        val prefix = "{\"format\":\"bitweather-iconpack\",\"version\":1,\"name\":\"Old".toByteArray()
+        val suffix = "Pack\",\"author\":\"A\",\"license\":\"MIT\"}".toByteArray()
+        val bytes = prefix + byteArrayOf(0xFF.toByte()) + suffix
+        val files = defaultPack().also { it["pack.json"] = bytes }
+        val result = IconPackValidator.validate(files)
+        assertFalse(result.valid)
+        val issue = result.issues.first()
+        assertEquals("pack.json", issue.rule)
+        assertEquals("pack.json is not valid UTF-8 JSON.", issue.message)
+
+        val installed = IconPackValidator.validateInstalledPackJson(bytes).first
+        assertNotNull("a pack accepted by 0.9.0 must stay readable")
+        assertTrue(installed!!.name.contains('\uFFFD'))
+    }
 }

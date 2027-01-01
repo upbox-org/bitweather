@@ -588,6 +588,60 @@ def main() -> int:
         "version is 3 (expected integer 1 or 2).",
         lambda folder: set_pack_json(folder, version=3),
     )
+
+    def v2_bad_pack_json(folder: Path, raw: bytes) -> None:
+        make_v2(folder, 23)
+        (folder / "pack.json").write_bytes(raw)
+
+    malformed = b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"CC-BY-4.0","largeWeatherSize":23,}'
+    run_custom_folder(
+        "v2_malformed_pack_json_first",
+        1,
+        "pack.json is not valid JSON",
+        lambda folder: v2_bad_pack_json(folder, malformed),
+        forbidden_text="unexpected file in icon pack",
+    )
+    for name, raw, expected in (
+        ("v2_version_3_first", b'{"format":"bitweather-iconpack","version":3,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":23}', "version is 3 (expected integer 1 or 2)."),
+        ("v2_version_string_first", b'{"format":"bitweather-iconpack","version":"2","name":"Test","author":"Author","license":"MIT","largeWeatherSize":23}', "version is missing or not an integer."),
+    ):
+        run_custom_folder(
+            name,
+            1,
+            expected,
+            lambda folder, raw=raw: v2_bad_pack_json(folder, raw),
+            forbidden_text="unexpected file in icon pack",
+        )
+    for name, raw in (
+        ("v2_version_023", b'{"format":"bitweather-iconpack","version":023,"name":"Test","author":"Author","license":"MIT"}'),
+        ("v2_version_plus23", b'{"format":"bitweather-iconpack","version":+23,"name":"Test","author":"Author","license":"MIT"}'),
+        ("v2_version_02", b'{"format":"bitweather-iconpack","version":02,"name":"Test","author":"Author","license":"MIT"}'),
+        ("v2_size_023", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":023}'),
+        ("v2_size_plus23", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":+23}'),
+        ("v2_size_02", b'{"format":"bitweather-iconpack","version":2,"name":"Test","author":"Author","license":"MIT","largeWeatherSize":02}'),
+    ):
+        run_custom_folder(
+            name,
+            1,
+            "FAIL [pack.json]",
+            lambda folder, raw=raw: v2_bad_pack_json(folder, raw),
+        )
+    run_custom_folder(
+        "v2_invalid_utf8_pack_json",
+        1,
+        "pack.json is not valid UTF-8 JSON.",
+        lambda folder: v2_bad_pack_json(
+            folder,
+            b'{"format":"bitweather-iconpack","version":1,"name":"Old\xffPack","author":"A","license":"MIT"}',
+        ),
+    )
+    huge = b'{"format":"bitweather-iconpack","version":' + b"9" * 5000 + b',"name":"Test","author":"Author","license":"MIT"}'
+    run_custom_folder(
+        "v2_5000_digits_no_crash",
+        1,
+        "pack.json is not valid JSON.",
+        lambda folder: v2_bad_pack_json(folder, huge),
+    )
     print("PASS all icon pack validator tests")
     return 0
 

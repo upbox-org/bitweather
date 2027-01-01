@@ -75,7 +75,7 @@ class IconPackStore(context: Context) {
         if (!hasInstalledPack()) return null
         val bytes = readBoundedFile(File(customDir, IconPackFormat.PACK_JSON), IconPackFormat.PACK_JSON)
             ?: return null
-        return IconPackValidator.validatePackJson(bytes).first
+        return IconPackValidator.validateInstalledPackJson(bytes).first
     }
 
     /** Validation issues of the installed pack.json, read with the import limit. */
@@ -94,7 +94,7 @@ class IconPackStore(context: Context) {
             return emptyList()
         }
         if (result.overflow) return listOf(IconPackValidator.oversizedPackJsonIssue())
-        return IconPackValidator.validatePackJson(result.bytes).second
+        return IconPackValidator.validateInstalledPackJson(result.bytes).second
     }
 
     /** Reads an allowed file from the active pack, falling back to the default asset pack. */
@@ -232,7 +232,8 @@ class IconPackStore(context: Context) {
                         message = "folder contains ${e.count} files; an icon pack may have " +
                             "at most ${IconPackFormat.MAX_FILES} files.",
                         fix = "remove extra files; an icon pack needs pack.json and 39 PNGs, " +
-                            "plus optional readme and licence files.",
+                            "or 65 with weather-large/ in version 2, plus optional readme " +
+                            "and licence files.",
                     ),
                 ),
             )

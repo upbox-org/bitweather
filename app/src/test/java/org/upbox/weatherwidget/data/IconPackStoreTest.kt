@@ -467,6 +467,36 @@ class IconPackStoreTest {
     }
 
     @Test
+    fun `installed version 1 pack with invalid utf8 pack json from 0_9_0 stays active`() {
+        val files = PackTestSupport.loadAssetPack(context)
+        val prefix = "{\"format\":\"bitweather-iconpack\",\"version\":1,\"name\":\"Old".toByteArray()
+        val suffix = "Pack\",\"author\":\"A\",\"license\":\"MIT\"}".toByteArray()
+        files["pack.json"] = prefix + byteArrayOf(0xFF.toByte()) + suffix
+        val swapped = files.getValue("weather/SNOW_day.png")
+        files["weather/RAIN_day.png"] = swapped
+        val custom = File(context.filesDir, "iconpacks/custom")
+        for ((path, bytes) in files) {
+            val target = File(custom, path)
+            target.parentFile?.mkdirs()
+            target.writeBytes(bytes)
+        }
+        context.getSharedPreferences(IconPackStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("active", "custom").commit()
+
+        val updated = IconPackStore(context)
+        assertEquals("custom", updated.activeSelection())
+        val metadata = updated.activeMetadata()
+        assertNotNull(metadata)
+        assertTrue(metadata!!.name.contains('\uFFFD'))
+        assertEquals(1, metadata.version)
+        assertEquals(0, updated.activeLargeWeatherSize())
+        val served = readAll(
+            provider.openFile(WeatherDataContract.iconUri(Condition.RAIN, "day"), "r"),
+        )
+        assertTrue(served.contentEquals(swapped))
+    }
+
+    @Test
     fun `broken missing and oversized larger files refuse the version 2 pack`() {
         val cases = listOf(
             "weather-large/CLEAR_day.png" to "required file is missing.",
