@@ -5,7 +5,7 @@ All notable changes to bitweather are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.10.0] - unreleased
+## [0.10.0] - 2027-01-02
 
 Six new pixel fonts, a new built-in icon pack and packs with larger weather drawings. Updating from 0.9.0 keeps every setting, placed widget and installed pack, and your chosen font and pack stay selected. If you keep your current font and pack, nothing changes.
 
