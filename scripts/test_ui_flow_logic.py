@@ -122,6 +122,7 @@ class UiFlowLogicTests(unittest.TestCase):
               *"shell cmd connectivity airplane-mode enable"*) echo "Airplane mode enabled" ;;
               *"shell cmd connectivity airplane-mode disable"*) echo "Airplane mode disabled" ;;
               *"shell settings put global airplane_mode_on "*) echo ok ;;
+              *"shell settings get system font_scale"*) echo "${{FAKE_FONT_SCALE:-1.0}}" ;;
               *"shell run-as org.upbox.weatherwidget cat shared_prefs/weather_settings.xml"*)
                 cat "{prefs}" ;;
               *"exec-out screencap -p"*) printf '\\211PNG\\r\\n\\032\\nFAKE' ;;
@@ -218,6 +219,28 @@ boot_emulator
             evidence = list((tmp / "out" / "evidence").glob("boot-*"))
             self.assertTrue(evidence, "boot failure evidence folder missing")
             self.assertTrue((evidence[0] / "logcat.txt").is_file())
+
+    def test_boot_fails_when_font_scale_is_not_one(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            env = self._setup_env(tmp, "")
+            env["FAKE_FONT_SCALE"] = "2.0"
+            script = """
+source scripts/ui-test.sh
+trap - EXIT
+sleep() { :; }
+refuse_foreign_emulator() { :; }
+emu_pids() { echo 123; }
+stop_emulator() { return 0; }
+boot_emulator
+"""
+            proc = self._run_bash(env, script)
+            self.assertNotEqual(proc.returncode, 0)
+            out = proc.stdout + proc.stderr
+            self.assertIn("emulator font_scale is '2.0', expected 1.0", out)
+            calls = (tmp / "adb-calls.log").read_text(encoding="utf-8")
+            self.assertIn("shell settings put system font_scale 1.0", calls)
+            self.assertIn("shell settings get system font_scale", calls)
 
     def test_launcher_workspace_missing_only_warns(self) -> None:
         with tempfile.TemporaryDirectory() as td:
