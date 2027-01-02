@@ -53,9 +53,12 @@ GOLDEN_NAMES = [
     "fonts_and_packs/fonts_and_packs_font_press_start_2p.png",
     "fonts_and_packs/fonts_and_packs_font_micro5.png",
     "fonts_and_packs/fonts_and_packs_font_jersey15.png",
+    "fonts_and_packs/fonts_and_packs_font_tiny5.png",
+    "fonts_and_packs/fonts_and_packs_font_proggyclean.png",
     "fonts_and_packs/fonts_and_packs_pack_default.png",
     "fonts_and_packs/fonts_and_packs_pack_mono.png",
     "fonts_and_packs/fonts_and_packs_pack_dark.png",
+    "fonts_and_packs/fonts_and_packs_pack_syed.png",
     "fonts_and_packs/fonts_and_packs_settings_font.png",
     "fonts_and_packs/fonts_and_packs_settings_packs.png",
     "style_settings/style_settings_preset_amber.png",
@@ -616,9 +619,9 @@ def main() -> int:
         for name in GOLDEN_NAMES
         if regions.get(name, {}).get("kind") == "widget"
     )
-    if len(widget_names) != 26:
+    if len(widget_names) != 29:
         fail(
-            f"expected 26 Maestro widget references, found {len(widget_names)}"
+            f"expected 29 Maestro widget references, found {len(widget_names)}"
         )
     for name in widget_names:
         image = images.get(name)
@@ -806,6 +809,8 @@ def main() -> int:
         "fonts_and_packs/fonts_and_packs_font_press_start_2p.png",
         "fonts_and_packs/fonts_and_packs_font_micro5.png",
         "fonts_and_packs/fonts_and_packs_font_jersey15.png",
+        "fonts_and_packs/fonts_and_packs_font_tiny5.png",
+        "fonts_and_packs/fonts_and_packs_font_proggyclean.png",
     ]
     for i in range(len(font_names)):
         for j in range(i + 1, len(font_names)):
@@ -816,6 +821,7 @@ def main() -> int:
         "fonts_and_packs/fonts_and_packs_pack_default.png",
         "fonts_and_packs/fonts_and_packs_pack_mono.png",
         "fonts_and_packs/fonts_and_packs_pack_dark.png",
+        "fonts_and_packs/fonts_and_packs_pack_syed.png",
     ]
     for i in range(len(pack_names)):
         for j in range(i + 1, len(pack_names)):

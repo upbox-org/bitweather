@@ -756,8 +756,11 @@ post_check() {
         fonts_and_packs)
             check_different "$flow" fonts_and_packs_font_press_start_2p.png fonts_and_packs_font_micro5.png || return 1
             check_different "$flow" fonts_and_packs_font_press_start_2p.png fonts_and_packs_font_jersey15.png || return 1
+            check_different "$flow" fonts_and_packs_font_press_start_2p.png fonts_and_packs_font_tiny5.png || return 1
+            check_different "$flow" fonts_and_packs_font_press_start_2p.png fonts_and_packs_font_proggyclean.png || return 1
             check_different "$flow" fonts_and_packs_pack_default.png fonts_and_packs_pack_mono.png || return 1
             check_different "$flow" fonts_and_packs_pack_default.png fonts_and_packs_pack_dark.png || return 1
+            check_different "$flow" fonts_and_packs_pack_default.png fonts_and_packs_pack_syed.png || return 1
             ;;
         style_settings)
             check_different "$flow" style_settings_preset_amber.png style_settings_hex_123abc.png || return 1

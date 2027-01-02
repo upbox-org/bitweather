@@ -161,7 +161,7 @@ positive control and must contain roborazzi/robolectric entries):
 | Flow | What it exercises |
 | --- | --- |
 | `settings_en_de` | Main screen and settings in English, app language switched to German through the system App languages picker, main screen and settings verified in German, then restored to English. Asserts the widget preview, captures app-area goldens of the main and settings screens without the status bar. |
-| `fonts_and_packs` | Selects the three original checked fonts (Press Start 2P, Micro 5, Jersey 15) and the three older built-in icon packs (Colour, Light one colour, Dark one colour) by control id, verifies its name and checked state and captures home screenshots that must differ (plus scrolled settings screenshots). The six 0.10.0 fonts and the fourth built-in pack are covered by the JVM references, not yet by this emulator flow; the Maestro settings and pack-list pictures need a new recording. |
+| `fonts_and_packs` | Selects Press Start 2P, Micro 5, Jersey 15, Tiny5 and ProggyClean and the four built-in icon packs (Colour, Light one colour, Dark one colour, Pixel icons based on Syed Sarib) by control id, verifies the names and checked states and captures home screenshots that must differ, plus the scrolled font and pack-list settings screenshots. |
 | `style_settings` | Selects every text colour preset; checks that the own-colour field appears for Own colour and disappears for a preset; rejects an invalid hex value while keeping the previous colour; applies a valid custom hex value; switches text outline None/Shadow/Outline and resets all display settings through the confirmation dialog (including Cancel). |
 | `rows_and_formats` | Turns forecast, clock, date/place and detail rows off and back on; checks the greyed-out forecast days, date format, time format and detail slot controls while their row is off; selects 3/4/5 forecast days, all date formats, 12-hour and 24-hour clocks, restores the system time format, and selects hPa/inHg/mmHg pressure units, with home screenshots and home changes verified. |
 | `widget_pin` | Verifies the main screen preview and status, captures the main screen, then taps "Add widget", accepts the launcher sheet and the system confirm dialog, verifies the fixture widget on the home screen and captures its screenshot. |
@@ -322,7 +322,7 @@ no clock masks):
   rejects a scaled or fractionally shifted capture. `scripts/check.sh` runs it
   for the committed widget references (without emulator) and
   `scripts/ui-test.sh` runs it for each captured widget area.
-  `scripts/test_widget_colors.py` proves all 26 references pass, a clean
+  `scripts/test_widget_colors.py` proves all committed widget references pass, a clean
   reference passes, a 0.999 scaled capture and a quarter-pixel shifted capture
   fail, one removed 3x3 letter cell fails, a text colour change of 8 passes
   (known limit) and a change of 10 fails; it also reports palette close pairs.

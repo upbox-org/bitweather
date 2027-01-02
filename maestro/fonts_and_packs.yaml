@@ -70,6 +70,58 @@ appId: org.upbox.weatherwidget
 - runFlow:
     file: _scroll_to.yaml
     env:
+      TARGET: "font_tiny5"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/font_tiny5"
+    text: "Tiny5"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/font_tiny5"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/font_tiny5"
+    checked: true
+- runFlow: _home_widget.yaml
+- extendedWaitUntil:
+    visible: "BOUNDS_fonts_and_packs_font_tiny5_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- runScript: settle_screen.js
+- takeScreenshot: fonts_and_packs_font_tiny5
+- runFlow: _resume_settings.yaml
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "font_proggyclean"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/font_proggyclean"
+    text: "ProggyClean"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/font_proggyclean"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/font_proggyclean"
+    checked: true
+- runFlow: _home_widget.yaml
+- extendedWaitUntil:
+    visible: "BOUNDS_fonts_and_packs_font_proggyclean_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- runScript: settle_screen.js
+- takeScreenshot: fonts_and_packs_font_proggyclean
+- runFlow: _resume_settings.yaml
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "font_jersey15"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/font_jersey15"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/font_jersey15"
+    checked: true
+- runFlow:
+    file: _scroll_to.yaml
+    env:
       TARGET: "config_icon_pack_label"
 - assertVisible:
     id: "org.upbox.weatherwidget:id/icon_pack_default"
@@ -80,6 +132,17 @@ appId: org.upbox.weatherwidget
 - assertVisible:
     id: "org.upbox.weatherwidget:id/icon_pack_dark"
     text: "Dark, one colour"
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "icon_pack_syed"
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/icon_pack_syed"
+    text: "Pixel icons, based on Syed Sarib"
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "icon_pack_default"
 - tapOn:
     id: "org.upbox.weatherwidget:id/icon_pack_default"
     waitToSettleTimeoutMs: 100
@@ -131,3 +194,21 @@ appId: org.upbox.weatherwidget
     optional: true
 - runScript: settle_screen.js
 - takeScreenshot: fonts_and_packs_pack_dark
+- runFlow: _resume_settings.yaml
+- runFlow:
+    file: _scroll_to.yaml
+    env:
+      TARGET: "icon_pack_syed"
+- tapOn:
+    id: "org.upbox.weatherwidget:id/icon_pack_syed"
+    waitToSettleTimeoutMs: 100
+- assertVisible:
+    id: "org.upbox.weatherwidget:id/icon_pack_syed"
+    checked: true
+- runFlow: _home_widget.yaml
+- extendedWaitUntil:
+    visible: "BOUNDS_fonts_and_packs_pack_syed_NOT_PRESENT"
+    timeout: 200
+    optional: true
+- runScript: settle_screen.js
+- takeScreenshot: fonts_and_packs_pack_syed

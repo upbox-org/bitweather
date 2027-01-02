@@ -148,6 +148,96 @@
       492
     ]
   },
+  "fonts_and_packs/fonts_and_packs_font_proggyclean.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "fonts_and_packs/fonts_and_packs_font_tiny5.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
   "fonts_and_packs/fonts_and_packs_pack_dark.png": {
     "forecast_columns": [
       [
@@ -239,6 +329,51 @@
     ]
   },
   "fonts_and_packs/fonts_and_packs_pack_mono.png": {
+    "forecast_columns": [
+      [
+        11,
+        324,
+        165,
+        481
+      ],
+      [
+        165,
+        324,
+        320,
+        481
+      ],
+      [
+        320,
+        324,
+        475,
+        481
+      ],
+      [
+        475,
+        324,
+        630,
+        481
+      ],
+      [
+        630,
+        324,
+        785,
+        481
+      ]
+    ],
+    "kind": "widget",
+    "main_icon": [
+      630,
+      11,
+      785,
+      156
+    ],
+    "size": [
+      796,
+      492
+    ]
+  },
+  "fonts_and_packs/fonts_and_packs_pack_syed.png": {
     "forecast_columns": [
       [
         11,
