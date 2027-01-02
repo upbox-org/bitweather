@@ -364,6 +364,13 @@ boot_emulator() {
     "$ADB" -s "$SERIAL" shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
+    "$ADB" -s "$SERIAL" shell settings put system font_scale 1.0 >/dev/null 2>&1 || true
+    local font_scale
+    font_scale=$("$ADB" -s "$SERIAL" shell settings get system font_scale 2>/dev/null | tr -d '\r' || true)
+    if [[ $font_scale != "1.0" ]]; then
+        collect_evidence "boot" "font_scale is ${font_scale:-unset}, expected 1.0"
+        fail "emulator font_scale is '${font_scale:-unset}', expected 1.0; reset it with settings put system font_scale 1.0"
+    fi
     "$ADB" -s "$SERIAL" shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 || true
     "$ADB" -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
     local role_fixed=0 role_out
